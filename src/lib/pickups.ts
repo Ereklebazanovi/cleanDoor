@@ -18,7 +18,7 @@ export type PickupWithId = Pickup & { id: string };
 
 /** User-facing labels for failure reasons (shared by staff + portal). */
 export const FAIL_REASON_LABEL: Record<PickupFailReason, string> = {
-  no_bag: "პარკი არ იყო კართან",
+  no_bag: "პაკეტი არ იყო კართან",
   no_access: "შესასვლელი ვერ გაიღო",
   other: "სხვა მიზეზი",
 };
@@ -113,7 +113,11 @@ export async function markPickupDone(
     hour: "2-digit",
     minute: "2-digit",
   });
-  void notify(pickup.userId, "pickup_done", `ნარჩენი გატანილია ${time}-ზე ✅`);
+  void notify(
+    pickup.userId,
+    "pickup_done",
+    `ვიზიტი შესრულებულია ${time}-ზე ✅`,
+  );
   // One bag consumed per completed pickup (best-effort, never blocks).
   void decrementBag(pickup.userId).catch(() => {});
 }
@@ -138,7 +142,7 @@ export async function markPickupFailed(
   void notify(
     pickup.userId,
     "pickup_failed",
-    `დღეს ვერ გავიტანეთ: ${FAIL_REASON_LABEL[reason]}${note.trim() ? ` · „${note.trim()}"` : ""}`,
+    `დღეს ვიზიტი ვერ შესრულდა: ${FAIL_REASON_LABEL[reason]}${note.trim() ? ` · „${note.trim()}"` : ""}`,
   );
 }
 

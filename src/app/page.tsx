@@ -13,17 +13,17 @@ import { LandingCTA } from "@/components/landing/LandingCTA";
 import { EarlyAccessForm } from "@/components/landing/EarlyAccessForm";
 
 export const metadata: Metadata = {
-  title: "Clean Door | ნაგვის ყოველდღიური გატანა კარიდან",
+  title: "Clean Door | პრემიუმ საყოფაცხოვრებო კონსიერჟი",
   description:
-    "პრემიუმ კონსიერჟ სერვისი ვაკესა და საბურთალოში. დადგით პარკი კართან, დანარჩენს ჩვენ ვიზამთ: ყოველ დღე, ზუსტ დროს, ფოტო დასტურით.",
+    "სასტუმროს სტანდარტი შენს სახლში: ყოველ საღამოს, ზუსტ დროს, უხილავი სერვისი ვაკესა და საბურთალოზე. ფოტო დასტური და სრული სიმშვიდე.",
 };
 
 const TICKER_ITEMS = [
   "ყოველ დღე",
-  "უკონტაქტოდ",
+  "უხილავი სერვისი",
   "ფოტო დასტური",
   "ზუსტი დრო",
-  "პარკები ჩვენგან",
+  "პაკეტები ჩვენგან",
   "პაუზა ერთი ღილაკით",
 ];
 
@@ -75,7 +75,7 @@ function PhoneMock() {
         <div className="rounded-2xl bg-foreground p-5 text-background">
           <p className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wider text-background/60">
             <CheckCircle2 className="size-3.5 text-primary" />
-            დღეს გატანილია
+            ვიზიტი შესრულებულია
           </p>
           <div className="mt-1 flex items-end justify-between">
             <span className="font-heading text-4xl text-primary tabular-nums">
@@ -119,7 +119,7 @@ function PhoneMock() {
             <span className="font-semibold">Clean Door</span>
             <br />
             <span className="text-muted-foreground">
-              ნარჩენი გატანილია 19:42-ზე ✅
+              ვიზიტი შესრულებულია 19:42-ზე ✅
             </span>
           </span>
         </p>
@@ -155,16 +155,17 @@ export default function LandingPage() {
               ვაკე · საბურთალო
             </p>
             <h1 className="mt-6 font-heading text-[2.6rem] leading-[1.15] tracking-wide md:text-6xl">
-              შენ საღამო
+              საღამო შენია.
               <br />
               <span className="inline-block -rotate-1 rounded-xl bg-primary px-3 text-primary-foreground">
-                ჩვენ ნაგავი
+                რუტინა ჩვენი.
               </span>
             </h1>
             <p className="mt-6 max-w-md text-base leading-relaxed text-muted-foreground">
-              ყოველ საღამოს დადგით პარკი კართან. კურიერი უკონტაქტოდ გაიტანს,
-              თქვენ კი ტელეფონში დაინახავთ ზუსტ დროს და ფოტოს. ლიფტს ნაგვის
-              პარკით აღარასდროს დაელოდებით.
+              Clean Door არის შენი პირადი კონსიერჟი: ყოველ საღამოს, ზუსტ
+              დროს, ჩუმად მოაწესრიგებს საყოფაცხოვრებო რუტინას. შენ მხოლოდ
+              პაკეტს დგამ კართან. დანარჩენს ვერც შეამჩნევ: მხოლოდ ზუსტი დრო
+              და ფოტო, პირდაპირ ტელეფონში.
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-3">
               <a
@@ -193,7 +194,7 @@ export default function LandingPage() {
             {[
               { big: "7/7", small: "დღე კვირაში, უქმეების გარეშე" },
               { big: "19-22", small: "საღამოს ფანჯარა, ყოველთვის ერთ დროს" },
-              { big: "100%", small: "გატანა დასტურდება ფოტოთი" },
+              { big: "100%", small: "ვიზიტი დასტურდება ფოტოთი" },
             ].map((s) => (
               <div key={s.big} className="px-4 py-10 text-center md:px-8">
                 <div className="font-heading text-3xl tracking-wide md:text-5xl tabular-nums">
@@ -225,12 +226,12 @@ export default function LandingPage() {
               {
                 n: "02",
                 title: "დადგი კართან",
-                text: "ბრენდირებულ პარკებს ჩვენ მოგაწვდით. საღამოს უბრალოდ დადგი კარებთან. ზარი, SMS, ლოდინი: არაფერი ამის.",
+                text: "ბრენდირებულ პაკეტებს ჩვენ მოგაწვდით. საღამოს უბრალოდ დადგი კარებთან. ზარი, SMS, ლოდინი: არაფერი ამის.",
               },
               {
                 n: "03",
                 title: "ნახე დასტური",
-                text: "კურიერი გაიტანს და შენ მიიღებ შეტყობინებას ზუსტი დროით და ფოტოთი. შეფერხების შემთხვევაშიც ზუსტად იცი რა მოხდა.",
+                text: "კონსიერჟი ვიზიტს ჩუმად შეასრულებს, შენ კი მიიღებ შეტყობინებას ზუსტი დროით და ფოტოთი. შეფერხების შემთხვევაშიც ზუსტად იცი რა მოხდა.",
               },
             ].map((s, i) => (
               <div key={s.n} className="group relative">
@@ -260,13 +261,13 @@ export default function LandingPage() {
               Clean Door
             </p>
             <h2 className="mx-auto mt-6 max-w-3xl font-heading text-3xl leading-snug tracking-wide md:text-5xl">
-              ნაგვის პარკით ლიფტში
+              სასტუმროს სტანდარტი
               <br />
-              <span className="text-primary">აღარასდროს</span> ჩახვალ
+              <span className="text-primary">შენს კარებთან</span>
             </h2>
             <p className="mx-auto mt-6 max-w-md text-sm leading-relaxed text-background/60">
-              ეს წვრილმანი ყოველდღე გპარავს დროს და განწყობას. ჩვენ ის
-              შენი ცხოვრებიდან საერთოდ ამოვიღეთ.
+              საუკეთესო სერვისი ის არის, რომელსაც ვერ ამჩნევ. ჩვენ ვმუშაობთ
+              მაშინ, როცა შენ ისვენებ.
             </p>
           </div>
         </section>
@@ -289,13 +290,13 @@ export default function LandingPage() {
               {[
                 {
                   icon: Camera,
-                  title: "ფოტო ყოველ გატანაზე",
+                  title: "ფოტო ყოველ ვიზიტზე",
                   text: "შესრულება მტკიცდება კადრით. ისტორიაში ყველა ფოტო ინახება.",
                 },
                 {
                   icon: Bell,
                   title: "ზუსტი დრო, ცოცხლად",
-                  text: "„გატანილია 19:42-ზე\". ეკრანი თავად განახლდება, ლოდინი არ გჭირდება.",
+                  text: "„შესრულებულია 19:42-ზე\". ეკრანი თავად განახლდება, ლოდინი არ გჭირდება.",
                 },
                 {
                   icon: PauseCircle,
@@ -304,7 +305,7 @@ export default function LandingPage() {
                 },
                 {
                   icon: ShoppingBag,
-                  title: "პარკები ჩვენგან",
+                  title: "პაკეტები ჩვენგან",
                   text: "მარაგს ვაკვირდებით და ახალს დროულად მოგაწვდით.",
                 },
               ].map((f) => (
@@ -342,15 +343,15 @@ export default function LandingPage() {
                   a: "ვიწყებთ ვაკიდან და საბურთალოდან, კონკრეტული კორპუსების მიხედვით. დატოვე მისამართი ფორმაში და როცა შენს კორპუსს დავფარავთ, პირველი შეიტყობ.",
                 },
                 {
-                  q: "როდის გამოდის კურიერი?",
-                  a: "ყოველ საღამოს, ფიქსირებულ ფანჯარაში. გატანისთანავე აპში ხედავ ზუსტ დროს და ფოტოს.",
+                  q: "როდის მოდის კონსიერჟი?",
+                  a: "ყოველ საღამოს, ფიქსირებულ ფანჯარაში. ვიზიტისთანავე აპში ხედავ ზუსტ დროს და ფოტოს.",
                 },
                 {
-                  q: "პარკები სად ვიშოვო?",
-                  a: "არსად. ბრენდირებულ პარკებს ჩვენ მოგაწვდით და მარაგსაც ჩვენვე ვაკვირდებით.",
+                  q: "პაკეტები სად ვიშოვო?",
+                  a: "არსად. ბრენდირებულ პაკეტებს ჩვენ მოგაწვდით და მარაგსაც ჩვენვე ვაკვირდებით.",
                 },
                 {
-                  q: "რა ხდება, თუ ვერ გაიტანეთ?",
+                  q: "რა ხდება, თუ ვიზიტი ვერ შესრულდა?",
                   a: "აპშივე ხედავ მიზეზს და ჩვენს გეგმას. ხვალ ისევ მოვდივართ. გამჭვირვალობა ჩვენი მთავარი წესია.",
                 },
               ].map((item) => (

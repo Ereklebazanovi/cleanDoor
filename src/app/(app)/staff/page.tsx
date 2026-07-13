@@ -219,7 +219,7 @@ function Staff() {
         <Card>
           <CardContent className="py-8 text-center text-sm text-muted-foreground">
             {isToday
-              ? "დღეს pickup-ები არ არის. (ადმინმა უნდა დააგენერიროს.)"
+              ? "დღეს ვიზიტები არ არის. (ადმინმა უნდა დააგენერიროს.)"
               : "ამ დღეს ჩანაწერები არ არის."}
           </CardContent>
         </Card>

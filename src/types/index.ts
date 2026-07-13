@@ -116,7 +116,7 @@ export interface Pickup {
   status: PickupStatus;
   /** Proof of Work — uploaded photo of the serviced location. */
   photoUrl: string;
-  /** ISO timestamp of resolution (done OR failed) — "გატანილია 09:14-ზე ✅". */
+  /** ISO timestamp of resolution (done OR failed): "შესრულებულია 09:14-ზე". */
   completedAt?: string;
   /** Set when status is "failed". */
   failReason?: PickupFailReason;

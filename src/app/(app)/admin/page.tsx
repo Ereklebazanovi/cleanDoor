@@ -118,7 +118,7 @@ function Dashboard() {
         <StatTile icon={Users} label="მომხმარებლები" value={userCount} />
         <StatTile
           icon={Truck}
-          label="დღის pickup-ები"
+          label="დღის ვიზიტები"
           value={`${done}/${todayPickups.length}`}
         />
       </div>
@@ -166,7 +166,7 @@ function Dashboard() {
               პარკები იწურება ({lowStock.length})
             </CardTitle>
             <CardDescription>
-              მიაწოდეთ ახალი შეკვრა უახლოეს გატანასთან ერთად.
+              მიაწოდეთ ახალი შეკვრა უახლოეს ვიზიტთან ერთად.
             </CardDescription>
           </CardHeader>
           <CardContent className="grid gap-2">
@@ -190,14 +190,14 @@ function Dashboard() {
 
       <Card className="mt-6">
         <CardHeader>
-          <CardTitle className="text-lg">დღის pickup-ები</CardTitle>
+          <CardTitle className="text-lg">დღის ვიზიტები</CardTitle>
           <CardDescription>
-            შექმენი დღევანდელი task-ები აქტიური აბონენტებისთვის.
+            შექმენი დღევანდელი ვიზიტები აქტიური აბონენტებისთვის.
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-wrap items-center gap-3">
           <Button onClick={onGenerate} disabled={genBusy}>
-            {genBusy ? "მიმდინარეობს…" : "დღის pickup-ების გენერაცია"}
+            {genBusy ? "მიმდინარეობს…" : "დღის ვიზიტების გენერაცია"}
           </Button>
           {genResult && <span className="text-sm">{genResult}</span>}
         </CardContent>

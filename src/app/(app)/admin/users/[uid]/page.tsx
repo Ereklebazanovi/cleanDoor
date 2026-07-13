@@ -249,7 +249,7 @@ function UserDetail() {
       <Card className="mt-4">
         <CardHeader>
           <CardTitle className="text-lg">
-            გატანების ისტორია{" "}
+            ვიზიტების ისტორია{" "}
             <span className="text-sm font-normal text-muted-foreground">
               ({stats.done} ✓{stats.failed > 0 && ` · ${stats.failed} ✖`} ·
               სულ {stats.total})
@@ -288,7 +288,7 @@ function UserDetail() {
                             hour: "2-digit",
                             minute: "2-digit",
                           })
-                        : "გატანილია"
+                        : "შესრულებულია"
                       : p.status === "failed"
                         ? `${p.failReason ? FAIL_REASON_LABEL[p.failReason] : "ვერ შესრულდა"}${p.note ? ` · „${p.note}"` : ""}`
                         : "მოლოდინში"}

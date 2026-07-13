@@ -69,7 +69,7 @@ export default function RegisterPage() {
         <CardTitle className="font-heading text-2xl tracking-wide">
           რეგისტრაცია
         </CardTitle>
-        <CardDescription>ორი წუთი და ნაგვის ფიქრი მოგვანდეთ.</CardDescription>
+        <CardDescription>ორი წუთი და საღამოს რუტინა ჩვენზეა.</CardDescription>
       </CardHeader>
       <form onSubmit={onSubmit}>
         <CardContent className="grid gap-4">

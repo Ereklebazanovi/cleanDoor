@@ -169,7 +169,7 @@ function Portal() {
           <div className="bg-foreground p-7 text-background">
             <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-background/60">
               <CheckCircle2 className="size-4 text-primary" />
-              დღეს გატანილია
+              ვიზიტი შესრულებულია
             </p>
             <div className="mt-2 flex items-end justify-between gap-4">
               <span className="font-heading text-5xl tracking-wide text-primary tabular-nums">
@@ -193,7 +193,7 @@ function Portal() {
               )}
             </div>
             <p className="mt-3 text-sm text-background/70">
-              ნარჩენი გატანილია, დასტური ფოტოზეა. ხვალ ისევ მოვალთ.
+              ყველაფერი მოწესრიგებულია, დასტური ფოტოზეა. ხვალ ისევ გნახავთ.
             </p>
           </div>
         ) : todayPickup?.status === "failed" ? (
@@ -201,7 +201,7 @@ function Portal() {
           <div className="border-l-4 border-l-red-500 bg-card p-7">
             <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-red-600 dark:text-red-400">
               <XCircle className="size-4" />
-              დღეს ვერ გავიტანეთ
+              დღეს ვიზიტი ვერ შესრულდა
             </p>
             <p className="mt-3 text-base font-semibold">
               {todayPickup.failReason
@@ -228,11 +228,11 @@ function Portal() {
               დღეს მოვალთ
             </p>
             <p className="mt-3 font-heading text-2xl tracking-wide">
-              დადგით პარკი კართან
+              დადგით პაკეტი კართან
             </p>
             <p className="mt-2 text-sm text-muted-foreground">
-              კურიერი გზაშია. როგორც კი გავიტანთ, ეს ბარათი მაშინვე
-              განახლდება, ზუსტი დროითა და ფოტოთი.
+              კონსიერჟი გზაშია. ვიზიტისთანავე ეს ბარათი მაშინვე განახლდება,
+              ზუსტი დროითა და ფოტოთი.
             </p>
           </div>
         ) : sub?.status === "paused" ? (
@@ -260,8 +260,8 @@ function Portal() {
             </p>
             <p className="mt-2 text-sm text-muted-foreground">
               {sub
-                ? "დღის გატანები დილით იქმნება და აქ გამოჩნდება."
-                : "გააქტიურეთ სერვისი და ხვალიდან ნაგვის ფიქრი აღარ გექნებათ."}
+                ? "დღის ვიზიტები დილით იგეგმება და აქ გამოჩნდება."
+                : "გააქტიურეთ სერვისი და საღამოს რუტინა ხვალიდან ჩვენზეა."}
             </p>
           </div>
         )}
@@ -271,7 +271,7 @@ function Portal() {
       <Card className="mt-4">
         <CardHeader>
           <CardTitle className="text-lg">გამოწერა</CardTitle>
-          <CardDescription>ნაგვის ყოველდღიური გატანა.</CardDescription>
+          <CardDescription>ყოველდღიური კონსიერჟ სერვისი.</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4">
           {loadingSub ? (
@@ -289,13 +289,13 @@ function Portal() {
                 </span>
                 {inventory && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
-                    🛍 პარკები: {inventory.bags}
+                    🛍 პაკეტები: {inventory.bags}
                   </span>
                 )}
               </div>
               {inventory && inventory.bags <= 5 && (
                 <p className="rounded-md bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-400">
-                  პარკების მარაგი იწურება. ახალ შეკვრას უახლოეს გატანაზე
+                  პაკეტების მარაგი იწურება. ახალ შეკვრას უახლოეს ვიზიტზე
                   მოგაწვდით.
                 </p>
               )}
@@ -317,7 +317,7 @@ function Portal() {
             </>
           ) : (
             <Button disabled={busy} onClick={() => act("subscribe")}>
-              {busy ? "…" : "გამოწერის დაწყება (mock)"}
+              {busy ? "…" : "გამოწერის დაწყება"}
             </Button>
           )}
           {error && <p className="text-sm text-destructive">{error}</p>}
@@ -332,7 +332,7 @@ function Portal() {
             ისტორია
           </CardTitle>
           <CardDescription>
-            ამ თვეში: <span className="font-semibold text-foreground tabular-nums">{monthDone}</span> გატანა
+            ამ თვეში: <span className="font-semibold text-foreground tabular-nums">{monthDone}</span> ვიზიტი
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -364,7 +364,7 @@ function Portal() {
             <p className="text-sm text-muted-foreground">იტვირთება…</p>
           ) : history.length === 0 ? (
             <p className="text-sm text-muted-foreground">
-              ისტორია ჯერ ცარიელია. პირველი გატანის შემდეგ აქ გამოჩნდება.
+              ისტორია ჯერ ცარიელია. პირველი ვიზიტის შემდეგ აქ გამოჩნდება.
             </p>
           ) : (
             <ul className="grid gap-1">
@@ -383,7 +383,7 @@ function Portal() {
                   <span className="flex-1 text-sm">{dateOf(p.date)}</span>
                   <span className="text-xs text-muted-foreground">
                     {p.status === "done"
-                      ? (timeOf(p.completedAt) ?? "გატანილია")
+                      ? (timeOf(p.completedAt) ?? "შესრულებულია")
                       : p.status === "failed"
                         ? (p.failReason
                             ? FAIL_REASON_LABEL[p.failReason]
