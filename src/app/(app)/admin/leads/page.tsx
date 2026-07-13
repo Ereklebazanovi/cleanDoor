@@ -84,7 +84,7 @@ function Leads() {
             <div className="overflow-x-auto">
               <Table>
                 <TableHeader>
-                  <TableRow>
+                  <TableRow className="[&>th]:text-xs [&>th]:font-medium [&>th]:uppercase [&>th]:tracking-wider [&>th]:text-muted-foreground">
                     <TableHead className="w-0">#</TableHead>
                     <TableHead>სახელი</TableHead>
                     <TableHead>ელ. ფოსტა</TableHead>
@@ -94,10 +94,20 @@ function Leads() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {leads.map((lead, i) => (
+                  {leads.map((lead, i) => {
+                    const n = leads.length - i;
+                    return (
                     <TableRow key={lead.id}>
-                      <TableCell className="text-muted-foreground">
-                        {leads.length - i}
+                      <TableCell>
+                        <span
+                          className={
+                            n <= EARLY_BIRD_LIMIT
+                              ? "inline-block rounded-full bg-primary px-2 py-0.5 text-xs font-semibold text-primary-foreground tabular-nums"
+                              : "text-muted-foreground tabular-nums"
+                          }
+                        >
+                          {n}
+                        </span>
                       </TableCell>
                       <TableCell className="font-medium">{lead.name}</TableCell>
                       <TableCell className="text-muted-foreground">
@@ -111,7 +121,8 @@ function Leads() {
                         {new Date(lead.createdAt).toLocaleDateString("ka-GE")}
                       </TableCell>
                     </TableRow>
-                  ))}
+                    );
+                  })}
                 </TableBody>
               </Table>
             </div>

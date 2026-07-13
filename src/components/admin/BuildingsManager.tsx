@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Building2 } from "lucide-react";
 import {
   subscribeBuildings,
   createBuilding,
@@ -173,7 +174,7 @@ export function BuildingsManager() {
             <div className="overflow-x-auto">
               <Table>
                 <TableHeader>
-                  <TableRow>
+                  <TableRow className="[&>th]:text-xs [&>th]:font-medium [&>th]:uppercase [&>th]:tracking-wider [&>th]:text-muted-foreground">
                     <TableHead>სახელი</TableHead>
                     <TableHead>მისამართი</TableHead>
                     <TableHead>Geo</TableHead>
@@ -183,11 +184,18 @@ export function BuildingsManager() {
                 <TableBody>
                   {buildings.map((b) => (
                     <TableRow key={b.id}>
-                      <TableCell className="font-medium">{b.name}</TableCell>
+                      <TableCell className="font-medium">
+                        <span className="flex items-center gap-2.5">
+                          <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-foreground">
+                            <Building2 className="size-3.5" />
+                          </span>
+                          {b.name}
+                        </span>
+                      </TableCell>
                       <TableCell className="text-muted-foreground">
                         {b.address}
                       </TableCell>
-                      <TableCell className="whitespace-nowrap text-muted-foreground">
+                      <TableCell className="whitespace-nowrap text-muted-foreground tabular-nums">
                         {b.geo.lat.toFixed(4)}, {b.geo.lng.toFixed(4)}
                       </TableCell>
                       <TableCell>

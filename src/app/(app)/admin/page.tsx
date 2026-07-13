@@ -55,8 +55,12 @@ function StatTile({
           <Icon className="size-5" />
         </span>
         <div>
-          <div className="text-2xl font-semibold leading-none">{value}</div>
-          <div className="mt-1 text-sm text-muted-foreground">{label}</div>
+          <div className="font-heading text-3xl leading-none tracking-wide tabular-nums">
+            {value}
+          </div>
+          <div className="mt-1.5 text-xs uppercase tracking-wider text-muted-foreground">
+            {label}
+          </div>
         </div>
       </CardContent>
     </Card>

@@ -138,7 +138,7 @@ export function UsersManager() {
           <div className="overflow-x-auto">
             <Table>
               <TableHeader>
-                <TableRow>
+                <TableRow className="[&>th]:text-xs [&>th]:font-medium [&>th]:uppercase [&>th]:tracking-wider [&>th]:text-muted-foreground">
                   <TableHead>სახელი</TableHead>
                   <TableHead>ტელეფონი</TableHead>
                   <TableHead>კორპუსი</TableHead>
@@ -152,12 +152,19 @@ export function UsersManager() {
                   return (
                     <TableRow key={u.uid}>
                       <TableCell className="font-medium">
-                        {u.name}
-                        {isSelf && (
-                          <span className="ml-1 text-xs text-muted-foreground">
-                            (თქვენ)
+                        <span className="flex items-center gap-2.5">
+                          <span className="grid size-8 shrink-0 place-items-center rounded-full bg-muted text-xs font-semibold">
+                            {u.name.trim().slice(0, 2).toUpperCase() || "•"}
                           </span>
-                        )}
+                          <span className="min-w-0">
+                            {u.name}
+                            {isSelf && (
+                              <span className="ml-1 text-xs text-muted-foreground">
+                                (თქვენ)
+                              </span>
+                            )}
+                          </span>
+                        </span>
                       </TableCell>
                       <TableCell className="text-muted-foreground">
                         {u.phone}

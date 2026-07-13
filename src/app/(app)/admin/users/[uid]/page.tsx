@@ -11,7 +11,6 @@ import {
   XCircle,
 } from "lucide-react";
 import { AuthGate } from "@/components/AuthGate";
-import { PageHeading } from "@/components/app-shell/PageHeading";
 import { subscribeUser, type UserWithId } from "@/lib/users";
 import { subscribeSubscription } from "@/lib/subscriptions";
 import { subscribeMyPickups, FAIL_REASON_LABEL, type PickupWithId } from "@/lib/pickups";
@@ -139,7 +138,19 @@ function UserDetail() {
         <ArrowLeft className="size-4" /> მომხმარებლები
       </Link>
 
-      <PageHeading title={user.name} description={ROLE_LABEL[user.role]} />
+      <div className="mb-6 flex items-center gap-4">
+        <span className="grid size-14 shrink-0 place-items-center rounded-full bg-primary font-heading text-lg text-primary-foreground">
+          {user.name.trim().slice(0, 2).toUpperCase() || "•"}
+        </span>
+        <div className="min-w-0">
+          <h1 className="truncate font-heading text-2xl tracking-wide">
+            {user.name}
+          </h1>
+          <span className="mt-1 inline-block rounded-full bg-muted px-2.5 py-0.5 text-xs text-muted-foreground">
+            {ROLE_LABEL[user.role]}
+          </span>
+        </div>
+      </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
         {/* Profile */}
