@@ -18,6 +18,116 @@ export const metadata: Metadata = {
     "პრემიუმ კონსიერჟ სერვისი ვაკესა და საბურთალოში. დადგით პარკი კართან, დანარჩენს ჩვენ ვიზამთ: ყოველ დღე, ზუსტ დროს, ფოტო დასტურით.",
 };
 
+const TICKER_ITEMS = [
+  "ყოველ დღე",
+  "უკონტაქტოდ",
+  "ფოტო დასტური",
+  "ზუსტი დრო",
+  "პარკები ჩვენგან",
+  "პაუზა ერთი ღილაკით",
+];
+
+function Ticker() {
+  const row = (
+    <span className="flex shrink-0 items-center">
+      {TICKER_ITEMS.map((t) => (
+        <span key={t} className="flex items-center">
+          <span className="px-6 font-heading text-sm tracking-widest">{t}</span>
+          <Sparkles className="size-3.5 opacity-60" />
+        </span>
+      ))}
+    </span>
+  );
+  return (
+    <div className="overflow-hidden border-y bg-primary py-3 text-primary-foreground">
+      <div className="cd-marquee flex w-max">
+        {row}
+        {row}
+      </div>
+    </div>
+  );
+}
+
+function PhoneMock() {
+  return (
+    <div className="relative mx-auto w-full max-w-[340px]">
+      {/* dotted texture behind */}
+      <div
+        aria-hidden
+        className="absolute -inset-10 -z-10 bg-[radial-gradient(circle,--theme(--color-foreground/10%)_1px,transparent_1px)] bg-[size:22px_22px] [mask-image:radial-gradient(ellipse_70%_70%_at_50%_50%,black,transparent)]"
+      />
+      {/* phone frame */}
+      <div className="rounded-[2.6rem] border-[6px] border-foreground bg-background p-3 shadow-2xl">
+        <div className="mx-auto mb-3 h-1.5 w-16 rounded-full bg-foreground/15" />
+        {/* app header */}
+        <div className="flex items-center justify-between px-1 pb-3">
+          <span className="flex items-center gap-1.5">
+            <span className="grid size-5 place-items-center rounded-md bg-primary text-primary-foreground">
+              <Sparkles className="size-3" />
+            </span>
+            <span className="font-heading text-sm tracking-wide">
+              Clean Door
+            </span>
+          </span>
+          <Bell className="size-4 text-muted-foreground" />
+        </div>
+        {/* the real hero card: ink + lime time */}
+        <div className="rounded-2xl bg-foreground p-5 text-background">
+          <p className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wider text-background/60">
+            <CheckCircle2 className="size-3.5 text-primary" />
+            დღეს გატანილია
+          </p>
+          <div className="mt-1 flex items-end justify-between">
+            <span className="font-heading text-4xl text-primary tabular-nums">
+              19:42
+            </span>
+            <span className="grid size-11 place-items-center rounded-lg border border-background/20 text-background/70">
+              <Camera className="size-4" />
+            </span>
+          </div>
+          <p className="mt-2 text-[11px] text-background/60">
+            დასტური ფოტოზეა. ხვალ ისევ მოვალთ.
+          </p>
+        </div>
+        {/* week ribbon mini */}
+        <div className="mt-3 flex justify-between rounded-xl bg-muted/70 px-3 py-2.5">
+          {["ორ", "სა", "ოთ", "ხუ", "პა", "შა", "კვ"].map((d, i) => (
+            <div key={d} className="flex flex-col items-center gap-1">
+              <span
+                className={
+                  i < 5
+                    ? "grid size-5 place-items-center rounded-full bg-foreground text-background"
+                    : i === 5
+                      ? "grid size-5 place-items-center rounded-full border-2 border-primary"
+                      : "grid size-5 place-items-center rounded-full border border-dashed border-border"
+                }
+              >
+                {i < 5 && <CheckCircle2 className="size-2.5" />}
+              </span>
+              <span className="text-[8px] text-muted-foreground">{d}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+      {/* floating notification toast */}
+      <div className="absolute -right-4 top-16 w-56 rotate-2 rounded-xl border bg-card p-3 shadow-lg md:-right-10">
+        <p className="flex items-start gap-2 text-xs">
+          <span className="grid size-6 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground">
+            <Bell className="size-3" />
+          </span>
+          <span>
+            <span className="font-semibold">Clean Door</span>
+            <br />
+            <span className="text-muted-foreground">
+              ნარჩენი გატანილია 19:42-ზე ✅
+            </span>
+          </span>
+        </p>
+      </div>
+    </div>
+  );
+}
+
 export default function LandingPage() {
   return (
     <div className="flex min-h-dvh flex-col">
@@ -38,159 +148,141 @@ export default function LandingPage() {
 
       <main className="flex-1">
         {/* ── Hero ── */}
-        <section className="relative overflow-hidden">
-          {/* soft brand glow */}
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-x-0 -top-40 h-120 bg-[radial-gradient(ellipse_60%_50%_at_50%_0%,--theme(--color-primary/12%),transparent)]"
-          />
-          <div className="mx-auto grid w-full max-w-6xl items-center gap-12 px-4 pb-20 pt-16 md:grid-cols-2 md:pt-24">
-            <div>
-              <p className="inline-flex items-center gap-1.5 rounded-full border bg-card px-3 py-1 text-xs font-medium text-muted-foreground">
-                <MapPin className="size-3.5 text-foreground/70" />
-                ვაკე · საბურთალო
-              </p>
-              <h1 className="mt-6 font-heading text-4xl leading-[1.2] tracking-wide md:text-5xl">
-                ნაგვის გატანა
-                <br />
-                აღარ არის{" "}
-                <span className="inline-block rounded-lg bg-primary px-2 text-primary-foreground">
-                  თქვენი საქმე
-                </span>
-              </h1>
-              <p className="mt-5 max-w-md text-base leading-relaxed text-muted-foreground">
-                საღამოს უბრალოდ დადგით პარკი კართან. Clean Door-ის კურიერი
-                ყოველ დღე, ზუსტ დროს, უკონტაქტოდ გაიტანს მას და თქვენ ამას
-                ტელეფონში დაინახავთ, ფოტოსთან და ზუსტ დროსთან ერთად.
-              </p>
-              <div className="mt-8 flex flex-wrap items-center gap-3">
-                <a
-                  href="#early-access"
-                  className="inline-flex h-11 items-center rounded-lg bg-primary px-6 text-sm font-medium text-primary-foreground shadow-sm transition-opacity hover:opacity-90"
-                >
-                  ადრეული წვდომა
-                </a>
-                <a
-                  href="#how"
-                  className="inline-flex h-11 items-center rounded-lg border px-6 text-sm font-medium transition-colors hover:bg-muted"
-                >
-                  როგორ მუშაობს
-                </a>
-              </div>
-              <p className="mt-5 text-xs text-muted-foreground">
-                პირველი 100 აბონენტი პირველ თვეს ფასდაკლებით მიიღებს.
-              </p>
+        <section className="mx-auto grid w-full max-w-6xl items-center gap-14 px-4 pb-20 pt-14 md:grid-cols-2 md:pt-20">
+          <div>
+            <p className="inline-flex items-center gap-1.5 rounded-full border bg-card px-3 py-1 text-xs font-medium text-muted-foreground">
+              <MapPin className="size-3.5" />
+              ვაკე · საბურთალო
+            </p>
+            <h1 className="mt-6 font-heading text-[2.6rem] leading-[1.15] tracking-wide md:text-6xl">
+              შენ საღამო
+              <br />
+              <span className="inline-block -rotate-1 rounded-xl bg-primary px-3 text-primary-foreground">
+                ჩვენ ნაგავი
+              </span>
+            </h1>
+            <p className="mt-6 max-w-md text-base leading-relaxed text-muted-foreground">
+              ყოველ საღამოს დადგით პარკი კართან. კურიერი უკონტაქტოდ გაიტანს,
+              თქვენ კი ტელეფონში დაინახავთ ზუსტ დროს და ფოტოს. ლიფტს ნაგვის
+              პარკით აღარასდროს დაელოდებით.
+            </p>
+            <div className="mt-8 flex flex-wrap items-center gap-3">
+              <a
+                href="#early-access"
+                className="inline-flex h-12 items-center rounded-xl bg-foreground px-7 text-sm font-semibold text-background transition-transform hover:-translate-y-0.5"
+              >
+                ადრეული წვდომა
+              </a>
+              <a
+                href="#how"
+                className="inline-flex h-12 items-center rounded-xl border px-7 text-sm font-medium transition-colors hover:bg-muted"
+              >
+                როგორ მუშაობს
+              </a>
             </div>
+          </div>
+          <PhoneMock />
+        </section>
 
-            {/* product mock: what the subscriber actually sees */}
-            <div className="relative mx-auto w-full max-w-sm">
-              <div
-                aria-hidden
-                className="absolute -inset-6 rounded-[2rem] bg-primary/5"
-              />
-              <div className="relative rounded-2xl border bg-card p-4 shadow-lg">
-                <div className="flex items-center justify-between border-b pb-3">
-                  <span className="flex items-center gap-1.5 text-sm font-semibold">
-                    <span className="grid size-5 place-items-center rounded-md bg-primary text-primary-foreground">
-                      <Sparkles className="size-3" />
-                    </span>
-                    Clean Door
-                  </span>
-                  <span className="relative">
-                    <Bell className="size-4 text-muted-foreground" />
-                    <span className="absolute -right-1 -top-1 size-2 rounded-full bg-red-500" />
-                  </span>
+        {/* ── Ticker ── */}
+        <Ticker />
+
+        {/* ── Stats strip ── */}
+        <section className="border-b">
+          <div className="mx-auto grid w-full max-w-6xl grid-cols-3 divide-x px-4">
+            {[
+              { big: "7/7", small: "დღე კვირაში, უქმეების გარეშე" },
+              { big: "19-22", small: "საღამოს ფანჯარა, ყოველთვის ერთ დროს" },
+              { big: "100%", small: "გატანა დასტურდება ფოტოთი" },
+            ].map((s) => (
+              <div key={s.big} className="px-4 py-10 text-center md:px-8">
+                <div className="font-heading text-3xl tracking-wide md:text-5xl tabular-nums">
+                  {s.big}
                 </div>
-                <div className="mt-4 flex items-center gap-3 rounded-xl bg-emerald-500/10 p-4">
-                  <span className="grid size-10 shrink-0 place-items-center rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-400">
-                    <CheckCircle2 className="size-5" />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold text-emerald-700 dark:text-emerald-400">
-                      გატანილია 19:42-ზე
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      დასტური ფოტოთი · ჭავჭავაძის 37
-                    </p>
-                  </div>
-                  <span className="ml-auto grid size-11 shrink-0 place-items-center rounded-lg border bg-background text-muted-foreground">
-                    <Camera className="size-4" />
-                  </span>
-                </div>
-                <div className="mt-3 grid gap-2">
-                  <div className="flex items-center justify-between rounded-lg border px-3 py-2.5 text-xs">
-                    <span className="text-muted-foreground">გუშინ</span>
-                    <span className="flex items-center gap-1 font-medium text-emerald-600 dark:text-emerald-400">
-                      <CheckCircle2 className="size-3.5" /> 19:38
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between rounded-lg border px-3 py-2.5 text-xs">
-                    <span className="text-muted-foreground">2 დღის წინ</span>
-                    <span className="flex items-center gap-1 font-medium text-emerald-600 dark:text-emerald-400">
-                      <CheckCircle2 className="size-3.5" /> 19:51
-                    </span>
-                  </div>
-                </div>
+                <p className="mx-auto mt-2 max-w-40 text-xs leading-snug text-muted-foreground md:text-sm">
+                  {s.small}
+                </p>
               </div>
-            </div>
+            ))}
           </div>
         </section>
 
         {/* ── How it works ── */}
-        <section id="how" className="border-y bg-muted/30">
-          <div className="mx-auto w-full max-w-6xl px-4 py-20">
-            <h2 className="text-center font-heading text-3xl tracking-wide">
-              სამი ნაბიჯი
-            </h2>
-            <p className="mx-auto mt-2 max-w-md text-center text-sm text-muted-foreground">
-              დანარჩენი ჩვენი ლოგისტიკის საზრუნავია.
-            </p>
-            <div className="mt-12 grid gap-6 md:grid-cols-3">
-              {[
-                {
-                  n: "01",
-                  title: "გამოიწერეთ",
-                  text: "აირჩიეთ თქვენი კორპუსი და მიაბით ბარათი ერთხელ. გადახდა ყოველთვიურად ავტომატურად სრულდება.",
-                },
-                {
-                  n: "02",
-                  title: "დადგით კართან",
-                  text: "ბრენდირებულ პარკებს ჩვენვე მოგაწვდით. საღამოს უბრალოდ დადგით კარებთან, ზარის დარეკვაც არ გჭირდებათ.",
-                },
-                {
-                  n: "03",
-                  title: "მიიღეთ დასტური",
-                  text: "კურიერი გაიტანს და თქვენ მიიღებთ შეტყობინებას ზუსტი დროითა და ფოტოთი. ყოველ დღე, გამონაკლისის გარეშე.",
-                },
-              ].map((s) => (
-                <div
-                  key={s.n}
-                  className="rounded-2xl border bg-card p-6 shadow-sm"
-                >
-                  <span className="font-heading text-3xl text-foreground/15">
+        <section id="how" className="mx-auto w-full max-w-6xl scroll-mt-20 px-4 py-24">
+          <h2 className="font-heading text-3xl tracking-wide md:text-4xl">
+            სამი ნაბიჯი
+          </h2>
+          <p className="mt-2 text-sm text-muted-foreground">
+            მესამეს შემდეგ ეს ჩვევად იქცევა.
+          </p>
+          <div className="mt-12 grid gap-10 md:grid-cols-3">
+            {[
+              {
+                n: "01",
+                title: "გამოიწერე",
+                text: "აირჩიე შენი კორპუსი და მიაბი ბარათი ერთხელ. ყოველთვიური გადახდა ავტომატურად სრულდება, ფიქრი აღარ გჭირდება.",
+              },
+              {
+                n: "02",
+                title: "დადგი კართან",
+                text: "ბრენდირებულ პარკებს ჩვენ მოგაწვდით. საღამოს უბრალოდ დადგი კარებთან. ზარი, SMS, ლოდინი: არაფერი ამის.",
+              },
+              {
+                n: "03",
+                title: "ნახე დასტური",
+                text: "კურიერი გაიტანს და შენ მიიღებ შეტყობინებას ზუსტი დროით და ფოტოთი. შეფერხების შემთხვევაშიც ზუსტად იცი რა მოხდა.",
+              },
+            ].map((s, i) => (
+              <div key={s.n} className="group relative">
+                <div className="flex items-baseline gap-3">
+                  <span className="font-heading text-6xl leading-none text-foreground/10 transition-colors group-hover:text-primary">
                     {s.n}
                   </span>
-                  <h3 className="mt-3 text-lg font-semibold">{s.title}</h3>
-                  <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-                    {s.text}
-                  </p>
+                  {i < 2 && (
+                    <span className="hidden h-px flex-1 bg-border md:block" />
+                  )}
                 </div>
-              ))}
-            </div>
+                <h3 className="mt-4 font-heading text-xl tracking-wide">
+                  {s.title}
+                </h3>
+                <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+                  {s.text}
+                </p>
+              </div>
+            ))}
           </div>
         </section>
 
-        {/* ── What you get ── */}
-        <section className="mx-auto w-full max-w-6xl px-4 py-20">
-          <div className="grid items-center gap-12 md:grid-cols-2">
-            <div>
-              <h2 className="font-heading text-3xl tracking-wide">
-                გამჭვირვალობა, რომელსაც ხედავთ
+        {/* ── Manifesto band ── */}
+        <section className="bg-foreground py-24 text-background">
+          <div className="mx-auto w-full max-w-6xl px-4 text-center">
+            <p className="text-xs font-medium uppercase tracking-[0.3em] text-background/50">
+              Clean Door
+            </p>
+            <h2 className="mx-auto mt-6 max-w-3xl font-heading text-3xl leading-snug tracking-wide md:text-5xl">
+              ნაგვის პარკით ლიფტში
+              <br />
+              <span className="text-primary">აღარასდროს</span> ჩახვალ
+            </h2>
+            <p className="mx-auto mt-6 max-w-md text-sm leading-relaxed text-background/60">
+              ეს წვრილმანი ყოველდღე გპარავს დროს და განწყობას. ჩვენ ის
+              შენი ცხოვრებიდან საერთოდ ამოვიღეთ.
+            </p>
+          </div>
+        </section>
+
+        {/* ── Features ── */}
+        <section className="mx-auto w-full max-w-6xl px-4 py-24">
+          <div className="grid items-start gap-12 md:grid-cols-[1fr_1.2fr]">
+            <div className="md:sticky md:top-24">
+              <h2 className="font-heading text-3xl tracking-wide md:text-4xl">
+                კონტროლი
+                <br />
+                შენს ხელშია
               </h2>
-              <p className="mt-3 max-w-md text-sm leading-relaxed text-muted-foreground">
-                ეს არ არის დაპირება, ეს ეკრანზეა: ყოველი გატანა ფიქსირდება
-                დროით და ფოტოთი. თუ რამე შეფერხდა, ზუსტად გეცოდინებათ რა და
-                რატომ.
+              <p className="mt-3 max-w-sm text-sm leading-relaxed text-muted-foreground">
+                პრემიუმ სერვისი დაპირებებზე არ დგას. ყველაფერი, რასაც
+                გპირდებით, შენს ეკრანზე მტკიცდება.
               </p>
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
@@ -198,33 +290,33 @@ export default function LandingPage() {
                 {
                   icon: Camera,
                   title: "ფოტო ყოველ გატანაზე",
-                  text: "შესრულება მტკიცდება კადრით, სიტყვები საჭირო არ არის.",
+                  text: "შესრულება მტკიცდება კადრით. ისტორიაში ყველა ფოტო ინახება.",
                 },
                 {
                   icon: Bell,
-                  title: "ზუსტი დრო ეკრანზე",
-                  text: "„გატანილია 19:42-ზე\" ცოცხლად, გვერდის განახლების გარეშე.",
+                  title: "ზუსტი დრო, ცოცხლად",
+                  text: "„გატანილია 19:42-ზე\". ეკრანი თავად განახლდება, ლოდინი არ გჭირდება.",
                 },
                 {
                   icon: PauseCircle,
                   title: "პაუზა ერთი ღილაკით",
-                  text: "მიემგზავრებით? სერვისი და გადახდა ჩერდება, სანამ დაბრუნდებით.",
+                  text: "მიემგზავრები? სერვისი და გადახდა ჩერდება შენით, ზარების გარეშე.",
                 },
                 {
                   icon: ShoppingBag,
                   title: "პარკები ჩვენგან",
-                  text: "მარაგს ჩვენ ვაკვირდებით და დროულად შეგივსებთ.",
+                  text: "მარაგს ვაკვირდებით და ახალს დროულად მოგაწვდით.",
                 },
               ].map((f) => (
                 <div
                   key={f.title}
-                  className="rounded-2xl border bg-card p-5 shadow-sm"
+                  className="group rounded-2xl border bg-card p-6 transition-all hover:-translate-y-1 hover:border-foreground/25 hover:shadow-md"
                 >
-                  <span className="grid size-9 place-items-center rounded-lg bg-muted text-foreground">
-                    <f.icon className="size-4" />
+                  <span className="grid size-10 place-items-center rounded-xl bg-muted text-foreground transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
+                    <f.icon className="size-4.5" />
                   </span>
-                  <h3 className="mt-3 text-sm font-semibold">{f.title}</h3>
-                  <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                  <h3 className="mt-4 text-sm font-semibold">{f.title}</h3>
+                  <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
                     {f.text}
                   </p>
                 </div>
@@ -233,29 +325,92 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* ── Early access ── */}
-        <section id="early-access" className="border-t bg-muted/30">
-          <div className="mx-auto w-full max-w-6xl px-4 py-20">
-            <div className="mx-auto max-w-md">
-              <h2 className="text-center font-heading text-3xl tracking-wide">
-                იყავით პირველებში
-              </h2>
-              <p className="mt-3 text-center text-sm leading-relaxed text-muted-foreground">
-                ვიწყებთ ვაკიდან და საბურთალოდან, კორპუსების მიხედვით. დატოვეთ
-                კონტაქტი და როცა თქვენს კორპუსამდე მოვალთ, პირველები
-                შეიტყობთ.
-              </p>
-              <div className="mt-8">
-                <EarlyAccessForm />
-              </div>
+        {/* ── FAQ ── */}
+        <section className="border-t bg-muted/30">
+          <div className="mx-auto w-full max-w-3xl px-4 py-24">
+            <h2 className="text-center font-heading text-3xl tracking-wide">
+              კითხვები
+            </h2>
+            <div className="mt-10 grid gap-3">
+              {[
+                {
+                  q: "რამდენი ღირს?",
+                  a: "ტარიფს გაშვებისას გამოვაცხადებთ. ადრეული წვდომის პირველი 100 მომხმარებელი პირველ თვეს ფასდაკლებით მიიღებს.",
+                },
+                {
+                  q: "რომელ უბნებში მუშაობთ?",
+                  a: "ვიწყებთ ვაკიდან და საბურთალოდან, კონკრეტული კორპუსების მიხედვით. დატოვე მისამართი ფორმაში და როცა შენს კორპუსს დავფარავთ, პირველი შეიტყობ.",
+                },
+                {
+                  q: "როდის გამოდის კურიერი?",
+                  a: "ყოველ საღამოს, ფიქსირებულ ფანჯარაში. გატანისთანავე აპში ხედავ ზუსტ დროს და ფოტოს.",
+                },
+                {
+                  q: "პარკები სად ვიშოვო?",
+                  a: "არსად. ბრენდირებულ პარკებს ჩვენ მოგაწვდით და მარაგსაც ჩვენვე ვაკვირდებით.",
+                },
+                {
+                  q: "რა ხდება, თუ ვერ გაიტანეთ?",
+                  a: "აპშივე ხედავ მიზეზს და ჩვენს გეგმას. ხვალ ისევ მოვდივართ. გამჭვირვალობა ჩვენი მთავარი წესია.",
+                },
+              ].map((item) => (
+                <details
+                  key={item.q}
+                  className="group rounded-xl border bg-card px-5 py-4 transition-colors open:border-foreground/25"
+                >
+                  <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-semibold [&::-webkit-details-marker]:hidden">
+                    {item.q}
+                    <span className="ml-4 grid size-6 shrink-0 place-items-center rounded-full border text-muted-foreground transition-transform group-open:rotate-45">
+                      +
+                    </span>
+                  </summary>
+                  <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
+                    {item.a}
+                  </p>
+                </details>
+              ))}
             </div>
+          </div>
+        </section>
+
+        {/* ── Early access ── */}
+        <section
+          id="early-access"
+          className="scroll-mt-20 bg-foreground py-24 text-background"
+        >
+          <div className="mx-auto grid w-full max-w-6xl items-center gap-12 px-4 md:grid-cols-2">
+            <div>
+              <h2 className="font-heading text-3xl leading-snug tracking-wide md:text-4xl">
+                იყავი <span className="text-primary">პირველებში</span>
+              </h2>
+              <p className="mt-4 max-w-sm text-sm leading-relaxed text-background/60">
+                ადგილები კორპუსების მიხედვით ივსება. დატოვე კონტაქტი: როცა
+                შენს კორპუსამდე მოვალთ, პირველი შეიტყობ და პირველ თვეს
+                ფასდაკლებით მიიღებ.
+              </p>
+              <ul className="mt-6 grid gap-2 text-sm text-background/70">
+                <li className="flex items-center gap-2">
+                  <CheckCircle2 className="size-4 text-primary" />
+                  ვალდებულების გარეშე
+                </li>
+                <li className="flex items-center gap-2">
+                  <CheckCircle2 className="size-4 text-primary" />
+                  პირველი თვე ფასდაკლებით
+                </li>
+                <li className="flex items-center gap-2">
+                  <CheckCircle2 className="size-4 text-primary" />
+                  პრიორიტეტი შენს კორპუსზე
+                </li>
+              </ul>
+            </div>
+            <EarlyAccessForm />
           </div>
         </section>
       </main>
 
       {/* ── Footer ── */}
-      <footer className="border-t">
-        <div className="mx-auto w-full max-w-6xl px-4 py-10">
+      <footer className="overflow-hidden border-t">
+        <div className="mx-auto w-full max-w-6xl px-4 pt-10">
           <div className="flex flex-col items-center justify-between gap-6 md:flex-row">
             <span className="flex items-center gap-2">
               <span className="grid size-6 place-items-center rounded-md bg-primary text-primary-foreground">
@@ -277,10 +432,17 @@ export default function LandingPage() {
                 თანხის დაბრუნება
               </Link>
             </nav>
+            <span className="text-xs text-muted-foreground">
+              © {new Date().getFullYear()} Clean Door
+            </span>
           </div>
-          <p className="mt-6 text-center text-xs text-muted-foreground md:text-left">
-            © {new Date().getFullYear()} Clean Door. ყველა უფლება დაცულია.
-          </p>
+          {/* giant watermark wordmark */}
+          <div
+            aria-hidden
+            className="pointer-events-none -mb-6 mt-8 select-none text-center font-heading text-[19vw] leading-[0.8] tracking-wide text-foreground/5 md:text-[13rem]"
+          >
+            CLEAN DOOR
+          </div>
         </div>
       </footer>
     </div>
