@@ -51,7 +51,7 @@ function StatTile({
   return (
     <Card>
       <CardContent className="flex items-center gap-4 py-5">
-        <span className="grid size-11 place-items-center rounded-xl bg-primary/10 text-primary">
+        <span className="grid size-11 place-items-center rounded-xl bg-muted text-foreground">
           <Icon className="size-5" />
         </span>
         <div>

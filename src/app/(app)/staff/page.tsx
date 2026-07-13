@@ -227,7 +227,7 @@ function Staff() {
         <div className="grid gap-4">
           {pickups.length > 0 && (
             <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <MapPin className="size-3.5 text-primary" />
+              <MapPin className="size-3.5 text-foreground/70" />
               {courierLoc
                 ? "მარშრუტი დალაგებულია თქვენი ლოკაციიდან სიახლოვის მიხედვით."
                 : "მარშრუტი სიახლოვის მიხედვითაა. ჩართეთ ლოკაცია ზუსტი საწყისისთვის."}

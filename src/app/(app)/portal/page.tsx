@@ -117,6 +117,29 @@ function Portal() {
     [pickups, todayPickup],
   );
 
+  // Last 7 days as a glanceable ribbon (UTC day keys, same as the generator).
+  const week = useMemo(() => {
+    const byDay = new Map<string, PickupWithId["status"]>();
+    for (const p of pickups) byDay.set(p.date.slice(0, 10), p.status);
+    return Array.from({ length: 7 }, (_, i) => {
+      const d = new Date();
+      d.setUTCDate(d.getUTCDate() - (6 - i));
+      const key = d.toISOString().slice(0, 10);
+      return {
+        key,
+        label: d.toLocaleDateString("ka-GE", { weekday: "short" }),
+        status: byDay.get(key) ?? null,
+      };
+    });
+  }, [pickups]);
+
+  const monthDone = useMemo(() => {
+    const monthKey = new Date().toISOString().slice(0, 7);
+    return pickups.filter(
+      (p) => p.status === "done" && p.date.startsWith(monthKey),
+    ).length;
+  }, [pickups]);
+
   async function act(action: SubscriptionAction) {
     setBusy(true);
     setError(null);
@@ -133,103 +156,116 @@ function Portal() {
     <div className="mx-auto w-full max-w-lg p-4 md:p-8">
       <PageHeading title="მთავარი" description="თქვენი Clean Door სივრცე." />
 
-      {/* დღევანდელი სტატუსი: პროდუქტის გული */}
-      <Card className="overflow-hidden">
-        <CardContent className="p-0">
-          {loadingPickups || loadingSub ? (
-            <div className="p-6 text-sm text-muted-foreground">იტვირთება…</div>
-          ) : todayPickup?.status === "done" ? (
-            <div className="flex items-center gap-4 bg-emerald-500/10 p-6">
-              <span className="grid size-12 shrink-0 place-items-center rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-400">
-                <CheckCircle2 className="size-6" />
+      {/* დღევანდელი სტატუსი: პროდუქტის გული. ოთხი "კოსტიუმი". */}
+      <div className="overflow-hidden rounded-2xl border shadow-sm transition-colors duration-500">
+        {loadingPickups || loadingSub ? (
+          <div className="animate-pulse space-y-3 bg-card p-7">
+            <div className="h-4 w-24 rounded bg-muted" />
+            <div className="h-9 w-40 rounded bg-muted" />
+            <div className="h-3 w-56 rounded bg-muted" />
+          </div>
+        ) : todayPickup?.status === "done" ? (
+          /* შესრულდა: მელნის ბარათი, ლაიმის აქცენტი, დრო არის გმირი */
+          <div className="bg-foreground p-7 text-background">
+            <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-background/60">
+              <CheckCircle2 className="size-4 text-primary" />
+              დღეს გატანილია
+            </p>
+            <div className="mt-2 flex items-end justify-between gap-4">
+              <span className="font-heading text-5xl tracking-wide text-primary tabular-nums">
+                {timeOf(todayPickup.completedAt) ?? "✓"}
               </span>
-              <div className="min-w-0 flex-1">
-                <div className="font-semibold text-emerald-700 dark:text-emerald-400">
-                  დღეს გატანილია {timeOf(todayPickup.completedAt) ?? ""}✅
-                </div>
-                <p className="mt-0.5 text-sm text-muted-foreground">
-                  ნარჩენი წარმატებით გავიტანეთ. დასტური ფოტოთია.
-                </p>
-              </div>
               {todayPickup.photoUrl && (
                 <a
                   href={todayPickup.photoUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="shrink-0"
                   aria-label="დასტურის ფოტო"
+                  className="shrink-0"
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={todayPickup.photoUrl}
-                    alt="Proof of Work"
-                    className="size-14 rounded-lg border object-cover shadow-sm transition-transform hover:scale-105"
+                    alt="დასტურის ფოტო"
+                    className="size-16 rounded-xl border-2 border-background/20 object-cover transition-transform hover:scale-105"
                   />
                 </a>
               )}
             </div>
-          ) : todayPickup?.status === "failed" ? (
-            <div className="flex items-center gap-4 bg-red-500/5 p-6">
-              <span className="grid size-12 shrink-0 place-items-center rounded-full bg-red-500/15 text-red-500">
-                <XCircle className="size-6" />
+            <p className="mt-3 text-sm text-background/70">
+              ნარჩენი გატანილია, დასტური ფოტოზეა. ხვალ ისევ მოვალთ.
+            </p>
+          </div>
+        ) : todayPickup?.status === "failed" ? (
+          /* ვერ შესრულდა: პრობლემა + გეგმა, არა განგაში */
+          <div className="border-l-4 border-l-red-500 bg-card p-7">
+            <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-red-600 dark:text-red-400">
+              <XCircle className="size-4" />
+              დღეს ვერ გავიტანეთ
+            </p>
+            <p className="mt-3 text-base font-semibold">
+              {todayPickup.failReason
+                ? FAIL_REASON_LABEL[todayPickup.failReason]
+                : "გაუთვალისწინებელი მიზეზი"}
+            </p>
+            {todayPickup.note && (
+              <p className="mt-1 text-sm text-muted-foreground">
+                კურიერის შენიშვნა: „{todayPickup.note}"
+              </p>
+            )}
+            <p className="mt-3 rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">
+              ხვალ ისევ მოვალთ. თუ კითხვა გაქვთ, მოგვწერეთ.
+            </p>
+          </div>
+        ) : todayPickup ? (
+          /* მოლოდინში: მშვიდი + ცოცხალი პულსი */
+          <div className="bg-card p-7">
+            <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+              <span className="relative flex size-2.5">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-75" />
+                <span className="relative inline-flex size-2.5 rounded-full bg-primary" />
               </span>
-              <div>
-                <div className="font-semibold text-red-600 dark:text-red-400">
-                  დღეს ვერ გავიტანეთ
-                </div>
-                <p className="mt-0.5 text-sm text-muted-foreground">
-                  მიზეზი:{" "}
-                  {todayPickup.failReason
-                    ? FAIL_REASON_LABEL[todayPickup.failReason]
-                    : "უცნობი"}
-                  {todayPickup.note && <> · „{todayPickup.note}"</>}
-                </p>
-              </div>
-            </div>
-          ) : todayPickup ? (
-            <div className="flex items-center gap-4 p-6">
-              <span className="grid size-12 shrink-0 place-items-center rounded-full bg-primary/10 text-primary">
-                <Clock className="size-6" />
-              </span>
-              <div>
-                <div className="font-semibold">დღეს გატანა იგეგმება</div>
-                <p className="mt-0.5 text-sm text-muted-foreground">
-                  დატოვეთ პარკი კართან, კურიერი გზაშია. სტატუსი აქვე
-                  განახლდება ✅
-                </p>
-              </div>
-            </div>
-          ) : sub?.status === "paused" ? (
-            <div className="flex items-center gap-4 p-6">
-              <span className="grid size-12 shrink-0 place-items-center rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400">
-                <Moon className="size-6" />
-              </span>
-              <div>
-                <div className="font-semibold">სერვისი შეჩერებულია</div>
-                <p className="mt-0.5 text-sm text-muted-foreground">
-                  დაბრუნდით და ერთი ღილაკით განაახლეთ.
-                </p>
-              </div>
-            </div>
-          ) : (
-            <div className="flex items-center gap-4 p-6">
-              <span className="grid size-12 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground">
-                <PackageOpen className="size-6" />
-              </span>
-              <div>
-                <div className="font-semibold">
-                  {sub ? "დღეს ჩანაწერი ჯერ არ არის" : "დაიწყეთ გამოწერა"}
-                </div>
-                <p className="mt-0.5 text-sm text-muted-foreground">
-                  {sub
-                    ? "დღის განრიგი დილით ყალიბდება, მალე გამოჩნდება."
-                    : "გააქტიურეთ სერვისი და ნაგვის ფიქრი დაივიწყეთ."}
-                </p>
-              </div>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+              დღეს მოვალთ
+            </p>
+            <p className="mt-3 font-heading text-2xl tracking-wide">
+              დადგით პარკი კართან
+            </p>
+            <p className="mt-2 text-sm text-muted-foreground">
+              კურიერი გზაშია. როგორც კი გავიტანთ, ეს ბარათი მაშინვე
+              განახლდება, ზუსტი დროითა და ფოტოთი.
+            </p>
+          </div>
+        ) : sub?.status === "paused" ? (
+          <div className="bg-card p-7">
+            <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+              <Moon className="size-4" />
+              ისვენებთ
+            </p>
+            <p className="mt-3 font-heading text-2xl tracking-wide">
+              სერვისი შეჩერებულია
+            </p>
+            <p className="mt-2 text-sm text-muted-foreground">
+              დაბრუნებისას ერთი ღილაკით განაახლებთ და მეორე დღიდანვე
+              მოვალთ.
+            </p>
+          </div>
+        ) : (
+          <div className="bg-card p-7">
+            <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+              <PackageOpen className="size-4" />
+              {sub ? "დღეს ჩანაწერი არ არის" : "მოგესალმებით"}
+            </p>
+            <p className="mt-3 font-heading text-2xl tracking-wide">
+              {sub ? "განრიგი დილით ყალიბდება" : "დაიწყეთ გამოწერა"}
+            </p>
+            <p className="mt-2 text-sm text-muted-foreground">
+              {sub
+                ? "დღის გატანები დილით იქმნება და აქ გამოჩნდება."
+                : "გააქტიურეთ სერვისი და ხვალიდან ნაგვის ფიქრი აღარ გექნებათ."}
+            </p>
+          </div>
+        )}
+      </div>
 
       {/* ── გამოწერა ── */}
       <Card className="mt-4">
@@ -295,9 +331,35 @@ function Portal() {
             <History className="size-4 text-muted-foreground" />
             ისტორია
           </CardTitle>
-          <CardDescription>ბოლო გატანები.</CardDescription>
+          <CardDescription>
+            ამ თვეში: <span className="font-semibold text-foreground tabular-nums">{monthDone}</span> გატანა
+          </CardDescription>
         </CardHeader>
         <CardContent>
+          {/* კვირის ლენტი: ერთი მზერით ჩანს სისტემატურობა */}
+          <div className="mb-4 flex justify-between gap-1 rounded-xl bg-muted/60 p-3">
+            {week.map((d) => (
+              <div key={d.key} className="flex flex-col items-center gap-1.5">
+                <span
+                  className={
+                    d.status === "done"
+                      ? "grid size-7 place-items-center rounded-full bg-foreground text-background"
+                      : d.status === "failed"
+                        ? "grid size-7 place-items-center rounded-full border-2 border-red-400 text-red-500"
+                        : d.status === "pending"
+                          ? "grid size-7 place-items-center rounded-full border-2 border-primary"
+                          : "grid size-7 place-items-center rounded-full border border-dashed border-border"
+                  }
+                >
+                  {d.status === "done" && <CheckCircle2 className="size-3.5" />}
+                  {d.status === "failed" && <XCircle className="size-3.5" />}
+                </span>
+                <span className="text-[10px] text-muted-foreground">
+                  {d.label}
+                </span>
+              </div>
+            ))}
+          </div>
           {loadingPickups ? (
             <p className="text-sm text-muted-foreground">იტვირთება…</p>
           ) : history.length === 0 ? (

@@ -20,7 +20,7 @@ const TYPE_ICON: Record<
     className: "text-emerald-600 dark:text-emerald-400",
   },
   pickup_failed: { icon: XCircle, className: "text-red-500" },
-  subscription: { icon: CreditCard, className: "text-primary" },
+  subscription: { icon: CreditCard, className: "text-foreground" },
 };
 
 function when(iso: string): string {

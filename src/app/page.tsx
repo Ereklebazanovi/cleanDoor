@@ -47,13 +47,16 @@ export default function LandingPage() {
           <div className="mx-auto grid w-full max-w-6xl items-center gap-12 px-4 pb-20 pt-16 md:grid-cols-2 md:pt-24">
             <div>
               <p className="inline-flex items-center gap-1.5 rounded-full border bg-card px-3 py-1 text-xs font-medium text-muted-foreground">
-                <MapPin className="size-3.5 text-primary" />
+                <MapPin className="size-3.5 text-foreground/70" />
                 ვაკე · საბურთალო
               </p>
-              <h1 className="mt-6 font-heading text-4xl leading-[1.15] tracking-wide md:text-5xl">
+              <h1 className="mt-6 font-heading text-4xl leading-[1.2] tracking-wide md:text-5xl">
                 ნაგვის გატანა
                 <br />
-                აღარ არის <span className="text-primary">თქვენი საქმე</span>
+                აღარ არის{" "}
+                <span className="inline-block rounded-lg bg-primary px-2 text-primary-foreground">
+                  თქვენი საქმე
+                </span>
               </h1>
               <p className="mt-5 max-w-md text-base leading-relaxed text-muted-foreground">
                 საღამოს უბრალოდ დადგით პარკი კართან. Clean Door-ის კურიერი
@@ -164,7 +167,7 @@ export default function LandingPage() {
                   key={s.n}
                   className="rounded-2xl border bg-card p-6 shadow-sm"
                 >
-                  <span className="font-heading text-3xl text-primary/40">
+                  <span className="font-heading text-3xl text-foreground/15">
                     {s.n}
                   </span>
                   <h3 className="mt-3 text-lg font-semibold">{s.title}</h3>
@@ -217,7 +220,7 @@ export default function LandingPage() {
                   key={f.title}
                   className="rounded-2xl border bg-card p-5 shadow-sm"
                 >
-                  <span className="grid size-9 place-items-center rounded-lg bg-primary/10 text-primary">
+                  <span className="grid size-9 place-items-center rounded-lg bg-muted text-foreground">
                     <f.icon className="size-4" />
                   </span>
                   <h3 className="mt-3 text-sm font-semibold">{f.title}</h3>
