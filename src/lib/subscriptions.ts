@@ -1,0 +1,52 @@
+/** Subscriptions — client-side READ + server-action calls. */
+import { doc, onSnapshot } from "firebase/firestore";
+import { auth, db } from "@/lib/firebase";
+import type { Subscription } from "@/types";
+
+/** Live subscription for the given user (read-only per Security Rules). */
+export function subscribeSubscription(
+  uid: string,
+  onChange: (subscription: Subscription | null) => void,
+  onError?: (error: Error) => void,
+): () => void {
+  return onSnapshot(
+    doc(db, "subscriptions", uid),
+    (snap) => onChange(snap.exists() ? (snap.data() as Subscription) : null),
+    (error) => onError?.(error),
+  );
+}
+
+export type SubscriptionAction = "subscribe" | "pause" | "resume";
+
+/**
+ * Invoke a server-authoritative subscription action. Sends the user's ID token
+ * to `/api/subscription`, which mutates Firestore via the Admin SDK. The live
+ * `subscribeSubscription` listener reflects the change automatically.
+ */
+export async function runSubscriptionAction(
+  action: SubscriptionAction,
+): Promise<Subscription> {
+  const user = auth.currentUser;
+  if (!user) throw new Error("არ ხართ ავტორიზებული.");
+
+  const token = await user.getIdToken();
+  const res = await fetch("/api/subscription", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ action }),
+  });
+
+  if (!res.ok) {
+    const data = (await res.json().catch(() => ({}))) as {
+      error?: string;
+      detail?: string;
+    };
+    throw new Error(data.detail ?? data.error ?? "action_failed");
+  }
+
+  const data = (await res.json()) as { subscription: Subscription };
+  return data.subscription;
+}

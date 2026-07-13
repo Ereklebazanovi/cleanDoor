@@ -1,0 +1,165 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useAuth } from "@/context/AuthContext";
+import { registerWithProfile, authErrorMessage } from "@/lib/auth";
+import { getBuildings, type BuildingWithId } from "@/lib/buildings";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+
+export default function RegisterPage() {
+  const router = useRouter();
+  const { firebaseUser, loading } = useAuth();
+
+  const [buildings, setBuildings] = useState<BuildingWithId[]>([]);
+  const [loadingBuildings, setLoadingBuildings] = useState(true);
+
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [buildingId, setBuildingId] = useState("");
+  const [address, setAddress] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!loading && firebaseUser) router.replace("/dashboard");
+  }, [loading, firebaseUser, router]);
+
+  useEffect(() => {
+    getBuildings()
+      .then(setBuildings)
+      .catch(() => setError("კორპუსების ჩატვირთვა ვერ მოხერხდა."))
+      .finally(() => setLoadingBuildings(false));
+  }, []);
+
+  async function onSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setSubmitting(true);
+    try {
+      await registerWithProfile({ email, password, name, phone, buildingId, address });
+      // New accounts are always plain users → straight to the portal.
+      router.replace("/portal");
+    } catch (err) {
+      setError(authErrorMessage(err));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  const noBuildings = !loadingBuildings && buildings.length === 0;
+
+  return (
+    <Card className="w-full max-w-sm">
+      <CardHeader>
+        <CardTitle className="font-heading text-2xl tracking-wide">
+          რეგისტრაცია
+        </CardTitle>
+        <CardDescription>ორი წუთი და ნაგვის ფიქრი მოგვანდეთ.</CardDescription>
+      </CardHeader>
+      <form onSubmit={onSubmit}>
+        <CardContent className="grid gap-4">
+          <div className="grid gap-2">
+            <Label htmlFor="name">სახელი და გვარი</Label>
+            <Input id="name" required value={name} onChange={(e) => setName(e.target.value)} />
+          </div>
+          <div className="grid gap-2">
+            <Label htmlFor="phone">ტელეფონი</Label>
+            <Input
+              id="phone"
+              type="tel"
+              autoComplete="tel"
+              required
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+            />
+          </div>
+          <div className="grid gap-2">
+            <Label htmlFor="building">კორპუსი</Label>
+            <select
+              id="building"
+              required
+              value={buildingId}
+              onChange={(e) => setBuildingId(e.target.value)}
+              disabled={loadingBuildings || noBuildings}
+              className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <option value="" disabled>
+                {loadingBuildings ? "იტვირთება…" : "აირჩიეთ კორპუსი"}
+              </option>
+              {buildings.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
+            {noBuildings && (
+              <p className="text-xs text-muted-foreground">
+                ჯერ კორპუსები არ არის დამატებული. მიმართეთ ადმინისტრატორს.
+              </p>
+            )}
+          </div>
+          <div className="grid gap-2">
+            <Label htmlFor="address">ბინა / სადარბაზო</Label>
+            <Input
+              id="address"
+              placeholder="მაგ. სად. 2, ბ. 15"
+              required
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+            />
+          </div>
+          <div className="grid gap-2">
+            <Label htmlFor="email">ელ. ფოსტა</Label>
+            <Input
+              id="email"
+              type="email"
+              autoComplete="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+          </div>
+          <div className="grid gap-2">
+            <Label htmlFor="password">პაროლი</Label>
+            <Input
+              id="password"
+              type="password"
+              autoComplete="new-password"
+              required
+              minLength={6}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          </div>
+          {error && <p className="text-sm text-destructive">{error}</p>}
+        </CardContent>
+        <CardFooter className="mt-6 flex-col gap-3">
+          <Button type="submit" className="w-full" disabled={submitting || noBuildings}>
+            {submitting ? "მიმდინარეობს…" : "რეგისტრაცია"}
+          </Button>
+          <p className="text-sm text-muted-foreground">
+            უკვე გაქვთ ანგარიში?{" "}
+            <Link href="/login" className="font-medium text-foreground underline">
+              შესვლა
+            </Link>
+          </p>
+        </CardFooter>
+      </form>
+    </Card>
+  );
+}

@@ -1,0 +1,112 @@
+rules_version = '2';
+
+// Clean Door — Firestore Security Rules
+// Deploy with: firebase deploy --only firestore:rules
+//
+// Core invariant (see PROJECT_ROADMAP.md): `subscriptions` is billing's source
+// of truth and is NEVER writable by clients — only the Admin SDK / Cloud
+// Function webhooks may write it (the Admin SDK bypasses these rules entirely).
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function roleOf(uid) {
+      return get(/databases/$(database)/documents/users/$(uid)).data.role;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && roleOf(request.auth.uid) == 'admin';
+    }
+
+    function isCourier() {
+      return isSignedIn() && roleOf(request.auth.uid) == 'courier';
+    }
+
+    // buildings/{id} — readable by any signed-in user (registration dropdown,
+    // courier routing); managed only by admins.
+    match /buildings/{buildingId} {
+      // Public read: the registration dropdown needs buildings BEFORE sign-in.
+      allow read: if true;
+      // Managed via the Admin panel (/admin).
+      allow write: if isAdmin();
+    }
+
+    // users/{uid}
+    match /users/{uid} {
+      allow read: if isSignedIn() && (request.auth.uid == uid || isCourier() || isAdmin());
+      // A user may create only their own doc, as role 'user', linked to a building.
+      allow create: if isSignedIn()
+                    && request.auth.uid == uid
+                    && request.resource.data.buildingId is string
+                    && request.resource.data.role == 'user';
+      // Users may edit their own profile but NOT escalate their role. Admins may edit anyone.
+      allow update: if isAdmin()
+                    || (isSignedIn()
+                        && request.auth.uid == uid
+                        && request.resource.data.role == resource.data.role);
+      allow delete: if isAdmin();
+    }
+
+    // leads/{autoId} — Early Access signups. Anyone may submit (create-only,
+    // validated shape); only admins may read. No client updates/deletes.
+    match /leads/{leadId} {
+      allow create: if request.resource.data.keys().hasOnly(
+                      ['name', 'email', 'phone', 'address', 'createdAt', 'source']
+                    )
+                    && request.resource.data.source == 'early-access'
+                    && request.resource.data.name is string
+                    && request.resource.data.name.size() > 0
+                    && request.resource.data.name.size() <= 100
+                    && request.resource.data.email is string
+                    && request.resource.data.email.matches('.+@.+\\..+')
+                    && request.resource.data.email.size() <= 200
+                    && request.resource.data.phone is string
+                    && request.resource.data.phone.size() <= 30
+                    && request.resource.data.address is string
+                    && request.resource.data.address.size() > 0
+                    && request.resource.data.address.size() <= 300
+                    && request.resource.data.createdAt is string;
+      allow read: if isAdmin();
+      allow update, delete: if isAdmin();
+    }
+
+    // subscriptions/{uid} — read-only for clients; writes only via Admin SDK.
+    match /subscriptions/{uid} {
+      allow read: if isSignedIn() && (request.auth.uid == uid || isAdmin());
+      allow write: if false;
+    }
+
+    // inventory/{uid} — bag balance. Client-tamper-proof: only couriers/admins
+    // may write (pickup completion decrements; admin tops up).
+    match /inventory/{uid} {
+      allow read: if isSignedIn() && (request.auth.uid == uid || isCourier() || isAdmin());
+      allow write: if isCourier() || isAdmin();
+    }
+
+    // notifications/{autoId} — in-app notifications. Couriers/admins create
+    // (pickup events); the server (Admin SDK) creates subscription events.
+    // Users read only their own and may only flip the `read` flag.
+    match /notifications/{notificationId} {
+      allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isCourier() || isAdmin();
+      allow update: if isSignedIn()
+                    && resource.data.userId == request.auth.uid
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
+      allow delete: if false;
+    }
+
+    // pickups/{autoId}
+    match /pickups/{pickupId} {
+      allow read: if isSignedIn()
+                  && (resource.data.userId == request.auth.uid || isCourier() || isAdmin());
+      // Pickups are scheduled server-side; couriers only mark them done.
+      allow create: if isAdmin();
+      allow update: if isCourier() || isAdmin();
+      allow delete: if isAdmin();
+    }
+  }
+}

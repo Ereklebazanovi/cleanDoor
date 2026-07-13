@@ -1,0 +1,52 @@
+/** Buildings data access. */
+import {
+  addDoc,
+  collection,
+  deleteDoc,
+  doc,
+  getDocs,
+  onSnapshot,
+  query,
+  orderBy,
+} from "firebase/firestore";
+import { db } from "@/lib/firebase";
+import type { Building } from "@/types";
+
+export type BuildingWithId = Building & { id: string };
+
+const buildingsCol = collection(db, "buildings");
+
+function toBuildings(
+  docs: { id: string; data: () => unknown }[],
+): BuildingWithId[] {
+  return docs.map((d) => ({ id: d.id, ...(d.data() as Building) }));
+}
+
+/** One-shot fetch (used by the registration dropdown). */
+export async function getBuildings(): Promise<BuildingWithId[]> {
+  const snapshot = await getDocs(query(buildingsCol, orderBy("name")));
+  return toBuildings(snapshot.docs);
+}
+
+/** Live subscription (used by the admin list). Returns an unsubscribe fn. */
+export function subscribeBuildings(
+  onChange: (buildings: BuildingWithId[]) => void,
+  onError?: (error: Error) => void,
+): () => void {
+  return onSnapshot(
+    query(buildingsCol, orderBy("name")),
+    (snapshot) => onChange(toBuildings(snapshot.docs)),
+    (error) => onError?.(error),
+  );
+}
+
+/** Create a building (admin only, per Security Rules). Returns the new id. */
+export async function createBuilding(data: Building): Promise<string> {
+  const ref = await addDoc(buildingsCol, data);
+  return ref.id;
+}
+
+/** Delete a building (admin only). */
+export function deleteBuilding(id: string): Promise<void> {
+  return deleteDoc(doc(db, "buildings", id));
+}

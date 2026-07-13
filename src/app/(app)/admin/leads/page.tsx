@@ -1,0 +1,123 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { AuthGate } from "@/components/AuthGate";
+import { PageHeading } from "@/components/app-shell/PageHeading";
+import { subscribeLeads, type LeadWithId } from "@/lib/leads";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+
+const EARLY_BIRD_LIMIT = 100;
+
+export default function AdminLeadsPage() {
+  return (
+    <AuthGate allow={["admin"]}>
+      <Leads />
+    </AuthGate>
+  );
+}
+
+function Leads() {
+  const [leads, setLeads] = useState<LeadWithId[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const unsubscribe = subscribeLeads(
+      (list) => {
+        setLeads(list);
+        setLoading(false);
+      },
+      (e) => {
+        setError(e.message);
+        setLoading(false);
+      },
+    );
+    return () => unsubscribe();
+  }, []);
+
+  const remaining = Math.max(0, EARLY_BIRD_LIMIT - leads.length);
+
+  return (
+    <div className="p-4 md:p-8">
+      <PageHeading
+        title="Early Access ლიდები"
+        description="ვინ ელოდება გაშვებას. მოთხოვნის რუკის საფუძველი."
+      />
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg">
+            ლიდები {!loading && `(${leads.length})`}
+          </CardTitle>
+          <CardDescription>
+            {loading
+              ? "იტვირთება…"
+              : remaining > 0
+                ? `„პირველი 100"-ის ბენეფიტამდე დარჩა ${remaining} ადგილი.`
+                : "„პირველი 100“ შევსებულია 🎉"}
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {loading ? (
+            <p className="text-sm text-muted-foreground">იტვირთება…</p>
+          ) : error ? (
+            <p className="text-sm text-destructive">{error}</p>
+          ) : leads.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              ლიდები ჯერ არ არის. გააზიარეთ მთავარი გვერდი.
+            </p>
+          ) : (
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="w-0">#</TableHead>
+                    <TableHead>სახელი</TableHead>
+                    <TableHead>ელ. ფოსტა</TableHead>
+                    <TableHead>ტელეფონი</TableHead>
+                    <TableHead>მისამართი</TableHead>
+                    <TableHead>თარიღი</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {leads.map((lead, i) => (
+                    <TableRow key={lead.id}>
+                      <TableCell className="text-muted-foreground">
+                        {leads.length - i}
+                      </TableCell>
+                      <TableCell className="font-medium">{lead.name}</TableCell>
+                      <TableCell className="text-muted-foreground">
+                        {lead.email}
+                      </TableCell>
+                      <TableCell className="text-muted-foreground">
+                        {lead.phone}
+                      </TableCell>
+                      <TableCell>{lead.address}</TableCell>
+                      <TableCell className="whitespace-nowrap text-muted-foreground">
+                        {new Date(lead.createdAt).toLocaleDateString("ka-GE")}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
