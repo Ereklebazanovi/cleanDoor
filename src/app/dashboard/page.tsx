@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AuthGate } from "@/components/AuthGate";
+import { BrandLoader } from "@/components/app-shell/BrandLoader";
 import { SignOutButton } from "@/components/SignOutButton";
 import { useAuth } from "@/context/AuthContext";
 import type { UserRole } from "@/types";
@@ -63,11 +64,7 @@ function RoleRedirect() {
     );
   }
 
-  return (
-    <div className="grid min-h-full flex-1 place-items-center p-8 text-muted-foreground">
-      გადამისამართება…
-    </div>
-  );
+  return <BrandLoader label="გადამისამართება…" />;
 }
 
 function Centered({ children }: { children: React.ReactNode }) {

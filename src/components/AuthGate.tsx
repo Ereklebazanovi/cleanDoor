@@ -9,6 +9,7 @@
 import { useEffect, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
+import { BrandLoader } from "@/components/app-shell/BrandLoader";
 import type { UserRole } from "@/types";
 
 export function AuthGate({
@@ -34,11 +35,7 @@ export function AuthGate({
   }, [loading, firebaseUser, profile, allow, router]);
 
   if (loading || !firebaseUser || !roleAllowed) {
-    return (
-      <div className="grid min-h-full place-items-center p-8 text-muted-foreground">
-        იტვირთება…
-      </div>
-    );
+    return <BrandLoader />;
   }
 
   return <>{children}</>;

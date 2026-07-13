@@ -16,6 +16,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
+import { BrandLoader } from "@/components/app-shell/BrandLoader";
 import { NotificationsBell } from "@/components/app-shell/NotificationsBell";
 import type { UserRole } from "@/types";
 import { cn } from "@/lib/utils";
@@ -60,8 +61,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   if (loading || !firebaseUser) {
     return (
-      <div className="grid min-h-dvh place-items-center text-sm text-muted-foreground">
-        იტვირთება…
+      <div className="grid min-h-dvh place-items-center">
+        <BrandLoader />
       </div>
     );
   }

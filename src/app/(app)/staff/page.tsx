@@ -173,6 +173,23 @@ function Staff() {
         description={`დარჩენილი: ${pending} · შესრულებული: ${done}${failed ? ` · ვერ შესრულდა: ${failed}` : ""}`}
       />
 
+      {/* Day progress */}
+      {pickups.length > 0 && (
+        <div className="mb-4 flex items-center gap-3">
+          <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
+            <div
+              className="h-full rounded-full bg-primary transition-all duration-500"
+              style={{
+                width: `${Math.round(((done + failed) / pickups.length) * 100)}%`,
+              }}
+            />
+          </div>
+          <span className="text-xs font-medium text-muted-foreground tabular-nums">
+            {Math.round(((done + failed) / pickups.length) * 100)}%
+          </span>
+        </div>
+      )}
+
       {/* Day navigation */}
       <div className="mb-4 flex items-center justify-between rounded-lg border bg-card px-2 py-1.5 shadow-sm">
         <Button
