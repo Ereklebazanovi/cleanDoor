@@ -2,12 +2,14 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { toast } from "sonner";
 import { ChevronRight, Search } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { subscribeUsers, updateUserRole, type UserWithId } from "@/lib/users";
 import { getBuildings } from "@/lib/buildings";
 import type { UserRole } from "@/types";
 import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Card,
   CardContent,
@@ -68,8 +70,9 @@ export function UsersManager() {
     setError(null);
     try {
       await updateUserRole(uid, role);
+      toast.success(`როლი შეიცვალა: ${ROLE_LABEL[role]}.`);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "როლი ვერ შეიცვალა.");
+      toast.error(e instanceof Error ? e.message : "როლი ვერ შეიცვალა.");
     } finally {
       setSavingUid(null);
     }
@@ -125,7 +128,11 @@ export function UsersManager() {
         </div>
 
         {loading ? (
-          <p className="text-sm text-muted-foreground">იტვირთება…</p>
+          <div className="grid gap-2">
+            <Skeleton className="h-11 w-full" />
+            <Skeleton className="h-11 w-full" />
+            <Skeleton className="h-11 w-full" />
+          </div>
         ) : error ? (
           <p className="text-sm text-destructive">{error}</p>
         ) : filtered.length === 0 ? (

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { toast } from "sonner";
 import { useParams } from "next/navigation";
 import {
   ArrowLeft,
@@ -11,6 +12,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { AuthGate } from "@/components/AuthGate";
+import { BrandLoader } from "@/components/app-shell/BrandLoader";
 import { subscribeUser, type UserWithId } from "@/lib/users";
 import { subscribeSubscription } from "@/lib/subscriptions";
 import { subscribeMyPickups, FAIL_REASON_LABEL, type PickupWithId } from "@/lib/pickups";
@@ -102,15 +104,16 @@ function UserDetail() {
     setAdjusting(true);
     try {
       await adjustBags(uid, delta);
+      toast.success(delta > 0 ? `+${delta} პაკეტი დაემატა.` : "კორექცია შესრულდა.");
+    } catch {
+      toast.error("ვერ შესრულდა. სცადეთ თავიდან.");
     } finally {
       setAdjusting(false);
     }
   }
 
   if (loadingUser) {
-    return (
-      <div className="p-8 text-sm text-muted-foreground">იტვირთება…</div>
-    );
+    return <BrandLoader />;
   }
 
   if (!user) {

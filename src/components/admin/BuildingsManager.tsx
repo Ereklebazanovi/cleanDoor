@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { toast } from "sonner";
 import { Building2 } from "lucide-react";
 import {
   subscribeBuildings,
@@ -11,6 +12,18 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import {
   Card,
   CardContent,
@@ -79,6 +92,7 @@ export function BuildingsManager() {
       setAddress("");
       setLat("");
       setLng("");
+      toast.success("კორპუსი დაემატა.");
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "დამატება ვერ მოხერხდა.");
     } finally {
@@ -87,11 +101,11 @@ export function BuildingsManager() {
   }
 
   async function onDelete(b: BuildingWithId) {
-    if (!window.confirm(`წავშალო „${b.name}"?`)) return;
     try {
       await deleteBuilding(b.id);
+      toast.success(`„${b.name}" წაიშალა.`);
     } catch (err) {
-      setListError(err instanceof Error ? err.message : "წაშლა ვერ მოხერხდა.");
+      toast.error(err instanceof Error ? err.message : "წაშლა ვერ მოხერხდა.");
     }
   }
 
@@ -165,7 +179,10 @@ export function BuildingsManager() {
         </CardHeader>
         <CardContent>
           {loading ? (
-            <p className="text-sm text-muted-foreground">იტვირთება…</p>
+            <div className="grid gap-2">
+              <Skeleton className="h-11 w-full" />
+              <Skeleton className="h-11 w-full" />
+            </div>
           ) : listError ? (
             <p className="text-sm text-destructive">{listError}</p>
           ) : buildings.length === 0 ? (
@@ -199,13 +216,32 @@ export function BuildingsManager() {
                         {b.geo.lat.toFixed(4)}, {b.geo.lng.toFixed(4)}
                       </TableCell>
                       <TableCell>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => onDelete(b)}
-                        >
-                          წაშლა
-                        </Button>
+                        <AlertDialog>
+                          <AlertDialogTrigger
+                            render={
+                              <Button variant="ghost" size="sm">
+                                წაშლა
+                              </Button>
+                            }
+                          />
+                          <AlertDialogContent>
+                            <AlertDialogHeader>
+                              <AlertDialogTitle>
+                                წავშალოთ „{b.name}"?
+                              </AlertDialogTitle>
+                              <AlertDialogDescription>
+                                ამ კორპუსზე მიბმული აბონენტები dropdown-ში
+                                ვეღარ იპოვიან მას. მოქმედება შეუქცევადია.
+                              </AlertDialogDescription>
+                            </AlertDialogHeader>
+                            <AlertDialogFooter>
+                              <AlertDialogCancel>გაუქმება</AlertDialogCancel>
+                              <AlertDialogAction onClick={() => onDelete(b)}>
+                                წაშლა
+                              </AlertDialogAction>
+                            </AlertDialogFooter>
+                          </AlertDialogContent>
+                        </AlertDialog>
                       </TableCell>
                     </TableRow>
                   ))}

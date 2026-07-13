@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { AuthGate } from "@/components/AuthGate";
 import { PageHeading } from "@/components/app-shell/PageHeading";
 import { subscribeLeads, type LeadWithId } from "@/lib/leads";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Card,
   CardContent,
@@ -73,7 +74,10 @@ function Leads() {
         </CardHeader>
         <CardContent>
           {loading ? (
-            <p className="text-sm text-muted-foreground">იტვირთება…</p>
+            <div className="grid gap-2">
+              <Skeleton className="h-11 w-full" />
+              <Skeleton className="h-11 w-full" />
+            </div>
           ) : error ? (
             <p className="text-sm text-destructive">{error}</p>
           ) : leads.length === 0 ? (

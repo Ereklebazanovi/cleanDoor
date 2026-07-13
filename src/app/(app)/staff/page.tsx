@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
 import {
   AlertTriangle,
   Camera,
@@ -28,6 +29,7 @@ import {
 import type { Geo, PickupFailReason } from "@/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 export default function StaffPage() {
@@ -140,8 +142,11 @@ function Staff() {
     try {
       await markPickupDone(pickup, file);
       if (problemId === pickup.id) setProblemId(null);
+      toast.success("ვიზიტი დაფიქსირდა ✓ აბონენტი უკვე ხედავს.");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "ატვირთვა ვერ მოხერხდა.");
+      toast.error(
+        e instanceof Error ? e.message : "ატვირთვა ვერ მოხერხდა. სცადეთ თავიდან.",
+      );
     } finally {
       setUploadingId(null);
     }
@@ -159,8 +164,11 @@ function Staff() {
     try {
       await markPickupFailed(pickup, reason, note);
       setProblemId(null);
+      toast("პრობლემა დაფიქსირდა. აბონენტი მიზეზს უკვე ხედავს.");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "შენახვა ვერ მოხერხდა.");
+      toast.error(
+        e instanceof Error ? e.message : "შენახვა ვერ მოხერხდა. სცადეთ თავიდან.",
+      );
     } finally {
       setSavingProblem(false);
     }
@@ -231,7 +239,10 @@ function Staff() {
       {error && <p className="mb-3 text-sm text-destructive">{error}</p>}
 
       {loading ? (
-        <p className="text-sm text-muted-foreground">იტვირთება…</p>
+        <div className="grid gap-4">
+          <Skeleton className="h-36 w-full rounded-2xl" />
+          <Skeleton className="h-36 w-full rounded-2xl" />
+        </div>
       ) : pickups.length === 0 ? (
         <Card>
           <CardContent className="py-8 text-center text-sm text-muted-foreground">

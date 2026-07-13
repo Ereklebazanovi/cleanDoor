@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
 import {
   Camera,
   CheckCircle2,
@@ -27,6 +28,7 @@ import {
 import { subscribeInventory } from "@/lib/inventory";
 import type { Inventory, Subscription, SubscriptionStatus } from "@/types";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Card,
   CardContent,
@@ -143,10 +145,24 @@ function Portal() {
   async function act(action: SubscriptionAction) {
     setBusy(true);
     setError(null);
+
+    // Optimistic UI: flip the card immediately, revert if the server refuses.
+    const prev = sub;
+    if (sub && action === "pause") setSub({ ...sub, status: "paused" });
+    if (sub && action === "resume") setSub({ ...sub, status: "active" });
+
     try {
       await runSubscriptionAction(action);
+      toast.success(
+        action === "pause"
+          ? "სერვისი შეჩერდა. კარგი დასვენება!"
+          : action === "resume"
+            ? "სერვისი განახლდა. ხვალ ისევ მოვალთ."
+            : "გამოწერა გააქტიურდა.",
+      );
     } catch (e) {
-      setError(e instanceof Error ? e.message : "შეცდომა.");
+      setSub(prev);
+      toast.error(e instanceof Error ? e.message : "შეცდომა. სცადეთ თავიდან.");
     } finally {
       setBusy(false);
     }
@@ -275,7 +291,10 @@ function Portal() {
         </CardHeader>
         <CardContent className="grid gap-4">
           {loadingSub ? (
-            <p className="text-sm text-muted-foreground">იტვირთება…</p>
+            <div className="grid gap-3">
+              <Skeleton className="h-5 w-40" />
+              <Skeleton className="h-9 w-full" />
+            </div>
           ) : sub ? (
             <>
               <div className="flex flex-wrap items-center gap-3">
@@ -361,7 +380,11 @@ function Portal() {
             ))}
           </div>
           {loadingPickups ? (
-            <p className="text-sm text-muted-foreground">იტვირთება…</p>
+            <div className="grid gap-2">
+              <Skeleton className="h-9 w-full" />
+              <Skeleton className="h-9 w-full" />
+              <Skeleton className="h-9 w-full" />
+            </div>
           ) : history.length === 0 ? (
             <p className="text-sm text-muted-foreground">
               ისტორია ჯერ ცარიელია. პირველი ვიზიტის შემდეგ აქ გამოჩნდება.

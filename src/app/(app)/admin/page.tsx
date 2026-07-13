@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { toast } from "sonner";
 import {
   AlertTriangle,
   Building2,
@@ -101,9 +102,10 @@ function Dashboard() {
     try {
       const { created, skipped } = await generateTodayPickups();
       setGenResult(`✅ შეიქმნა ${created}, გამოტოვდა ${skipped}.`);
+      toast.success(`დღის ვიზიტები მზადაა: ${created} ახალი.`);
     } catch (err) {
-      setGenResult(
-        "❌ " + (err instanceof Error ? err.message : "გენერაცია ვერ მოხერხდა."),
+      toast.error(
+        err instanceof Error ? err.message : "გენერაცია ვერ მოხერხდა.",
       );
     } finally {
       setGenBusy(false);
