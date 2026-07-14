@@ -9,11 +9,20 @@ import {
   onSnapshot,
   query,
   orderBy,
+  updateDoc,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
-import type { Building } from "@/types";
+import type { Building, BuildingStatus } from "@/types";
 
 export type BuildingWithId = Building & { id: string };
+
+/**
+ * Is the building open for service? Legacy docs without a `status` predate the
+ * waitlist model and are treated as already-live (backward compatible).
+ */
+export function isBuildingLive(b: { status?: BuildingStatus }): boolean {
+  return (b.status ?? "live") === "live";
+}
 
 const buildingsCol = collection(db, "buildings");
 
@@ -47,10 +56,21 @@ export function subscribeBuildings(
   );
 }
 
-/** Create a building (admin only, per Security Rules). Returns the new id. */
+/**
+ * Create a building (admin only, per Security Rules). New buildings start
+ * `forming` (waitlist) unless the caller overrides. Returns the new id.
+ */
 export async function createBuilding(data: Building): Promise<string> {
-  const ref = await addDoc(buildingsCol, data);
+  const ref = await addDoc(buildingsCol, { status: "forming", ...data });
   return ref.id;
+}
+
+/** Open or re-close a building (admin only): `forming` ⇄ `live`. */
+export function setBuildingStatus(
+  id: string,
+  status: BuildingStatus,
+): Promise<void> {
+  return updateDoc(doc(db, "buildings", id), { status });
 }
 
 /** Delete a building (admin only). */

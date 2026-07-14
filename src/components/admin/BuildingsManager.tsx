@@ -7,6 +7,7 @@ import {
   subscribeBuildings,
   createBuilding,
   deleteBuilding,
+  isBuildingLive,
   type BuildingWithId,
 } from "@/lib/buildings";
 import { Button } from "@/components/ui/button";
@@ -115,7 +116,9 @@ export function BuildingsManager() {
         <CardHeader>
           <CardTitle className="text-lg">ახალი კორპუსი</CardTitle>
           <CardDescription>
-            კოორდინატები heatmap/clustering-ისთვის (მაგ. 41.71, 44.78).
+            ახალი კორპუსი იწყება როგორც „იკრიბება" (მოლოდინის სია). გახსნა
+            „სიმჭიდროვის" გვერდიდან. კოორდინატები clustering-ისთვის (მაგ. 41.71,
+            44.78).
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -193,6 +196,7 @@ export function BuildingsManager() {
                 <TableHeader>
                   <TableRow className="[&>th]:text-xs [&>th]:font-medium [&>th]:uppercase [&>th]:tracking-wider [&>th]:text-muted-foreground">
                     <TableHead>სახელი</TableHead>
+                    <TableHead>სტატუსი</TableHead>
                     <TableHead>მისამართი</TableHead>
                     <TableHead>Geo</TableHead>
                     <TableHead className="w-0" />
@@ -208,6 +212,17 @@ export function BuildingsManager() {
                           </span>
                           {b.name}
                         </span>
+                      </TableCell>
+                      <TableCell>
+                        {isBuildingLive(b) ? (
+                          <span className="inline-block rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                            აქტიური
+                          </span>
+                        ) : (
+                          <span className="inline-block rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-medium text-amber-600 dark:text-amber-400">
+                            იკრიბება
+                          </span>
+                        )}
                       </TableCell>
                       <TableCell className="text-muted-foreground">
                         {b.address}

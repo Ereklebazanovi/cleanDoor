@@ -16,6 +16,13 @@ export type UserRole = "user" | "courier" | "admin";
 /** Lifecycle of a paid subscription. Mutated only by Admin SDK / webhooks. */
 export type SubscriptionStatus = "active" | "past_due" | "paused" | "canceled";
 
+/**
+ * Whether a building is open for service (`live`) or still gathering a
+ * waitlist of neighbours (`forming`). Admins flip a building to `live` once its
+ * density makes a daily route profitable. See PROJECT_ROADMAP / waitlist model.
+ */
+export type BuildingStatus = "forming" | "live";
+
 /** Execution state of a single pickup. */
 export type PickupStatus = "pending" | "done" | "failed";
 
@@ -63,6 +70,12 @@ export interface Building {
   name: string;
   address: string;
   geo: Geo;
+  /**
+   * Waitlist gate. New buildings start `forming`; an admin opens them to `live`.
+   * Optional for backward compatibility: legacy docs without it are treated as
+   * `live` (see `isBuildingLive`).
+   */
+  status?: BuildingStatus;
 }
 
 /** `users/{uid}` */

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { registerWithProfile, authErrorMessage } from "@/lib/auth";
-import { getBuildings, type BuildingWithId } from "@/lib/buildings";
+import { getBuildings, isBuildingLive, type BuildingWithId } from "@/lib/buildings";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -62,6 +62,8 @@ export default function RegisterPage() {
   }
 
   const noBuildings = !loadingBuildings && buildings.length === 0;
+  const selectedBuilding = buildings.find((b) => b.id === buildingId);
+  const selectedForming = !!selectedBuilding && !isBuildingLive(selectedBuilding);
 
   return (
     <Card className="w-full max-w-sm">
@@ -104,12 +106,19 @@ export default function RegisterPage() {
               {buildings.map((b) => (
                 <option key={b.id} value={b.id}>
                   {b.name}
+                  {isBuildingLive(b) ? "" : " · იკრიბება"}
                 </option>
               ))}
             </select>
             {noBuildings && (
               <p className="text-xs text-muted-foreground">
                 ჯერ კორპუსები არ არის დამატებული. მიმართეთ ადმინისტრატორს.
+              </p>
+            )}
+            {selectedForming && (
+              <p className="rounded-md bg-primary/10 px-3 py-2 text-xs text-foreground">
+                ეს კორპუსი ჯერ იკრიბება. დარეგისტრირდებით მოლოდინის სიაში და
+                საკმარისი მეზობლის შეკრებისთანავე გაგიხსნით სერვისს, შეტყობინებით.
               </p>
             )}
           </div>
@@ -150,7 +159,11 @@ export default function RegisterPage() {
         </CardContent>
         <CardFooter className="mt-6 flex-col gap-3">
           <Button type="submit" className="w-full" disabled={submitting || noBuildings}>
-            {submitting ? "მიმდინარეობს…" : "რეგისტრაცია"}
+            {submitting
+              ? "მიმდინარეობს…"
+              : selectedForming
+                ? "მოლოდინის სიაში ჩაწერა"
+                : "რეგისტრაცია"}
           </Button>
           <p className="text-sm text-muted-foreground">
             უკვე გაქვთ ანგარიში?{" "}

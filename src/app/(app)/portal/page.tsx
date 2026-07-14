@@ -10,12 +10,18 @@ import {
   CheckCircle2,
   Clock,
   History,
+  Hourglass,
   Moon,
   PackageOpen,
   XCircle,
 } from "lucide-react";
 import { AuthGate } from "@/components/AuthGate";
 import { useAuth } from "@/context/AuthContext";
+import {
+  getBuilding,
+  isBuildingLive,
+  type BuildingWithId,
+} from "@/lib/buildings";
 import {
   subscribeSubscription,
   runSubscriptionAction,
@@ -94,6 +100,7 @@ function Portal() {
   const [pickups, setPickups] = useState<PickupWithId[]>([]);
   const [loadingPickups, setLoadingPickups] = useState(true);
   const [inventory, setInventory] = useState<Inventory | null>(null);
+  const [building, setBuilding] = useState<BuildingWithId | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -120,6 +127,18 @@ function Portal() {
     ];
     return () => unsubs.forEach((u) => u());
   }, [firebaseUser]);
+
+  // Resolve the user's building to know if it's open (`live`) or still forming.
+  useEffect(() => {
+    if (!profile?.buildingId) return;
+    let active = true;
+    getBuilding(profile.buildingId)
+      .then((b) => active && setBuilding(b))
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [profile?.buildingId]);
 
   const todayPickup = useMemo(() => {
     const { startISO, endISO } = todayBoundsUTC();
@@ -179,6 +198,11 @@ function Portal() {
       setBusy(false);
     }
   }
+
+  // Waitlist: building not yet opened and no active subscription. Default to
+  // "live" while the building is still loading, so live users see no flicker.
+  const buildingLive = building ? isBuildingLive(building) : true;
+  const waitlisted = !buildingLive && !(sub && sub.status === "active");
 
   return (
     <div className="mx-auto w-full max-w-lg p-4 md:p-8">
@@ -285,6 +309,21 @@ function Portal() {
               მოვალთ.
             </p>
           </div>
+        ) : waitlisted ? (
+          /* მოლოდინის სია: კორპუსი ჯერ არ გახსნილა */
+          <div className="bg-card p-7">
+            <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+              <Hourglass className="size-4 text-primary" />
+              მოლოდინის სია
+            </p>
+            <p className="mt-3 font-heading text-2xl tracking-wide">
+              კორპუსი ჯერ იკრიბება
+            </p>
+            <p className="mt-2 text-sm text-muted-foreground">
+              თქვენ სიაში ხართ. საკმარისი მეზობლის შეკრებისთანავე გავხსნით
+              სერვისს და შეგატყობინებთ. მადლობა მოთმენისთვის.
+            </p>
+          </div>
         ) : (
           <div className="bg-card p-7">
             <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
@@ -375,6 +414,11 @@ function Portal() {
                 </Button>
               )}
             </>
+          ) : waitlisted ? (
+            <div className="rounded-md bg-primary/10 px-3 py-2.5 text-sm text-foreground">
+              თქვენი კორპუსი ჯერ იკრიბება, ამიტომ მოლოდინის სიაში ხართ. გახსნისთანავე
+              აქ გამოჩნდება გამოწერის დაწყება.
+            </div>
           ) : (
             <Button disabled={busy} onClick={() => act("subscribe")}>
               {busy ? "…" : "გამოწერის დაწყება"}

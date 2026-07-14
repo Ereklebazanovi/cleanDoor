@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
 import {
   DoorOpen,
   Gauge,
@@ -10,12 +11,29 @@ import {
 } from "lucide-react";
 import { AuthGate } from "@/components/AuthGate";
 import { PageHeading } from "@/components/app-shell/PageHeading";
-import { subscribeBuildings, type BuildingWithId } from "@/lib/buildings";
+import {
+  subscribeBuildings,
+  isBuildingLive,
+  setBuildingStatus,
+  type BuildingWithId,
+} from "@/lib/buildings";
 import { subscribeUsers, type UserWithId } from "@/lib/users";
 import {
   subscribeAllSubscriptions,
   type SubscriptionWithId,
 } from "@/lib/subscriptions";
+import { Button } from "@/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import {
   Card,
   CardContent,
@@ -76,14 +94,18 @@ const HEALTH: Record<
 
 interface Row {
   building: BuildingWithId;
+  live: boolean;
   registrants: number;
   active: number;
   health: Health;
 }
 
-function classify(active: number, registrants: number): Health {
-  if (active >= VIABLE) return "healthy";
-  if (active > 0) return "loss";
+function classify(live: boolean, active: number, registrants: number): Health {
+  if (live) {
+    // Open buildings are judged on serviced homes: below viable = a thin route.
+    return active >= VIABLE ? "healthy" : "loss";
+  }
+  // Forming buildings are judged on the waitlist: enough neighbours = openable.
   if (registrants >= VIABLE) return "ready";
   if (registrants > 0) return "forming";
   return "empty";
@@ -144,7 +166,14 @@ function Density() {
     const rows: Row[] = buildings.map((b) => {
       const registrants = reg.get(b.id) ?? 0;
       const active = act.get(b.id) ?? 0;
-      return { building: b, registrants, active, health: classify(active, registrants) };
+      const live = isBuildingLive(b);
+      return {
+        building: b,
+        live,
+        registrants,
+        active,
+        health: classify(live, active, registrants),
+      };
     });
 
     rows.sort((a, b) => {
@@ -214,11 +243,28 @@ function Density() {
 }
 
 function BuildingRow({ row }: { row: Row }) {
-  const { building, registrants, active, health } = row;
+  const { building, live, registrants, active, health } = row;
   const h = HEALTH[health];
+  const [busy, setBusy] = useState(false);
   // The count that matters: serviced homes once live, else the waitlist size.
-  const progressN = active > 0 ? active : registrants;
+  const progressN = live ? active : registrants;
   const pct = Math.min(100, Math.round((progressN / VIABLE) * 100));
+
+  async function flip(to: "live" | "forming") {
+    setBusy(true);
+    try {
+      await setBuildingStatus(building.id, to);
+      toast.success(
+        to === "live"
+          ? `„${building.name}" გაიხსნა. აბონენტებს გამოწერა შეუძლიათ.`
+          : `„${building.name}" დაიხურა (მოლოდინის სია).`,
+      );
+    } catch {
+      toast.error("ვერ შეიცვალა. სცადეთ თავიდან.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   return (
     <div className="rounded-xl border p-4">
@@ -247,7 +293,7 @@ function BuildingRow({ row }: { row: Row }) {
         />
       </div>
 
-      <div className="mt-2 flex items-center justify-between text-xs text-muted-foreground">
+      <div className="mt-2 flex items-center justify-between gap-3 text-xs text-muted-foreground">
         <span>
           <span className="font-semibold text-foreground tabular-nums">
             {active}
@@ -258,9 +304,66 @@ function BuildingRow({ row }: { row: Row }) {
           </span>{" "}
           რეგისტრანტი
         </span>
-        <span className="tabular-nums">
+        <span className="shrink-0 tabular-nums">
           {progressN}/{VIABLE}
         </span>
+      </div>
+
+      {/* Admin control: open a forming building, or re-close a live one. */}
+      <div className="mt-3 flex justify-end border-t pt-3">
+        {live ? (
+          <AlertDialog>
+            <AlertDialogTrigger
+              render={
+                <Button variant="ghost" size="sm" disabled={busy}>
+                  დახურვა
+                </Button>
+              }
+            />
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>დავხუროთ „{building.name}"?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  კორპუსი დაბრუნდება მოლოდინის სიაში. ახალი აბონენტები ვეღარ
+                  გამოიწერენ სერვისს, სანამ თავიდან არ გახსნით.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>გაუქმება</AlertDialogCancel>
+                <AlertDialogAction onClick={() => flip("forming")}>
+                  დახურვა
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        ) : (
+          <AlertDialog>
+            <AlertDialogTrigger
+              render={
+                <Button size="sm" disabled={busy}>
+                  <DoorOpen className="size-4" />
+                  კორპუსის გახსნა
+                </Button>
+              }
+            />
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>გავხსნათ „{building.name}"?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  მოლოდინის სიის {registrants} მეზობელი შეძლებს გამოწერის დაწყებას
+                  და დაიწყება ყოველდღიური ვიზიტები. დარწმუნდით, რომ სიმჭიდროვე
+                  მარშრუტს ამართლებს.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>ჯერ არა</AlertDialogCancel>
+                <AlertDialogAction onClick={() => flip("live")}>
+                  გახსნა
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        )}
       </div>
     </div>
   );
