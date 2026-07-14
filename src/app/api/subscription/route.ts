@@ -48,50 +48,63 @@ export async function POST(request: Request) {
   }
 
   const ref = admin.db.collection("subscriptions").doc(uid);
-  const snap = await ref.get();
-  const current = snap.exists ? (snap.data() as Subscription) : null;
 
   let next: Subscription;
-  switch (body.action) {
-    case "subscribe":
-      // MOCK: real creation comes from the TBC webhook.
-      next = {
-        status: "active",
-        tbcRecurringId: current?.tbcRecurringId ?? "mock",
-        planId: current?.planId ?? "basic",
-        paidMonths: current?.paidMonths ?? 0,
-      };
-      break;
-    case "pause":
-      if (!current) {
-        return NextResponse.json({ error: "no_subscription" }, { status: 409 });
-      }
-      next = { ...current, status: "paused" };
-      break;
-    case "resume":
-      if (!current) {
-        return NextResponse.json({ error: "no_subscription" }, { status: 409 });
-      }
-      next = { ...current, status: "active" };
-      break;
+  try {
+    const snap = await ref.get();
+    const current = snap.exists ? (snap.data() as Subscription) : null;
+
+    switch (body.action) {
+      case "subscribe":
+        // MOCK: real creation comes from the TBC webhook.
+        next = {
+          status: "active",
+          tbcRecurringId: current?.tbcRecurringId ?? "mock",
+          planId: current?.planId ?? "basic",
+          paidMonths: current?.paidMonths ?? 0,
+        };
+        break;
+      case "pause":
+        if (!current) {
+          return NextResponse.json({ error: "no_subscription" }, { status: 409 });
+        }
+        next = { ...current, status: "paused" };
+        break;
+      case "resume":
+        if (!current) {
+          return NextResponse.json({ error: "no_subscription" }, { status: 409 });
+        }
+        next = { ...current, status: "active" };
+        break;
+    }
+
+    await ref.set(next, { merge: true });
+  } catch (e) {
+    // Surface the real reason instead of a bare 500 / "action_failed".
+    return NextResponse.json(
+      { error: "write_failed", detail: (e as Error).message },
+      { status: 500 },
+    );
   }
 
-  await ref.set(next, { merge: true });
-
-  // In-app notification for the subscription event (server-created).
+  // In-app notification (best-effort: must never fail the core action).
   const NOTIFICATION_BODY: Record<Action, string> = {
     subscribe: "გამოწერა გააქტიურდა ✅ ხვალიდან ყოველდღე მოვალთ.",
     pause: "სერვისი შეჩერდა 🌙 დაბრუნებისას ერთი ღილაკით განაახლებთ.",
     resume: "სერვისი განახლდა ✅ ხვალიდან ისევ ყოველდღე მოვალთ.",
   };
-  const notification: AppNotification = {
-    userId: uid,
-    type: "subscription",
-    body: NOTIFICATION_BODY[body.action],
-    createdAt: new Date().toISOString(),
-    read: false,
-  };
-  await admin.db.collection("notifications").add(notification);
+  try {
+    const notification: AppNotification = {
+      userId: uid,
+      type: "subscription",
+      body: NOTIFICATION_BODY[body.action],
+      createdAt: new Date().toISOString(),
+      read: false,
+    };
+    await admin.db.collection("notifications").add(notification);
+  } catch {
+    // swallow — subscription already succeeded
+  }
 
   return NextResponse.json({ subscription: next });
 }

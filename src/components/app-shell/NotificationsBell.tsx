@@ -76,7 +76,8 @@ export function NotificationsBell() {
         <>
           {/* click-outside backdrop */}
           <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-          <div className="absolute right-0 z-50 mt-2 w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border bg-popover shadow-lg">
+          {/* Mobile: viewport-anchored sheet under the header. Desktop: dropdown. */}
+          <div className="fixed inset-x-3 top-16 z-50 overflow-hidden rounded-xl border bg-popover shadow-lg sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-80">
             <div className="border-b px-4 py-2.5 text-sm font-semibold">
               შეტყობინებები
             </div>

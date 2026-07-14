@@ -15,8 +15,7 @@ export default function NotFound() {
           ეს გვერდი ვერ მოიძებნა
         </h1>
         <p className="mx-auto mt-2 max-w-xs text-sm text-muted-foreground">
-          მისამართი შეიცვალა ან არასდროს არსებობდა. სამაგიეროდ, სახლი
-          ყოველთვის ადგილზეა.
+          მისამართი შეიცვალა ან არასდროს არსებობდა.
         </p>
         <Link
           href="/"
