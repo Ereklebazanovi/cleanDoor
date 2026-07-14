@@ -5,6 +5,7 @@ import Link from "next/link";
 import { toast } from "sonner";
 import {
   ArrowRight,
+  CalendarClock,
   Camera,
   CheckCircle2,
   Clock,
@@ -14,7 +15,6 @@ import {
   XCircle,
 } from "lucide-react";
 import { AuthGate } from "@/components/AuthGate";
-import { PageHeading } from "@/components/app-shell/PageHeading";
 import { useAuth } from "@/context/AuthContext";
 import {
   subscribeSubscription,
@@ -68,6 +68,15 @@ function dateOf(iso: string): string {
   });
 }
 
+/** Warm, time-of-day greeting. Evening is the brand's home turf. */
+function greeting(now = new Date()): string {
+  const h = now.getHours();
+  if (h >= 5 && h < 11) return "დილა მშვიდობისა";
+  if (h >= 11 && h < 17) return "გამარჯობა";
+  if (h >= 17 && h < 23) return "საღამო მშვიდობისა";
+  return "ღამე მშვიდობისა";
+}
+
 export default function PortalPage() {
   return (
     <AuthGate allow={["user"]}>
@@ -77,7 +86,8 @@ export default function PortalPage() {
 }
 
 function Portal() {
-  const { firebaseUser } = useAuth();
+  const { firebaseUser, profile } = useAuth();
+  const firstName = profile?.name?.trim().split(/\s+/)[0] ?? "";
 
   const [sub, setSub] = useState<Subscription | null>(null);
   const [loadingSub, setLoadingSub] = useState(true);
@@ -172,7 +182,15 @@ function Portal() {
 
   return (
     <div className="mx-auto w-full max-w-lg p-4 md:p-8">
-      <PageHeading title="მთავარი" description="თქვენი Clean Door სივრცე." />
+      <div className="mb-6">
+        <h1 className="font-heading text-2xl tracking-wide">
+          {greeting()}
+          {firstName ? `, ${firstName}` : ""}
+        </h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          თქვენი საღამოს რიტმი, ერთ სივრცეში.
+        </p>
+      </div>
 
       {/* დღევანდელი სტატუსი: პროდუქტის გული. ოთხი "კოსტიუმი". */}
       <div className="overflow-hidden rounded-2xl border shadow-sm transition-colors duration-500">
@@ -284,6 +302,27 @@ function Portal() {
           </div>
         )}
       </div>
+
+      {/* შემდეგი ვიზიტი: ჩნდება მხოლოდ დღევანდელის შესრულების შემდეგ, რომ
+          რიტმის განცდა დაიხუროს („მოწესრიგდა, ხვალ ისევ"). */}
+      {todayPickup?.status === "done" && sub?.status === "active" && (
+        <div className="mt-4 flex items-start gap-4 rounded-2xl border bg-card p-5">
+          <div className="grid size-11 shrink-0 place-items-center rounded-xl bg-primary/15">
+            <CalendarClock className="size-5 text-foreground" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+              შემდეგი ვიზიტი
+            </p>
+            <p className="mt-0.5 font-heading text-xl tracking-wide">
+              ხვალ, საღამოს
+            </p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              დანარჩენი ჩვენზეა. თქვენ არაფრის გაკეთება არ გჭირდებათ.
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* ── გამოწერა ── */}
       <Card className="mt-4">

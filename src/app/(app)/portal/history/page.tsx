@@ -71,24 +71,26 @@ function FullHistory() {
     );
   }, [firebaseUser]);
 
-  // Lifetime tallies (all-time, not filtered).
+  // The story this page tells: how many evenings we've handled. Only positive,
+  // intuitive tallies — no self-graded "reliability" score.
   const stats = useMemo(() => {
-    let done = 0;
-    let failed = 0;
+    const monthKey = new Date().toISOString().slice(0, 7);
+    let total = 0;
+    let thisMonth = 0;
+    let lastDoneISO: string | undefined;
     for (const p of pickups) {
-      if (p.status === "done") done++;
-      else if (p.status === "failed") failed++;
+      if (p.status !== "done") continue;
+      total++;
+      if (p.date.startsWith(monthKey)) thisMonth++;
+      // pickups arrive newest-first, so the first done we see is the latest.
+      if (!lastDoneISO) lastDoneISO = p.completedAt ?? p.date;
     }
-    const settled = done + failed;
-    const rate = settled ? Math.round((done / settled) * 100) : null;
-    return { done, failed, rate };
+    return { total, thisMonth, lastDoneISO };
   }, [pickups]);
 
   const filtered = useMemo(
     () =>
-      filter === "all"
-        ? pickups
-        : pickups.filter((p) => p.status === filter),
+      filter === "all" ? pickups : pickups.filter((p) => p.status === filter),
     [pickups, filter],
   );
 
@@ -104,6 +106,14 @@ function FullHistory() {
     return Array.from(map.entries());
   }, [filtered]);
 
+  const lastDoneLabel = useMemo(() => {
+    if (!stats.lastDoneISO) return null;
+    return new Date(stats.lastDoneISO).toLocaleDateString("ka-GE", {
+      day: "numeric",
+      month: "long",
+    });
+  }, [stats.lastDoneISO]);
+
   return (
     <div className="mx-auto w-full max-w-lg p-4 md:p-8">
       <Link
@@ -115,18 +125,52 @@ function FullHistory() {
       </Link>
 
       <h1 className="font-heading text-2xl tracking-wide">ვიზიტების ისტორია</h1>
-      <p className="mt-1 text-sm text-muted-foreground">
-        ყოველი საღამოს ჩანაწერი, ერთ ადგილას.
+      <p className="mt-1 max-w-md text-sm text-muted-foreground">
+        ყველა საღამო, რომელიც ჩვენ მოვაწესრიგეთ. თითოეული ვიზიტი დასტურდება
+        ფოტოთი, აქ კი სამუდამოდ ინახება.
       </p>
 
-      {/* ── ჯამური მაჩვენებლები ── */}
-      <div className="mt-5 grid grid-cols-3 gap-3">
-        <Stat value={stats.done} label="შესრულებული" />
-        <Stat
-          value={stats.rate === null ? "-" : `${stats.rate}%`}
-          label="საიმედოობა"
-        />
-        <Stat value={stats.failed} label="გამოტოვებული" muted />
+      {/* ── ჰერო: მთავარი რიცხვი, ბრენდის მელნის ბარათი ── */}
+      <div className="mt-5 overflow-hidden rounded-2xl border">
+        {loading ? (
+          <div className="animate-pulse space-y-3 bg-card p-6">
+            <div className="h-3 w-28 rounded bg-muted" />
+            <div className="h-10 w-24 rounded bg-muted" />
+            <div className="h-3 w-40 rounded bg-muted" />
+          </div>
+        ) : (
+          <div className="bg-foreground p-6 text-background">
+            <p className="text-xs font-medium uppercase tracking-wider text-background/60">
+              შესრულებული ვიზიტი
+            </p>
+            <div className="mt-1 flex items-end gap-3">
+              <span className="font-heading text-6xl leading-none tracking-wide text-primary tabular-nums">
+                {stats.total}
+              </span>
+              <span className="pb-1 text-sm text-background/70">
+                საღამო, რომელზეც <br className="hidden sm:block" />
+                აღარ გიფიქრიათ
+              </span>
+            </div>
+            <div className="mt-5 flex flex-wrap gap-x-6 gap-y-2 border-t border-background/15 pt-4 text-sm">
+              <span className="text-background/70">
+                ამ თვეს:{" "}
+                <span className="font-semibold text-background tabular-nums">
+                  {stats.thisMonth}
+                </span>{" "}
+                ვიზიტი
+              </span>
+              {lastDoneLabel && (
+                <span className="text-background/70">
+                  ბოლო ვიზიტი:{" "}
+                  <span className="font-semibold text-background">
+                    {lastDoneLabel}
+                  </span>
+                </span>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* ── ფილტრი ── */}
@@ -164,7 +208,9 @@ function FullHistory() {
             <p className="mt-1 text-sm text-muted-foreground">
               {filter === "all"
                 ? "პირველი ვიზიტის შემდეგ აქ ისტორია დაგროვდება."
-                : "ამ ფილტრით ვიზიტი ჯერ არ არის."}
+                : filter === "failed"
+                  ? "ვერ-შესრულებული ვიზიტი არ გქონიათ."
+                  : "ამ ფილტრით ვიზიტი ჯერ არ არის."}
             </p>
           </div>
         ) : (
@@ -224,9 +270,6 @@ function FullHistory() {
                           />
                         </a>
                       )}
-                      {p.status === "done" && !p.photoUrl && (
-                        <Camera className="size-4 shrink-0 text-muted-foreground/40" />
-                      )}
                     </li>
                   ))}
                 </ul>
@@ -235,30 +278,6 @@ function FullHistory() {
           </div>
         )}
       </div>
-    </div>
-  );
-}
-
-function Stat({
-  value,
-  label,
-  muted,
-}: {
-  value: number | string;
-  label: string;
-  muted?: boolean;
-}) {
-  return (
-    <div className="rounded-2xl border bg-card p-4 text-center">
-      <div
-        className={cn(
-          "font-heading text-3xl tabular-nums",
-          muted && "text-muted-foreground",
-        )}
-      >
-        {value}
-      </div>
-      <div className="mt-1 text-[11px] text-muted-foreground">{label}</div>
     </div>
   );
 }
