@@ -67,7 +67,15 @@ export default function LoginPage() {
             />
           </div>
           <div className="grid gap-2">
-            <Label htmlFor="password">პაროლი</Label>
+            <div className="flex items-center justify-between">
+              <Label htmlFor="password">პაროლი</Label>
+              <Link
+                href="/forgot-password"
+                className="text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+              >
+                დაგავიწყდათ პაროლი?
+              </Link>
+            </div>
             <Input
               id="password"
               type="password"

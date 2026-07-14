@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   Building2,
+  History,
   House,
   Inbox,
   LayoutDashboard,
@@ -32,6 +33,7 @@ const NAV: Record<UserRole, NavItem[]> = {
   ],
   user: [
     { href: "/portal", label: "მთავარი", icon: House },
+    { href: "/portal/history", label: "ისტორია", icon: History },
     { href: "/account", label: "ანგარიში", icon: UserRound },
   ],
   courier: [

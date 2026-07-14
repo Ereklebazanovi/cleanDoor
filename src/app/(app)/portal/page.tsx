@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { toast } from "sonner";
 import {
+  ArrowRight,
   Camera,
   CheckCircle2,
   Clock,
@@ -427,6 +429,15 @@ function Portal() {
                 </li>
               ))}
             </ul>
+          )}
+          {!loadingPickups && pickups.length > 0 && (
+            <Link
+              href="/portal/history"
+              className="mt-3 flex items-center justify-center gap-1.5 rounded-lg border py-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground"
+            >
+              სრული ისტორია
+              <ArrowRight className="size-3.5" />
+            </Link>
           )}
         </CardContent>
       </Card>

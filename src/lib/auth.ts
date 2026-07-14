@@ -8,6 +8,7 @@
 import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
+  sendPasswordResetEmail,
   type UserCredential,
 } from "firebase/auth";
 import { doc, setDoc } from "firebase/firestore";
@@ -51,6 +52,18 @@ export function login(
   password: string,
 ): Promise<UserCredential> {
   return signInWithEmailAndPassword(auth, email, password);
+}
+
+/**
+ * Send a password-reset email. We normalise the address the same way we store
+ * it on registration so casing never causes a silent miss.
+ *
+ * Note: the caller should show a generic "check your inbox" message regardless
+ * of outcome (email-enumeration protection) — only surface hard input errors
+ * like a malformed address or rate-limiting.
+ */
+export function resetPassword(email: string): Promise<void> {
+  return sendPasswordResetEmail(auth, email.trim().toLowerCase());
 }
 
 /** Map common Firebase auth error codes to Georgian user-facing messages. */
