@@ -4,6 +4,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   getDocs,
   onSnapshot,
   query,
@@ -26,6 +27,12 @@ function toBuildings(
 export async function getBuildings(): Promise<BuildingWithId[]> {
   const snapshot = await getDocs(query(buildingsCol, orderBy("name")));
   return toBuildings(snapshot.docs);
+}
+
+/** One-shot fetch of a single building by id (used to resolve a user's home). */
+export async function getBuilding(id: string): Promise<BuildingWithId | null> {
+  const snap = await getDoc(doc(db, "buildings", id));
+  return snap.exists() ? { id: snap.id, ...(snap.data() as Building) } : null;
 }
 
 /** Live subscription (used by the admin list). Returns an unsubscribe fn. */

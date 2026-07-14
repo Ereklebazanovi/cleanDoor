@@ -43,3 +43,15 @@ export function subscribeUser(
 export function updateUserRole(uid: string, role: UserRole): Promise<void> {
   return updateDoc(doc(db, "users", uid), { role });
 }
+
+/**
+ * Self-service profile edit. Only the fields a user is allowed to change:
+ * name, phone, and unit-level address. Role and buildingId are deliberately
+ * excluded (rules forbid role escalation; building change is admin territory).
+ */
+export function updateMyProfile(
+  uid: string,
+  data: { name: string; phone: string; address: string },
+): Promise<void> {
+  return updateDoc(doc(db, "users", uid), data);
+}
