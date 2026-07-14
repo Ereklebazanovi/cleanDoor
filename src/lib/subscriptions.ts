@@ -1,7 +1,9 @@
 /** Subscriptions — client-side READ + server-action calls. */
-import { doc, onSnapshot } from "firebase/firestore";
+import { collection, doc, onSnapshot } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
 import type { Subscription } from "@/types";
+
+export type SubscriptionWithId = Subscription & { uid: string };
 
 /** Live subscription for the given user (read-only per Security Rules). */
 export function subscribeSubscription(
@@ -12,6 +14,21 @@ export function subscribeSubscription(
   return onSnapshot(
     doc(db, "subscriptions", uid),
     (snap) => onChange(snap.exists() ? (snap.data() as Subscription) : null),
+    (error) => onError?.(error),
+  );
+}
+
+/** Live list of ALL subscriptions (admin-only read, per Security Rules). */
+export function subscribeAllSubscriptions(
+  onChange: (items: SubscriptionWithId[]) => void,
+  onError?: (error: Error) => void,
+): () => void {
+  return onSnapshot(
+    collection(db, "subscriptions"),
+    (snap) =>
+      onChange(
+        snap.docs.map((d) => ({ uid: d.id, ...(d.data() as Subscription) })),
+      ),
     (error) => onError?.(error),
   );
 }

@@ -1,0 +1,306 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import {
+  DoorOpen,
+  Gauge,
+  TrendingDown,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
+import { AuthGate } from "@/components/AuthGate";
+import { PageHeading } from "@/components/app-shell/PageHeading";
+import { subscribeBuildings, type BuildingWithId } from "@/lib/buildings";
+import { subscribeUsers, type UserWithId } from "@/lib/users";
+import {
+  subscribeAllSubscriptions,
+  type SubscriptionWithId,
+} from "@/lib/subscriptions";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { cn } from "@/lib/utils";
+
+/**
+ * How many serviced homes a building needs to justify a daily route. A tunable
+ * heuristic until we have real cost data — one number to reason about density.
+ */
+const VIABLE = 4;
+
+type Health =
+  | "loss" // live but under viable → bleeding money on a thin route
+  | "ready" // enough on the waitlist to open
+  | "forming" // waitlist building up, not yet enough
+  | "healthy" // live and viable
+  | "empty"; // nobody yet
+
+const HEALTH: Record<
+  Health,
+  { label: string; badge: string; bar: string; priority: number }
+> = {
+  loss: {
+    label: "წაგებიანი",
+    badge: "bg-red-500/15 text-red-600 dark:text-red-400",
+    bar: "bg-red-500",
+    priority: 0,
+  },
+  ready: {
+    label: "გასახსნელად მზადაა",
+    badge: "bg-primary/20 text-foreground",
+    bar: "bg-primary",
+    priority: 1,
+  },
+  forming: {
+    label: "იკრიბება",
+    badge: "bg-amber-500/15 text-amber-600 dark:text-amber-400",
+    bar: "bg-amber-500",
+    priority: 2,
+  },
+  healthy: {
+    label: "მომგებიანი",
+    badge: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400",
+    bar: "bg-emerald-500",
+    priority: 3,
+  },
+  empty: {
+    label: "ცარიელი",
+    badge: "bg-muted text-muted-foreground",
+    bar: "bg-muted-foreground/40",
+    priority: 4,
+  },
+};
+
+interface Row {
+  building: BuildingWithId;
+  registrants: number;
+  active: number;
+  health: Health;
+}
+
+function classify(active: number, registrants: number): Health {
+  if (active >= VIABLE) return "healthy";
+  if (active > 0) return "loss";
+  if (registrants >= VIABLE) return "ready";
+  if (registrants > 0) return "forming";
+  return "empty";
+}
+
+export default function DensityPage() {
+  return (
+    <AuthGate allow={["admin"]}>
+      <Density />
+    </AuthGate>
+  );
+}
+
+function Density() {
+  const [buildings, setBuildings] = useState<BuildingWithId[]>([]);
+  const [users, setUsers] = useState<UserWithId[]>([]);
+  const [subs, setSubs] = useState<SubscriptionWithId[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let got = 0;
+    const settle = () => {
+      got++;
+      if (got >= 3) setLoading(false);
+    };
+    const unsubs = [
+      subscribeBuildings((l) => {
+        setBuildings(l);
+        settle();
+      }),
+      subscribeUsers((l) => {
+        setUsers(l);
+        settle();
+      }),
+      subscribeAllSubscriptions((l) => {
+        setSubs(l);
+        settle();
+      }),
+    ];
+    return () => unsubs.forEach((u) => u());
+  }, []);
+
+  const { rows, totals } = useMemo(() => {
+    const activeByUid = new Set(
+      subs.filter((s) => s.status === "active").map((s) => s.uid),
+    );
+
+    // Count registrants + active subscribers per building (only role 'user').
+    const reg = new Map<string, number>();
+    const act = new Map<string, number>();
+    for (const u of users) {
+      if (u.role !== "user" || !u.buildingId) continue;
+      reg.set(u.buildingId, (reg.get(u.buildingId) ?? 0) + 1);
+      if (activeByUid.has(u.uid))
+        act.set(u.buildingId, (act.get(u.buildingId) ?? 0) + 1);
+    }
+
+    const rows: Row[] = buildings.map((b) => {
+      const registrants = reg.get(b.id) ?? 0;
+      const active = act.get(b.id) ?? 0;
+      return { building: b, registrants, active, health: classify(active, registrants) };
+    });
+
+    rows.sort((a, b) => {
+      const p = HEALTH[a.health].priority - HEALTH[b.health].priority;
+      if (p !== 0) return p;
+      return b.active - a.active || b.registrants - a.registrants;
+    });
+
+    const totals = {
+      activeSubs: rows.reduce((n, r) => n + r.active, 0),
+      healthy: rows.filter((r) => r.health === "healthy").length,
+      loss: rows.filter((r) => r.health === "loss").length,
+      ready: rows.filter((r) => r.health === "ready").length,
+    };
+
+    return { rows, totals };
+  }, [buildings, users, subs]);
+
+  return (
+    <div className="p-4 md:p-8">
+      <PageHeading
+        title="სიმჭიდროვე"
+        description="კორპუსების მომგებიანობა და მოლოდინის სია. ერთ კორპუსში ცოტა აბონენტი = წაგებიანი მარშრუტი."
+      />
+
+      <div className="grid gap-4 sm:grid-cols-4">
+        <StatTile icon={Users} label="აქტიური აბონენტი" value={totals.activeSubs} />
+        <StatTile icon={Gauge} label="მომგებიანი კორპ." value={totals.healthy} />
+        <StatTile
+          icon={DoorOpen}
+          label="გასახსნელად მზადაა"
+          value={totals.ready}
+          accent={totals.ready > 0 ? "primary" : undefined}
+        />
+        <StatTile
+          icon={TrendingDown}
+          label="წაგებიანი კორპ."
+          value={totals.loss}
+          accent={totals.loss > 0 ? "danger" : undefined}
+        />
+      </div>
+
+      <Card className="mt-6">
+        <CardHeader>
+          <CardTitle className="text-lg">კორპუსების მდგომარეობა</CardTitle>
+          <CardDescription>
+            მიზანი: სულ მცირე {VIABLE} მომსახურებული ბინა თითო კორპუსში. ყურადღება
+            საჭიროებს, ვინც თავშია.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-2">
+          {loading ? (
+            <p className="py-6 text-center text-sm text-muted-foreground">
+              იტვირთება…
+            </p>
+          ) : rows.length === 0 ? (
+            <p className="py-6 text-center text-sm text-muted-foreground">
+              კორპუსი ჯერ არ არის დამატებული.
+            </p>
+          ) : (
+            rows.map((r) => <BuildingRow key={r.building.id} row={r} />)
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+function BuildingRow({ row }: { row: Row }) {
+  const { building, registrants, active, health } = row;
+  const h = HEALTH[health];
+  // The count that matters: serviced homes once live, else the waitlist size.
+  const progressN = active > 0 ? active : registrants;
+  const pct = Math.min(100, Math.round((progressN / VIABLE) * 100));
+
+  return (
+    <div className="rounded-xl border p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="truncate font-medium">{building.name}</p>
+          <p className="truncate text-xs text-muted-foreground">
+            {building.address || "-"}
+          </p>
+        </div>
+        <span
+          className={cn(
+            "shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium",
+            h.badge,
+          )}
+        >
+          {h.label}
+        </span>
+      </div>
+
+      {/* Progress toward a viable route. */}
+      <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-muted">
+        <div
+          className={cn("h-full rounded-full transition-all", h.bar)}
+          style={{ width: `${Math.max(pct, progressN > 0 ? 6 : 0)}%` }}
+        />
+      </div>
+
+      <div className="mt-2 flex items-center justify-between text-xs text-muted-foreground">
+        <span>
+          <span className="font-semibold text-foreground tabular-nums">
+            {active}
+          </span>{" "}
+          აქტიური ·{" "}
+          <span className="font-semibold text-foreground tabular-nums">
+            {registrants}
+          </span>{" "}
+          რეგისტრანტი
+        </span>
+        <span className="tabular-nums">
+          {progressN}/{VIABLE}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function StatTile({
+  icon: Icon,
+  label,
+  value,
+  accent,
+}: {
+  icon: LucideIcon;
+  label: string;
+  value: React.ReactNode;
+  accent?: "primary" | "danger";
+}) {
+  return (
+    <Card>
+      <CardContent className="flex items-center gap-3 py-5">
+        <span
+          className={cn(
+            "grid size-11 shrink-0 place-items-center rounded-xl",
+            accent === "danger"
+              ? "bg-red-500/15 text-red-600 dark:text-red-400"
+              : accent === "primary"
+                ? "bg-primary/20 text-foreground"
+                : "bg-muted text-foreground",
+          )}
+        >
+          <Icon className="size-5" />
+        </span>
+        <div className="min-w-0">
+          <div className="font-heading text-3xl leading-none tracking-wide tabular-nums">
+            {value}
+          </div>
+          <div className="mt-1.5 text-xs uppercase tracking-wider text-muted-foreground">
+            {label}
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}

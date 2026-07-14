@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   Building2,
+  Gauge,
   History,
   House,
   Inbox,
@@ -27,6 +28,7 @@ type NavItem = { href: string; label: string; icon: LucideIcon };
 const NAV: Record<UserRole, NavItem[]> = {
   admin: [
     { href: "/admin", label: "მთავარი", icon: LayoutDashboard },
+    { href: "/admin/density", label: "სიმჭიდროვე", icon: Gauge },
     { href: "/admin/buildings", label: "კორპუსები", icon: Building2 },
     { href: "/admin/users", label: "მომხმარებლები", icon: Users },
     { href: "/admin/leads", label: "ლიდები", icon: Inbox },
