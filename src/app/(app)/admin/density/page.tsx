@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
+  Bell,
   DoorOpen,
   Gauge,
   TrendingDown,
@@ -22,6 +23,7 @@ import {
   subscribeAllSubscriptions,
   type SubscriptionWithId,
 } from "@/lib/subscriptions";
+import { notifyMany } from "@/lib/notifications";
 import { Button } from "@/components/ui/button";
 import {
   AlertDialog,
@@ -98,6 +100,8 @@ interface Row {
   registrants: number;
   active: number;
   health: Health;
+  /** uids of registrants without an active subscription (the waitlist). */
+  waitlistUids: string[];
 }
 
 function classify(live: boolean, active: number, registrants: number): Health {
@@ -153,14 +157,21 @@ function Density() {
       subs.filter((s) => s.status === "active").map((s) => s.uid),
     );
 
-    // Count registrants + active subscribers per building (only role 'user').
+    // Count registrants + active subscribers per building (only role 'user'),
+    // and collect the waitlist (registrants without an active subscription).
     const reg = new Map<string, number>();
     const act = new Map<string, number>();
+    const wait = new Map<string, string[]>();
     for (const u of users) {
       if (u.role !== "user" || !u.buildingId) continue;
       reg.set(u.buildingId, (reg.get(u.buildingId) ?? 0) + 1);
-      if (activeByUid.has(u.uid))
+      if (activeByUid.has(u.uid)) {
         act.set(u.buildingId, (act.get(u.buildingId) ?? 0) + 1);
+      } else {
+        const arr = wait.get(u.buildingId) ?? [];
+        arr.push(u.uid);
+        wait.set(u.buildingId, arr);
+      }
     }
 
     const rows: Row[] = buildings.map((b) => {
@@ -173,6 +184,7 @@ function Density() {
         registrants,
         active,
         health: classify(live, active, registrants),
+        waitlistUids: wait.get(b.id) ?? [],
       };
     });
 
@@ -242,13 +254,20 @@ function Density() {
   );
 }
 
+const DEFAULT_WAITLIST_MSG =
+  "თქვენს კორპუსში კიდევ ერთი მეზობელი დაემატა მოლოდინის სიაში. სულ მალე გავხსნით სერვისს, გმადლობთ მოთმენისთვის.";
+
 function BuildingRow({ row }: { row: Row }) {
-  const { building, live, registrants, active, health } = row;
+  const { building, live, registrants, active, health, waitlistUids } = row;
   const h = HEALTH[health];
   const [busy, setBusy] = useState(false);
+  const [composing, setComposing] = useState(false);
+  const [message, setMessage] = useState(DEFAULT_WAITLIST_MSG);
+  const [sending, setSending] = useState(false);
   // The count that matters: serviced homes once live, else the waitlist size.
   const progressN = live ? active : registrants;
   const pct = Math.min(100, Math.round((progressN / VIABLE) * 100));
+  const canNotify = !live && waitlistUids.length > 0;
 
   async function flip(to: "live" | "forming") {
     setBusy(true);
@@ -263,6 +282,24 @@ function BuildingRow({ row }: { row: Row }) {
       toast.error("ვერ შეიცვალა. სცადეთ თავიდან.");
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function sendWaitlist() {
+    const body = message.trim();
+    if (!body) {
+      toast.error("ტექსტი ცარიელია.");
+      return;
+    }
+    setSending(true);
+    try {
+      await notifyMany(waitlistUids, "waitlist", body);
+      toast.success(`შეტყობინება გაეგზავნა ${waitlistUids.length} მეზობელს.`);
+      setComposing(false);
+    } catch {
+      toast.error("გაგზავნა ვერ მოხერხდა. სცადეთ თავიდან.");
+    } finally {
+      setSending(false);
     }
   }
 
@@ -309,8 +346,22 @@ function BuildingRow({ row }: { row: Row }) {
         </span>
       </div>
 
-      {/* Admin control: open a forming building, or re-close a live one. */}
-      <div className="mt-3 flex justify-end border-t pt-3">
+      {/* Admin control: nudge the waitlist, open a forming building, or re-close. */}
+      <div className="mt-3 flex items-center justify-end gap-2 border-t pt-3">
+        {canNotify && (
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={sending}
+            onClick={() => {
+              if (!composing) setMessage(DEFAULT_WAITLIST_MSG);
+              setComposing((v) => !v);
+            }}
+          >
+            <Bell className="size-4" />
+            სიას შეტყობინება
+          </Button>
+        )}
         {live ? (
           <AlertDialog>
             <AlertDialogTrigger
@@ -365,6 +416,38 @@ function BuildingRow({ row }: { row: Row }) {
           </AlertDialog>
         )}
       </div>
+
+      {/* Inline compose: nudge everyone still on this building's waitlist. */}
+      {canNotify && composing && (
+        <div className="mt-3 grid gap-2 rounded-lg border bg-muted/40 p-3">
+          <p className="text-xs text-muted-foreground">
+            <span className="font-semibold text-foreground tabular-nums">
+              {waitlistUids.length}
+            </span>{" "}
+            მეზობელი მიიღებს in-app შეტყობინებას (ზარით).
+          </p>
+          <textarea
+            value={message}
+            onChange={(e) => setMessage(e.target.value)}
+            rows={3}
+            maxLength={280}
+            className="w-full resize-none rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          />
+          <div className="flex gap-2">
+            <Button size="sm" disabled={sending} onClick={sendWaitlist}>
+              {sending ? "იგზავნება…" : "გაგზავნა"}
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={sending}
+              onClick={() => setComposing(false)}
+            >
+              გაუქმება
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

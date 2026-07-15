@@ -39,7 +39,8 @@ export interface Geo {
 export type NotificationType =
   | "pickup_done"
   | "pickup_failed"
-  | "subscription";
+  | "subscription"
+  | "waitlist";
 
 /**
  * `notifications/{autoId}` — in-app notifications.

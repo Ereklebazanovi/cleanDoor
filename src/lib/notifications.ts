@@ -58,6 +58,34 @@ export function notify(
   );
 }
 
+/**
+ * Send the same notification to many users in one batch (admin broadcast, e.g.
+ * nudging a building's waitlist). Unlike `notify`, this rejects on failure so
+ * the caller can surface it. Firestore batches cap at 500 writes, which is far
+ * beyond any single building's waitlist.
+ */
+export async function notifyMany(
+  userIds: string[],
+  type: NotificationType,
+  body: string,
+): Promise<void> {
+  if (userIds.length === 0) return;
+  const batch = writeBatch(db);
+  const createdAt = new Date().toISOString();
+  for (const userId of userIds) {
+    const ref = doc(collection(db, "notifications"));
+    const notification: AppNotification = {
+      userId,
+      type,
+      body,
+      createdAt,
+      read: false,
+    };
+    batch.set(ref, notification);
+  }
+  await batch.commit();
+}
+
 /** Mark the given notifications as read (single batch). */
 export async function markAllRead(ids: string[]): Promise<void> {
   if (ids.length === 0) return;
