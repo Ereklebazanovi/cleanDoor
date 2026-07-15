@@ -81,7 +81,8 @@ function Dashboard() {
   useEffect(
     () =>
       subscribeUsers((l) => {
-        setUserCount(l.length);
+        // The tile counts clients only; staff accounts are not "customers".
+        setUserCount(l.filter((u) => u.role === "user").length);
         setUserNames(Object.fromEntries(l.map((u) => [u.uid, u.name])));
       }),
     [],
@@ -120,11 +121,11 @@ function Dashboard() {
       />
 
       <div className="grid gap-4 sm:grid-cols-3">
-        <StatTile icon={Building2} label="კორპუსები" value={buildings} />
-        <StatTile icon={Users} label="მომხმარებლები" value={userCount} />
+        <StatTile icon={Building2} label="კორპუსი" value={buildings} />
+        <StatTile icon={Users} label="კლიენტი" value={userCount} />
         <StatTile
           icon={Truck}
-          label="დღის ვიზიტები"
+          label={`ვიზიტი · დღეს, ${new Date().toLocaleDateString("ka-GE", { day: "numeric", month: "long" })}`}
           value={`${done}/${todayPickups.length}`}
         />
       </div>
@@ -169,7 +170,7 @@ function Dashboard() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-lg">
               <ShoppingBag className="size-4 text-amber-500" />
-              პარკები იწურება ({lowStock.length})
+              პაკეტები იწურება ({lowStock.length})
             </CardTitle>
             <CardDescription>
               მიაწოდეთ ახალი შეკვრა უახლოეს ვიზიტთან ერთად.
@@ -186,7 +187,7 @@ function Dashboard() {
                   {userNames[i.uid] ?? "უცნობი"}
                 </span>
                 <span className="shrink-0 text-xs text-amber-600 dark:text-amber-400">
-                  დარჩა {i.bags} პარკი
+                  დარჩა {i.bags} პაკეტი
                 </span>
               </Link>
             ))}
@@ -196,9 +197,11 @@ function Dashboard() {
 
       <Card className="mt-6">
         <CardHeader>
-          <CardTitle className="text-lg">დღის ვიზიტები</CardTitle>
+          <CardTitle className="text-lg">დღის ვიზიტების გენერაცია</CardTitle>
           <CardDescription>
-            შექმენი დღევანდელი ვიზიტები აქტიური აბონენტებისთვის.
+            ქმნის დღევანდელ ვიზიტებს ყველა აქტიური აბონენტისთვის (თითო კლიენტზე
+            ერთი ჩანაწერი). ეს დროებით ხელით ეშვება: მალე ყოველ დილას
+            ავტომატურად შესრულდება.
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-wrap items-center gap-3">

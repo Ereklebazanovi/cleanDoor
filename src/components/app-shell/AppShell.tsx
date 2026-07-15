@@ -12,6 +12,7 @@ import {
   LayoutDashboard,
   ListChecks,
   LogOut,
+  Settings,
   Sparkles,
   UserRound,
   Users,
@@ -30,8 +31,9 @@ const NAV: Record<UserRole, NavItem[]> = {
     { href: "/admin", label: "მთავარი", icon: LayoutDashboard },
     { href: "/admin/density", label: "სიმჭიდროვე", icon: Gauge },
     { href: "/admin/buildings", label: "კორპუსები", icon: Building2 },
-    { href: "/admin/users", label: "მომხმარებლები", icon: Users },
+    { href: "/admin/users", label: "კლიენტები", icon: Users },
     { href: "/admin/leads", label: "ლიდები", icon: Inbox },
+    { href: "/admin/settings", label: "პარამეტრები", icon: Settings },
   ],
   user: [
     { href: "/portal", label: "მთავარი", icon: House },

@@ -63,7 +63,7 @@ const HEALTH: Record<
   { label: string; badge: string; bar: string; priority: number }
 > = {
   loss: {
-    label: "წაგებიანი",
+    label: "დაბალი სიმჭიდროვე",
     badge: "bg-red-500/15 text-red-600 dark:text-red-400",
     bar: "bg-red-500",
     priority: 0,
@@ -208,7 +208,7 @@ function Density() {
     <div className="p-4 md:p-8">
       <PageHeading
         title="სიმჭიდროვე"
-        description="კორპუსების მომგებიანობა და მოლოდინის სია. ერთ კორპუსში ცოტა აბონენტი = წაგებიანი მარშრუტი."
+        description="კორპუსების მდგომარეობა ერთ ეკრანზე: რომელი კორპუსი ღირს გახსნად და სად სჭირდება მარშრუტს გაძლიერება."
       />
 
       <div className="grid gap-4 sm:grid-cols-4">
@@ -222,7 +222,7 @@ function Density() {
         />
         <StatTile
           icon={TrendingDown}
-          label="წაგებიანი კორპ."
+          label="დაბალი სიმჭიდროვე"
           value={totals.loss}
           accent={totals.loss > 0 ? "danger" : undefined}
         />
@@ -232,8 +232,8 @@ function Density() {
         <CardHeader>
           <CardTitle className="text-lg">კორპუსების მდგომარეობა</CardTitle>
           <CardDescription>
-            მიზანი: სულ მცირე {VIABLE} მომსახურებული ბინა თითო კორპუსში. ყურადღება
-            საჭიროებს, ვინც თავშია.
+            მიზანი: სულ მცირე {VIABLE} აქტიური აბონენტი თითო კორპუსში. სია ისეა
+            დალაგებული, რომ ყურადღების საჭირო კორპუსები თავშია.
           </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-2">
@@ -268,6 +268,10 @@ function BuildingRow({ row }: { row: Row }) {
   const progressN = live ? active : registrants;
   const pct = Math.min(100, Math.round((progressN / VIABLE) * 100));
   const canNotify = !live && waitlistUids.length > 0;
+  // Opening an empty building is meaningless; closing one with paying
+  // subscribers would cut off service, so both are gated (see FOUNDER_DECISIONS #6).
+  const canOpen = !live && registrants > 0;
+  const canClose = live && active === 0;
 
   async function flip(to: "live" | "forming") {
     setBusy(true);
@@ -339,83 +343,87 @@ function BuildingRow({ row }: { row: Row }) {
           <span className="font-semibold text-foreground tabular-nums">
             {registrants}
           </span>{" "}
-          რეგისტრანტი
+          ჩაწერილი
         </span>
         <span className="shrink-0 tabular-nums">
           {progressN}/{VIABLE}
         </span>
       </div>
 
-      {/* Admin control: nudge the waitlist, open a forming building, or re-close. */}
-      <div className="mt-3 flex items-center justify-end gap-2 border-t pt-3">
-        {canNotify && (
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={sending}
-            onClick={() => {
-              if (!composing) setMessage(DEFAULT_WAITLIST_MSG);
-              setComposing((v) => !v);
-            }}
-          >
-            <Bell className="size-4" />
-            სიას შეტყობინება
-          </Button>
-        )}
-        {live ? (
-          <AlertDialog>
-            <AlertDialogTrigger
-              render={
-                <Button variant="ghost" size="sm" disabled={busy}>
-                  დახურვა
-                </Button>
-              }
-            />
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>დავხუროთ „{building.name}"?</AlertDialogTitle>
-                <AlertDialogDescription>
-                  კორპუსი დაბრუნდება მოლოდინის სიაში. ახალი აბონენტები ვეღარ
-                  გამოიწერენ სერვისს, სანამ თავიდან არ გახსნით.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>გაუქმება</AlertDialogCancel>
-                <AlertDialogAction onClick={() => flip("forming")}>
-                  დახურვა
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
-        ) : (
-          <AlertDialog>
-            <AlertDialogTrigger
-              render={
-                <Button size="sm" disabled={busy}>
-                  <DoorOpen className="size-4" />
-                  კორპუსის გახსნა
-                </Button>
-              }
-            />
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>გავხსნათ „{building.name}"?</AlertDialogTitle>
-                <AlertDialogDescription>
-                  მოლოდინის სიის {registrants} მეზობელი შეძლებს გამოწერის დაწყებას
-                  და დაიწყება ყოველდღიური ვიზიტები. დარწმუნდით, რომ სიმჭიდროვე
-                  მარშრუტს ამართლებს.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>ჯერ არა</AlertDialogCancel>
-                <AlertDialogAction onClick={() => flip("live")}>
-                  გახსნა
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
-        )}
-      </div>
+      {/* Admin control: nudge the waitlist, open a forming building, or undo an
+          accidental opening (closing is possible only with 0 active subscribers). */}
+      {(canNotify || canOpen || canClose) && (
+        <div className="mt-3 flex items-center justify-end gap-2 border-t pt-3">
+          {canNotify && (
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={sending}
+              onClick={() => {
+                if (!composing) setMessage(DEFAULT_WAITLIST_MSG);
+                setComposing((v) => !v);
+              }}
+            >
+              <Bell className="size-4" />
+              სიას შეტყობინება
+            </Button>
+          )}
+          {canClose && (
+            <AlertDialog>
+              <AlertDialogTrigger
+                render={
+                  <Button variant="ghost" size="sm" disabled={busy}>
+                    გახსნის გაუქმება
+                  </Button>
+                }
+              />
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>დავხუროთ „{building.name}"?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    კორპუსი დაბრუნდება მოლოდინის რეჟიმში. აქტიური აბონენტი აქ არ
+                    არის, ამიტომ სერვისი არავის შეუწყდება.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>გაუქმება</AlertDialogCancel>
+                  <AlertDialogAction onClick={() => flip("forming")}>
+                    დახურვა
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+          )}
+          {canOpen && (
+            <AlertDialog>
+              <AlertDialogTrigger
+                render={
+                  <Button size="sm" disabled={busy}>
+                    <DoorOpen className="size-4" />
+                    კორპუსის გახსნა
+                  </Button>
+                }
+              />
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>გავხსნათ „{building.name}"?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    მოლოდინის სიის {registrants} მეზობელი შეძლებს გამოწერის
+                    დაწყებას და დაიწყება ყოველდღიური ვიზიტები. დარწმუნდით, რომ
+                    სიმჭიდროვე მარშრუტს ამართლებს.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>ჯერ არა</AlertDialogCancel>
+                  <AlertDialogAction onClick={() => flip("live")}>
+                    გახსნა
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+          )}
+        </div>
+      )}
 
       {/* Inline compose: nudge everyone still on this building's waitlist. */}
       {canNotify && composing && (

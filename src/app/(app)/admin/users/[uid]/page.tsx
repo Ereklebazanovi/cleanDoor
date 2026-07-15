@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import {
   ArrowLeft,
   Camera,
@@ -62,6 +62,7 @@ export default function AdminUserDetailPage() {
 
 function UserDetail() {
   const { uid } = useParams<{ uid: string }>();
+  const router = useRouter();
 
   const [user, setUser] = useState<UserWithId | null>(null);
   const [loadingUser, setLoadingUser] = useState(true);
@@ -104,7 +105,7 @@ function UserDetail() {
     setAdjusting(true);
     try {
       await adjustBags(uid, delta);
-      toast.success(delta > 0 ? `+${delta} პაკეტი დაემატა.` : "კორექცია შესრულდა.");
+      toast.success(delta > 0 ? `+${delta} პაკეტი დაემატა.` : "შესწორება შესრულდა.");
     } catch {
       toast.error("ვერ შესრულდა. სცადეთ თავიდან.");
     } finally {
@@ -134,12 +135,15 @@ function UserDetail() {
 
   return (
     <div className="p-4 md:p-8">
-      <Link
-        href="/admin/users"
+      {/* Back follows the browser history: works whether the admin arrived
+          from the dashboard alert, the density page, or the clients list. */}
+      <button
+        type="button"
+        onClick={() => router.back()}
         className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
       >
-        <ArrowLeft className="size-4" /> მომხმარებლები
-      </Link>
+        <ArrowLeft className="size-4" /> უკან
+      </button>
 
       <div className="mb-6 flex items-center gap-4">
         <span className="grid size-14 shrink-0 place-items-center rounded-full bg-primary font-heading text-lg text-primary-foreground">
@@ -192,11 +196,16 @@ function UserDetail() {
                   </span>
                 </dd>
                 <dt className="text-muted-foreground">გეგმა</dt>
-                <dd>{sub.planId}</dd>
+                <dd>{sub.planId === "daily" ? "ყოველდღიური სერვისი" : sub.planId}</dd>
                 <dt className="text-muted-foreground">გადახდილი თვე</dt>
-                <dd>{sub.paidMonths}</dd>
-                <dt className="text-muted-foreground">TBC ID</dt>
-                <dd className="truncate">{sub.tbcRecurringId}</dd>
+                <dd className="tabular-nums">{sub.paidMonths}</dd>
+                <dt className="text-muted-foreground">გადახდა</dt>
+                <dd>
+                  {sub.tbcRecurringId.includes("mock") ||
+                  sub.tbcRecurringId.includes("seed")
+                    ? "სატესტო რეჟიმი (TBC ინტეგრაცია მოლოდინშია)"
+                    : "ბარათი მიბმულია, ავტომატური განახლება"}
+                </dd>
               </dl>
             ) : (
               <p className="text-sm text-muted-foreground">
@@ -211,7 +220,7 @@ function UserDetail() {
       <Card className="mt-4">
         <CardHeader>
           <CardTitle className="text-lg">
-            ინვენტარი: პარკები{" "}
+            პაკეტების მარაგი{" "}
             <span
               className={`ml-1 rounded-full px-2.5 py-0.5 text-sm font-semibold ${
                 (inventory?.bags ?? 0) <= 5
@@ -229,15 +238,7 @@ function UserDetail() {
             disabled={adjusting}
             onClick={() => onAdjust(30)}
           >
-            +30 (ახალი შეკვრა)
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={adjusting}
-            onClick={() => onAdjust(10)}
-          >
-            +10
+            შეკვრა მიწოდებულია (+30)
           </Button>
           <Button
             size="sm"
@@ -245,7 +246,7 @@ function UserDetail() {
             disabled={adjusting || (inventory?.bags ?? 0) === 0}
             onClick={() => onAdjust(-1)}
           >
-            −1 (კორექცია)
+            ხელით შესწორება (-1)
           </Button>
           {inventory?.updatedAt && (
             <span className="text-xs text-muted-foreground">
@@ -256,6 +257,10 @@ function UserDetail() {
               })}
             </span>
           )}
+          <p className="w-full text-xs text-muted-foreground">
+            ბალანსი ავტომატურად მცირდება 1-ით ყოველ შესრულებულ ვიზიტზე. ახალი
+            შეკვრის მიწოდებისას დააფიქსირეთ აქ.
+          </p>
         </CardContent>
       </Card>
 

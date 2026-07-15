@@ -8,7 +8,10 @@ export default function AdminUsersPage() {
   return (
     <AuthGate allow={["admin"]}>
       <div className="p-4 md:p-8">
-        <PageHeading title="მომხმარებლები" description="როლების მართვა." />
+        <PageHeading
+          title="კლიენტები"
+          description="აბონენტები და მოლოდინის სიის წევრები. პერსონალი იმართება პარამეტრებიდან."
+        />
         <UsersManager />
       </div>
     </AuthGate>
