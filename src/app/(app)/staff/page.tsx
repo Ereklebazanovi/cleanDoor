@@ -9,6 +9,7 @@ import {
   ChevronLeft,
   ChevronRight,
   MapPin,
+  Navigation,
   XCircle,
 } from "lucide-react";
 import { AuthGate } from "@/components/AuthGate";
@@ -61,6 +62,9 @@ function Staff() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [uploadingId, setUploadingId] = useState<string | null>(null);
+
+  // Fully-completed buildings collapse to a summary row; tap re-expands.
+  const [expandedDone, setExpandedDone] = useState<Record<string, boolean>>({});
 
   // Problem-reporting panel state (one open at a time).
   const [problemId, setProblemId] = useState<string | null>(null);
@@ -261,12 +265,22 @@ function Staff() {
                 : "მარშრუტი სიახლოვის მიხედვითაა. ჩართეთ ლოკაცია ზუსტი საწყისისთვის."}
             </p>
           )}
-          {route.map(({ buildingId, items, distanceKm }, index) => (
-            <Card key={buildingId}>
-              <CardHeader className="pb-3">
+          {route.map(({ buildingId, items, distanceKm }, index) => {
+            const geo = buildings.find((b) => b.id === buildingId)?.geo;
+            const allDone = items.every((p) => p.status !== "pending");
+            const collapsed = allDone && !expandedDone[buildingId];
+            return (
+            <Card key={buildingId} className={allDone ? "opacity-75" : undefined}>
+              <CardHeader className={collapsed ? "py-1" : "pb-3"}>
                 <CardTitle className="flex items-center gap-2 text-base">
-                  <span className="grid size-6 shrink-0 place-items-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
-                    {index + 1}
+                  <span
+                    className={`grid size-6 shrink-0 place-items-center rounded-full text-xs font-bold ${
+                      allDone
+                        ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                        : "bg-primary text-primary-foreground"
+                    }`}
+                  >
+                    {allDone ? <CheckCircle2 className="size-3.5" /> : index + 1}
                   </span>
                   <span className="min-w-0 flex-1 truncate">
                     {buildingNames[buildingId] ?? buildingId ?? "უცნობი კორპუსი"}{" "}
@@ -275,13 +289,39 @@ function Staff() {
                       {items.length})
                     </span>
                   </span>
-                  {distanceKm !== null && (
+                  {distanceKm !== null && !allDone && (
                     <span className="shrink-0 text-xs font-normal text-muted-foreground">
                       ~{formatDistance(distanceKm)}
                     </span>
                   )}
+                  {allDone && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedDone((s) => ({
+                          ...s,
+                          [buildingId]: !s[buildingId],
+                        }))
+                      }
+                      className="shrink-0 text-xs font-medium text-muted-foreground underline-offset-2 hover:underline"
+                    >
+                      {collapsed ? "ნახვა" : "დაკეცვა"}
+                    </button>
+                  )}
+                  {geo && !allDone && (
+                    <a
+                      href={`https://www.google.com/maps/dir/?api=1&destination=${geo.lat},${geo.lng}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      aria-label="ნავიგაცია კორპუსამდე"
+                      className="grid size-8 shrink-0 place-items-center rounded-md border text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                    >
+                      <Navigation className="size-4" />
+                    </a>
+                  )}
                 </CardTitle>
               </CardHeader>
+              {!collapsed && (
               <CardContent className="grid gap-2">
                 {items.map((p) => (
                   <div key={p.id} className="rounded-md border">
@@ -417,8 +457,10 @@ function Staff() {
                   </div>
                 ))}
               </CardContent>
+              )}
             </Card>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>

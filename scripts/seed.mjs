@@ -266,7 +266,7 @@ async function main() {
   console.log(`\n▶ Seeding project "${sa.project_id}" …\n`);
 
   console.log("· clearing previous seed data …");
-  for (const col of ["pickups", "notifications", "subscriptions", "inventory", "users", "buildings"]) {
+  for (const col of ["pickups", "notifications", "subscriptions", "inventory", "users", "buildings", "leads"]) {
     const n = await deleteSeeded(col);
     if (n) console.log(`  - ${col}: removed ${n}`);
   }
@@ -353,6 +353,30 @@ async function main() {
       await writer.set(db.collection("users").doc(u.uid), u); // no subscription → waitlist
       counts.waitlist++;
     }
+  }
+  // Early-access leads: a mix of covered streets and NEW addresses, so the
+  // admin leads page doubles as a demand map preview.
+  console.log("· creating leads …");
+  const LEAD_ADDRESSES = [
+    "ილია ჭავჭავაძის გამზ. 41",
+    "პეკინის გამზ. 12",
+    "ვაჟა-ფშაველას გამზ. 33",
+    "ალ. ყაზბეგის გამზ. 26",
+    "ირ. აბაშიძის ქ. 10",
+    "პაოლო იაშვილის ქ. 5",
+    "მიცკევიჩის ქ. 18",
+    "გამსახურდიას გამზ. 22",
+  ];
+  for (let i = 0; i < LEAD_ADDRESSES.length; i++) {
+    await writer.set(db.collection("leads").doc(), {
+      name: `${pick(FIRST)} ${pick(LAST)}`,
+      email: `seed_lead${i + 1}@example.com`,
+      phone: `5${rand(10, 99)}${rand(100000, 999999)}`,
+      address: `${LEAD_ADDRESSES[i]}, ბ. ${rand(1, 60)}`,
+      createdAt: new Date(Date.now() - rand(0, 20) * 86_400_000).toISOString(),
+      source: "early-access",
+      _seed: true,
+    });
   }
   await writer.flush();
 
