@@ -36,7 +36,7 @@ import {
 } from "@/components/ui/card";
 
 const ROLE_LABEL: Record<UserRole, string> = {
-  user: "კლიენტი",
+  user: "აბონენტი",
   courier: "კონსიერჟი",
   admin: "ადმინისტრატორი",
 };
@@ -67,10 +67,10 @@ function RoleChangeButton({
     to === "user" ? "როლის მოხსნა" : `${ROLE_LABEL[to]}ად დანიშვნა`;
   const consequence =
     to === "admin"
-      ? "მიიღებს სრულ წვდომას: კლიენტები, კორპუსების გახსნა, პერსონალი."
+      ? "მიიღებს სრულ წვდომას: აბონენტები, კორპუსების მართვა, პერსონალი."
       : to === "courier"
         ? "მიიღებს წვდომას დღის რიგზე და ვიზიტების შესრულებაზე."
-        : "დაკარგავს პერსონალის წვდომას და გახდება ჩვეულებრივი კლიენტი.";
+        : "დაკარგავს პერსონალის წვდომას და გახდება სტანდარტული აბონენტი.";
 
   async function run() {
     setBusy(true);
@@ -222,15 +222,15 @@ function Settings() {
             პერსონალის დამატება
           </CardTitle>
           <CardDescription>
-            მოძებნეთ არსებული ანგარიში და მიანიჭეთ როლი. ახალი კონსიერჟი/ადმინი
-            ჯერ ჩვეულებრივ რეგისტრაციას გადის.
+            მოძებნეთ არსებული ანგარიში და მიანიჭეთ შესაბამისი როლი.
+            (ახალმა თანამშრომელმა ჯერ სტანდარტული რეგისტრაცია უნდა გაიაროს).
           </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-3">
           <div className="relative">
             <Search className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
-              placeholder="ძებნა: სახელი, ტელეფონი, ელფოსტა (მინ. 2 სიმბოლო)…"
+              placeholder="ძებნა: სახელი, ტელეფონი, ელ. ფოსტა (მინ. 2 სიმბოლო)…"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="pl-8"
@@ -239,7 +239,7 @@ function Settings() {
           {search.trim().length >= 2 &&
             (candidates.length === 0 ? (
               <p className="text-sm text-muted-foreground">
-                კლიენტი ვერ მოიძებნა.
+                აბონენტი არ მოიძებნა.
               </p>
             ) : (
               candidates.map((u) => (

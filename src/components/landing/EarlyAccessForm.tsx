@@ -23,7 +23,7 @@ export function EarlyAccessForm() {
       await createLead({ name, email, phone, address });
       setDone(true);
     } catch {
-      setError("გაგზავნა ვერ მოხერხდა. სცადეთ თავიდან.");
+      setError("გაგზავნა ვერ მოხერხდა. გთხოვთ, სცადოთ ხელახლა.");
     } finally {
       setBusy(false);
     }
@@ -32,11 +32,11 @@ export function EarlyAccessForm() {
   if (done) {
     return (
       <div className="rounded-xl border bg-card p-6 text-center shadow-sm">
-        <div className="text-3xl">🎉</div>
-        <h3 className="mt-2 text-lg font-semibold">თქვენ სიაში ხართ!</h3>
+        <div className="text-3xl">✓</div>
+        <h3 className="mt-2 text-lg font-semibold">თქვენი მოთხოვნა მიღებულია</h3>
         <p className="mt-1 text-sm text-muted-foreground">
-          გაშვებისთანავე მოგწერთ. პირველი 100 მომხმარებელი პირველ თვეს
-          ფასდაკლებით მიიღებს.
+          კორპუსის გააქტიურებისთანავე მიიღებთ შეტყობინებას. პირველი 100
+          აბონენტი პირველ თვეს ფასდაკლებით ისარგებლებს.
         </p>
       </div>
     );
@@ -69,7 +69,7 @@ export function EarlyAccessForm() {
         />
       </div>
       <div className="grid gap-2">
-        <Label htmlFor="ea-phone">ტელეფონი</Label>
+        <Label htmlFor="ea-phone">საკონტაქტო ნომერი</Label>
         <Input
           id="ea-phone"
           type="tel"
@@ -92,10 +92,10 @@ export function EarlyAccessForm() {
       </div>
       {error && <p className="text-sm text-destructive">{error}</p>}
       <Button type="submit" disabled={busy} className="w-full">
-        {busy ? "იგზავნება…" : "ადრეული წვდომის მიღება"}
+        {busy ? "მუშავდება…" : "მოლოდინის სიაში შეერთება"}
       </Button>
       <p className="text-center text-xs text-muted-foreground">
-        პირველი 100 დარეგისტრირებული მიიღებს ფასდაკლებას პირველ თვეზე.
+        პირველი 100 რეგისტრირებული აბონენტი ისარგებლებს ფასდაკლებით პირველ თვეს.
       </p>
     </form>
   );

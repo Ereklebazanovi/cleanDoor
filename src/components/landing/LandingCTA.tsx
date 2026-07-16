@@ -14,7 +14,7 @@ export function LandingCTA() {
 
   return firebaseUser ? (
     <Button size="sm" render={<Link href="/dashboard" />}>
-      ჩემი კაბინეტი
+      პერსონალური პორტალი
     </Button>
   ) : (
     <div className="flex items-center gap-2">

@@ -146,7 +146,7 @@ function Staff() {
     try {
       await markPickupDone(pickup, file);
       if (problemId === pickup.id) setProblemId(null);
-      toast.success("ვიზიტი დაფიქსირდა ✓ აბონენტი უკვე ხედავს.");
+      toast.success("დასტური აიტვირთა ✓ აბონენტი უკვე ხედავს.");
     } catch (e) {
       toast.error(
         e instanceof Error ? e.message : "ატვირთვა ვერ მოხერხდა. სცადეთ თავიდან.",
@@ -236,7 +236,7 @@ function Staff() {
 
       {!isToday && (
         <p className="mb-4 rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
-          წარსული დღე, მხოლოდ ნახვის რეჟიმი.
+          წარსული თარიღი: მხოლოდ ნახვის რეჟიმი.
         </p>
       )}
 
@@ -251,8 +251,8 @@ function Staff() {
         <Card>
           <CardContent className="py-8 text-center text-sm text-muted-foreground">
             {isToday
-              ? "დღეს ვიზიტები არ არის. (ადმინმა უნდა დააგენერიროს.)"
-              : "ამ დღეს ჩანაწერები არ არის."}
+              ? "დღეს ვიზიტები არ არის. (დაელოდეთ განრიგის გენერაციას.)"
+              : "ამ დღეს ჩანაწერები არ იძებნება."}
           </CardContent>
         </Card>
       ) : (
@@ -359,7 +359,7 @@ function Staff() {
                             {uploadingId === p.id ? "…" : (
                               <>
                                 <Camera className="mr-1 size-3.5" />
-                                {p.status === "failed" ? "მაინც" : "შესრულება"}
+                                {p.status === "failed" ? "ხელახლა" : "ფოტოს გადაღება"}
                               </>
                             )}
                             <input
@@ -401,7 +401,7 @@ function Staff() {
                             ? FAIL_REASON_LABEL[p.failReason]
                             : "უცნობი"}
                         </span>
-                        {p.note && <> · „{p.note}"</>}
+                        {p.note && <> · „{p.note}“</>}
                       </div>
                     )}
 

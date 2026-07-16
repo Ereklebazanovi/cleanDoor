@@ -170,7 +170,7 @@ function Dashboard() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-lg">
               <ShoppingBag className="size-4 text-amber-500" />
-              პაკეტები იწურება ({lowStock.length})
+              პაკეტების მარაგი იწურება ({lowStock.length})
             </CardTitle>
             <CardDescription>
               მიაწოდეთ ახალი შეკვრა უახლოეს ვიზიტთან ერთად.
@@ -199,9 +199,8 @@ function Dashboard() {
         <CardHeader>
           <CardTitle className="text-lg">დღის ვიზიტების გენერაცია</CardTitle>
           <CardDescription>
-            ქმნის დღევანდელ ვიზიტებს ყველა აქტიური აბონენტისთვის (თითო კლიენტზე
-            ერთი ჩანაწერი). ეს დროებით ხელით ეშვება: მალე ყოველ დილას
-            ავტომატურად შესრულდება.
+            ქმნის დღევანდელ ვიზიტებს ყველა აქტიური აბონენტისთვის.
+            (მალე ეს პროცესი ავტომატურად შესრულდება ყოველ დილით).
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-wrap items-center gap-3">

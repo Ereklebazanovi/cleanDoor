@@ -63,7 +63,7 @@ const HEALTH: Record<
   { label: string; badge: string; bar: string; priority: number }
 > = {
   loss: {
-    label: "დაბალი სიმჭიდროვე",
+    label: "არამომგებიანი",
     badge: "bg-red-500/15 text-red-600 dark:text-red-400",
     bar: "bg-red-500",
     priority: 0,
@@ -232,8 +232,8 @@ function Density() {
         <CardHeader>
           <CardTitle className="text-lg">კორპუსების მდგომარეობა</CardTitle>
           <CardDescription>
-            მიზანი: სულ მცირე {VIABLE} აქტიური აბონენტი თითო კორპუსში. სია ისეა
-            დალაგებული, რომ ყურადღების საჭირო კორპუსები თავშია.
+            მიზანი: სულ მცირე {VIABLE} აქტიური აბონენტი თითო კორპუსში. სია დალაგებულია პრიორიტეტულობისა და
+            სიმჭიდროვის მაჩვენებლის მიხედვით.
           </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-2">
@@ -343,7 +343,7 @@ function BuildingRow({ row }: { row: Row }) {
           <span className="font-semibold text-foreground tabular-nums">
             {registrants}
           </span>{" "}
-          ჩაწერილი
+          მსურველი
         </span>
         <span className="shrink-0 tabular-nums">
           {progressN}/{VIABLE}
@@ -379,10 +379,10 @@ function BuildingRow({ row }: { row: Row }) {
               />
               <AlertDialogContent>
                 <AlertDialogHeader>
-                  <AlertDialogTitle>დავხუროთ „{building.name}"?</AlertDialogTitle>
+                  <AlertDialogTitle>დავხუროთ „{building.name}“?</AlertDialogTitle>
                   <AlertDialogDescription>
-                    კორპუსი დაბრუნდება მოლოდინის რეჟიმში. აქტიური აბონენტი აქ არ
-                    არის, ამიტომ სერვისი არავის შეუწყდება.
+                    კორპუსი დაბრუნდება მოლოდინის რეჟიმში. ვინაიდან აქტიური აბონენტები არ ფიქსირდება,
+                    სერვისის შეწყვეტის რისკი არ არსებობს.
                   </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
@@ -406,11 +406,10 @@ function BuildingRow({ row }: { row: Row }) {
               />
               <AlertDialogContent>
                 <AlertDialogHeader>
-                  <AlertDialogTitle>გავხსნათ „{building.name}"?</AlertDialogTitle>
+                  <AlertDialogTitle>გავხსნათ „{building.name}“?</AlertDialogTitle>
                   <AlertDialogDescription>
-                    მოლოდინის სიის {registrants} მეზობელი შეძლებს გამოწერის
-                    დაწყებას და დაიწყება ყოველდღიური ვიზიტები. დარწმუნდით, რომ
-                    სიმჭიდროვე მარშრუტს ამართლებს.
+                    მოლოდინის სიაში მყოფი {registrants} მსურველი მიიღებს შეტყობინებას და შეძლებს გამოწერის
+                    გააქტიურებას. დარწმუნდით, რომ აბონენტების სიმჭიდროვე მარშრუტს ამართლებს.
                   </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
@@ -432,7 +431,7 @@ function BuildingRow({ row }: { row: Row }) {
             <span className="font-semibold text-foreground tabular-nums">
               {waitlistUids.length}
             </span>{" "}
-            მეზობელი მიიღებს in-app შეტყობინებას (ზარით).
+            მსურველი მიიღებს In-App შეტყობინებას მოლოდინის სიის პროგრესის შესახებ.
           </p>
           <textarea
             value={message}

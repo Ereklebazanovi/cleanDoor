@@ -55,14 +55,14 @@ function Leads() {
   return (
     <div className="p-4 md:p-8">
       <PageHeading
-        title="Early Access ლიდები"
-        description="ვინ ელოდება გაშვებას. მოთხოვნის რუკის საფუძველი."
+        title="ადრეული წვდომის მსურველები"
+        description="მომხმარებლები, რომლებიც ელიან სერვისის გააქტიურებას."
       />
 
       <Card>
         <CardHeader>
           <CardTitle className="text-lg">
-            ლიდები {!loading && `(${leads.length})`}
+            მსურველები {!loading && `(${leads.length})`}
           </CardTitle>
           <CardDescription>
             {loading
@@ -82,7 +82,7 @@ function Leads() {
             <p className="text-sm text-destructive">{error}</p>
           ) : leads.length === 0 ? (
             <p className="text-sm text-muted-foreground">
-              ლიდები ჯერ არ არის. გააზიარეთ მთავარი გვერდი.
+              მსურველები ჯერ არ ფიქსირდება.
             </p>
           ) : (
             <div className="overflow-x-auto">

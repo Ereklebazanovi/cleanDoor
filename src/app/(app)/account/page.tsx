@@ -163,7 +163,7 @@ function Account() {
 
   return (
     <div className="mx-auto w-full max-w-lg p-4 md:p-8">
-      <PageHeading title="ანგარიში" />
+      <PageHeading title="პროფილი" />
 
       {/* ── პროფილი ── */}
       <Card className="overflow-hidden">
@@ -250,7 +250,7 @@ function Account() {
                 />
               </div>
               <p className="text-xs text-muted-foreground">
-                ელფოსტა და კორპუსი ამ ეტაპზე არ იცვლება.
+                ელექტრონული ფოსტისა და კორპუსის შეცვლა ამ ეტაპზე შეზღუდულია.
               </p>
               <div className="flex gap-2 pt-1">
                 <Button type="submit" disabled={saving}>
@@ -301,7 +301,7 @@ function Account() {
         <Card className="mt-4">
           <CardHeader>
             <CardTitle className="text-lg">გამოწერა</CardTitle>
-            <CardDescription>ყოველდღიური კონსიერჟ სერვისი.</CardDescription>
+            <CardDescription>სერვისის მართვის პანელი.</CardDescription>
           </CardHeader>
           <CardContent className="grid gap-4">
             {loadingSub ? (
@@ -341,8 +341,8 @@ function Account() {
             ) : (
               <div className="grid gap-3">
                 <p className="text-sm text-muted-foreground">
-                  აქტიური გამოწერა არ არის. გააქტიურეთ სერვისი და საღამოს რუტინა
-                  ხვალიდან ჩვენზეა.
+                  გამოწერა არააქტიურია. სერვისის მისაღებად, გთხოვთ გააქტიუროთ
+                  თქვენი გამოწერა.
                 </p>
                 <Link
                   href="/portal"

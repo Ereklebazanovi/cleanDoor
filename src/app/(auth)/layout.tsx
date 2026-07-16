@@ -18,9 +18,9 @@ export default function AuthLayout({
         </Link>
         <div>
           <h1 className="max-w-sm font-heading text-4xl leading-snug tracking-wide">
-            უხილავი სერვისი.
+            საყოფაცხოვრებო კონსიერჟი.
             <br />
-            <span className="text-primary">ყოველდღიური კომფორტი.</span>
+            <span className="text-primary">სასტუმროს სტანდარტი.</span>
           </h1>
           <ul className="mt-8 grid gap-3 text-sm text-background/70">
             <li className="flex items-center gap-2">

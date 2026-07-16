@@ -126,8 +126,8 @@ function FullHistory() {
 
       <h1 className="font-heading text-2xl tracking-wide">ვიზიტების ისტორია</h1>
       <p className="mt-1 max-w-md text-sm text-muted-foreground">
-        ყველა საღამო, რომელიც ჩვენ მოვაწესრიგეთ. თითოეული ვიზიტი დასტურდება
-        ფოტოთი, აქ კი სამუდამოდ ინახება.
+        თქვენი სერვისის სრული ისტორია. თითოეული ვიზიტი დასტურდება
+        ფოტოთი და ინახება პირად არქივში.
       </p>
 
       {/* ── ჰერო: მთავარი რიცხვი, ბრენდის მელნის ბარათი ── */}
@@ -148,8 +148,8 @@ function FullHistory() {
                 {stats.total}
               </span>
               <span className="pb-1 text-sm text-background/70">
-                საღამო, რომელზეც <br className="hidden sm:block" />
-                აღარ გიფიქრიათ
+                წარმატებული <br className="hidden sm:block" />
+                ვიზიტი
               </span>
             </div>
             <div className="mt-5 flex flex-wrap gap-x-6 gap-y-2 border-t border-background/15 pt-4 text-sm">
@@ -207,10 +207,10 @@ function FullHistory() {
             </p>
             <p className="mt-1 text-sm text-muted-foreground">
               {filter === "all"
-                ? "პირველი ვიზიტის შემდეგ აქ ისტორია დაგროვდება."
+                ? "პირველი ვიზიტის შემდეგ აქ ისტორია აისახება."
                 : filter === "failed"
-                  ? "ვერ-შესრულებული ვიზიტი არ გქონიათ."
-                  : "ამ ფილტრით ვიზიტი ჯერ არ არის."}
+                  ? "ვერ-შესრულებული ვიზიტი არ ფიქსირდება."
+                  : "ამ ფილტრით ჩანაწერი არ იძებნება."}
             </p>
           </div>
         ) : (
@@ -250,7 +250,7 @@ function FullHistory() {
                         </p>
                         {p.status === "failed" && p.note && (
                           <p className="mt-0.5 text-xs text-muted-foreground">
-                            კურიერის შენიშვნა: „{p.note}"
+                            კურიერის შენიშვნა: „{p.note}“
                           </p>
                         )}
                       </div>

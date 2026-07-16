@@ -60,8 +60,8 @@ export default function ForgotPasswordPage() {
             შეამოწმეთ ფოსტა
           </CardTitle>
           <CardDescription>
-            თუ <span className="font-medium text-foreground">{email}</span> ჩვენს
-            სისტემაშია, პაროლის აღდგენის ბმულს ახლავე მიიღებთ. შეამოწმეთ „სპამის"
+            თუ ელექტრონული ფოსტა <span className="font-medium text-foreground">{email}</span>
+            რეგისტრირებულია სისტემაში, პაროლის აღდგენის ბმულს რამდენიმე წუთში მიიღებთ. გთხოვთ, შეამოწმოთ &apos;სპამის&apos;
             საქაღალდეც.
           </CardDescription>
         </CardHeader>
@@ -77,7 +77,7 @@ export default function ForgotPasswordPage() {
             }}
             className="text-sm text-muted-foreground underline-offset-4 hover:underline"
           >
-            სხვა მისამართით ცდა
+            სხვა მისამართის მითითება
           </button>
         </CardFooter>
       </Card>
@@ -91,7 +91,7 @@ export default function ForgotPasswordPage() {
           პაროლის აღდგენა
         </CardTitle>
         <CardDescription>
-          მიუთითეთ ანგარიშის ელ. ფოსტა. აღდგენის ბმულს ფოსტაზე გამოგიგზავნით.
+          მიუთითეთ თქვენი ელექტრონული ფოსტა. პაროლის აღდგენის ბმულს ავტომატურად გამოგიგზავნით.
         </CardDescription>
       </CardHeader>
       <form onSubmit={onSubmit}>
@@ -111,7 +111,7 @@ export default function ForgotPasswordPage() {
         </CardContent>
         <CardFooter className="mt-6 flex-col gap-3">
           <Button type="submit" className="w-full" disabled={submitting}>
-            {submitting ? "იგზავნება…" : "აღდგენის ბმულის გაგზავნა"}
+            {submitting ? "იგზავნება…" : "ბმულის გაგზავნა"}
           </Button>
           <Link
             href="/login"

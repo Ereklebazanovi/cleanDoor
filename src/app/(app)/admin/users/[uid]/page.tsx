@@ -1,3 +1,4 @@
+//users/[uid]/page.tsx
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
@@ -33,9 +34,9 @@ import {
 } from "@/components/ui/card";
 
 const ROLE_LABEL: Record<UserRole, string> = {
-  user: "მომხმარებელი",
-  courier: "კურიერი",
-  admin: "ადმინი",
+  user: "აბონენტი",
+  courier: "კონსიერჟი",
+  admin: "ადმინისტრატორი",
 };
 
 const STATUS_LABEL: Record<SubscriptionStatus, string> = {
@@ -121,7 +122,7 @@ function UserDetail() {
     return (
       <div className="p-8">
         <p className="text-sm text-muted-foreground">
-          მომხმარებელი ვერ მოიძებნა.
+          აბონენტი არ მოიძებნა.
         </p>
         <Link
           href="/admin/users"

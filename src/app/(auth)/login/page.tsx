@@ -51,7 +51,7 @@ export default function LoginPage() {
         <CardTitle className="font-heading text-2xl tracking-wide">
           შესვლა
         </CardTitle>
-        <CardDescription>შედით თქვენს ანგარიშში.</CardDescription>
+        <CardDescription>გაიარეთ ავტორიზაცია პორტალში შესასვლელად.</CardDescription>
       </CardHeader>
       <form onSubmit={onSubmit}>
         <CardContent className="grid gap-4">
@@ -89,7 +89,7 @@ export default function LoginPage() {
         </CardContent>
         <CardFooter className="mt-6 flex-col gap-3">
           <Button type="submit" className="w-full" disabled={submitting}>
-            {submitting ? "შესვლა…" : "შესვლა"}
+            {submitting ? "მუშავდება…" : "შესვლა"}
           </Button>
           <p className="text-sm text-muted-foreground">
             არ გაქვთ ანგარიში?{" "}

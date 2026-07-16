@@ -71,7 +71,7 @@ export default function RegisterPage() {
         <CardTitle className="font-heading text-2xl tracking-wide">
           რეგისტრაცია
         </CardTitle>
-        <CardDescription>ორი წუთი და საღამოს რუტინა ჩვენზეა.</CardDescription>
+        <CardDescription>გაიარეთ რეგისტრაცია სერვისის მისაღებად.</CardDescription>
       </CardHeader>
       <form onSubmit={onSubmit}>
         <CardContent className="grid gap-4">
@@ -80,7 +80,7 @@ export default function RegisterPage() {
             <Input id="name" required value={name} onChange={(e) => setName(e.target.value)} />
           </div>
           <div className="grid gap-2">
-            <Label htmlFor="phone">ტელეფონი</Label>
+            <Label htmlFor="phone">საკონტაქტო ნომერი</Label>
             <Input
               id="phone"
               type="tel"
@@ -101,12 +101,12 @@ export default function RegisterPage() {
               className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <option value="" disabled>
-                {loadingBuildings ? "იტვირთება…" : "აირჩიეთ კორპუსი"}
+                {loadingBuildings ? "მონაცემები იტვირთება…" : "აირჩიეთ კორპუსი"}
               </option>
               {buildings.map((b) => (
                 <option key={b.id} value={b.id}>
                   {b.name}
-                  {isBuildingLive(b) ? "" : " · იკრიბება"}
+                  {isBuildingLive(b) ? "" : " · მოლოდინის რეჟიმი"}
                 </option>
               ))}
             </select>
@@ -117,8 +117,8 @@ export default function RegisterPage() {
             )}
             {selectedForming && (
               <p className="rounded-md bg-primary/10 px-3 py-2 text-xs text-foreground">
-                ეს კორპუსი ჯერ იკრიბება. დარეგისტრირდებით მოლოდინის სიაში და
-                საკმარისი მეზობლის შეკრებისთანავე გაგიხსნით სერვისს, შეტყობინებით.
+                ამ კორპუსში სერვისი ჯერ არ არის აქტიური. თქვენ დაემატებით მოლოდინის სიაში
+                და კორპუსის გააქტიურებისთანავე მიიღებთ შეტყობინებას.
               </p>
             )}
           </div>
@@ -144,7 +144,7 @@ export default function RegisterPage() {
             />
           </div>
           <div className="grid gap-2">
-            <Label htmlFor="password">პაროლი</Label>
+            <Label htmlFor="password">პაროლი (მინ. 6 სიმბოლო)</Label>
             <Input
               id="password"
               type="password"
@@ -160,9 +160,9 @@ export default function RegisterPage() {
         <CardFooter className="mt-6 flex-col gap-3">
           <Button type="submit" className="w-full" disabled={submitting || noBuildings}>
             {submitting
-              ? "მიმდინარეობს…"
+              ? "მუშავდება…"
               : selectedForming
-                ? "მოლოდინის სიაში ჩაწერა"
+                ? "მოლოდინის სიაში შეერთება"
                 : "რეგისტრაცია"}
           </Button>
           <p className="text-sm text-muted-foreground">

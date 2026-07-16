@@ -1,3 +1,4 @@
+//src/components/admin/BuildingsManager.tsx
 "use client";
 
 import { useEffect, useState } from "react";
@@ -116,9 +117,9 @@ export function BuildingsManager() {
         <CardHeader>
           <CardTitle className="text-lg">ახალი კორპუსი</CardTitle>
           <CardDescription>
-            ახალი კორპუსი იწყება როგორც „იკრიბება" (მოლოდინის სია). გახსნა
-            „სიმჭიდროვის" გვერდიდან. კოორდინატები clustering-ისთვის (მაგ. 41.71,
-            44.78).
+            ახალი კორპუსი ემატება „მოლოდინის რეჟიმში“. მისი გააქტიურება ხდება
+            „სიმჭიდროვის“ გვერდიდან. კოორდინატები აუცილებელია კურიერის მარშრუტის
+            (Clustering) ასაწყობად (მაგ. 41.71, 44.78).
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -242,11 +243,11 @@ export function BuildingsManager() {
                           <AlertDialogContent>
                             <AlertDialogHeader>
                               <AlertDialogTitle>
-                                წავშალოთ „{b.name}"?
+                                წავშალოთ „{b.name}“?
                               </AlertDialogTitle>
                               <AlertDialogDescription>
-                                ამ კორპუსზე მიბმული აბონენტები dropdown-ში
-                                ვეღარ იპოვიან მას. მოქმედება შეუქცევადია.
+                                წაშლის შემთხვევაში, ამ კორპუსზე მიბმული აბონენტები
+                                ვეღარ შეძლებენ მის არჩევას. ეს მოქმედება შეუქცევადია.
                               </AlertDialogDescription>
                             </AlertDialogHeader>
                             <AlertDialogFooter>

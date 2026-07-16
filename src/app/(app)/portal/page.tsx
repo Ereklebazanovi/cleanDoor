@@ -34,6 +34,7 @@ import {
   type PickupWithId,
 } from "@/lib/pickups";
 import { subscribeInventory } from "@/lib/inventory";
+import { getNeighborCount } from "@/lib/waitlist";
 import type { Inventory, Subscription, SubscriptionStatus } from "@/types";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -101,6 +102,7 @@ function Portal() {
   const [loadingPickups, setLoadingPickups] = useState(true);
   const [inventory, setInventory] = useState<Inventory | null>(null);
   const [building, setBuilding] = useState<BuildingWithId | null>(null);
+  const [neighbors, setNeighbors] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -204,6 +206,18 @@ function Portal() {
   const buildingLive = building ? isBuildingLive(building) : true;
   const waitlisted = !buildingLive && !(sub && sub.status === "active");
 
+  // Social proof: once we know the user is on a waitlist, fetch how many
+  // neighbours have registered to the same building (server-computed, since
+  // Security Rules forbid a client from counting other users).
+  useEffect(() => {
+    if (!waitlisted) return;
+    let active = true;
+    getNeighborCount().then((n) => active && setNeighbors(n));
+    return () => {
+      active = false;
+    };
+  }, [waitlisted]);
+
   return (
     <div className="mx-auto w-full max-w-lg p-4 md:p-8">
       <div className="mb-6">
@@ -212,7 +226,7 @@ function Portal() {
           {firstName ? `, ${firstName}` : ""}
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          თქვენი საღამოს რიტმი, ერთ სივრცეში.
+          მართეთ თქვენი ყოველდღიური კომფორტი აქედან.
         </p>
       </div>
 
@@ -253,7 +267,7 @@ function Portal() {
               )}
             </div>
             <p className="mt-3 text-sm text-background/70">
-              ყველაფერი მოწესრიგებულია, დასტური ფოტოზეა. ხვალ ისევ გნახავთ.
+              სივრცე მოწესრიგებულია, ფოტო-დასტური ატვირთულია.
             </p>
           </div>
         ) : todayPickup?.status === "failed" ? (
@@ -270,11 +284,11 @@ function Portal() {
             </p>
             {todayPickup.note && (
               <p className="mt-1 text-sm text-muted-foreground">
-                კურიერის შენიშვნა: „{todayPickup.note}"
+                კურიერის შენიშვნა: „{todayPickup.note}“
               </p>
             )}
             <p className="mt-3 rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">
-              ხვალ ისევ მოვალთ. თუ კითხვა გაქვთ, მოგვწერეთ.
+              ვიზიტი მომდევნო საღამოს განახლდება. შეკითხვების შემთხვევაში, დაგვიკავშირდით.
             </p>
           </div>
         ) : todayPickup ? (
@@ -285,28 +299,27 @@ function Portal() {
                 <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-75" />
                 <span className="relative inline-flex size-2.5 rounded-full bg-primary" />
               </span>
-              დღეს მოვალთ
+              დღევანდელი ვიზიტი
             </p>
             <p className="mt-3 font-heading text-2xl tracking-wide">
-              დადგით პაკეტი კართან
+              მოათავსეთ პაკეტი კართან
             </p>
             <p className="mt-2 text-sm text-muted-foreground">
-              კონსიერჟი გზაშია. ვიზიტისთანავე ეს ბარათი მაშინვე განახლდება,
-              ზუსტი დროითა და ფოტოთი.
+              კონსიერჟი მალე მოგემსახურებათ. ვიზიტის დასრულებისთანავე,
+              აქ აისახება ზუსტი დრო და ფოტო-დასტური.
             </p>
           </div>
         ) : sub?.status === "paused" ? (
           <div className="bg-card p-7">
             <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
               <Moon className="size-4" />
-              ისვენებთ
+              პაუზა
             </p>
             <p className="mt-3 font-heading text-2xl tracking-wide">
-              სერვისი შეჩერებულია
+              სერვისი დროებით შეჩერებულია
             </p>
             <p className="mt-2 text-sm text-muted-foreground">
-              დაბრუნებისას ერთი ღილაკით განაახლებთ და მეორე დღიდანვე
-              მოვალთ.
+              სერვისის განახლება შეგიძლიათ ნებისმიერ დროს, ერთი ღილაკის დაჭერით.
             </p>
           </div>
         ) : waitlisted ? (
@@ -320,23 +333,36 @@ function Portal() {
               კორპუსი ჯერ იკრიბება
             </p>
             <p className="mt-2 text-sm text-muted-foreground">
-              თქვენ სიაში ხართ. საკმარისი მეზობლის შეკრებისთანავე გავხსნით
-              სერვისს და შეგატყობინებთ. მადლობა მოთმენისთვის.
+              თქვენ დამატებული ხართ სიაში. კორპუსში სერვისის გააქტიურებისთანავე
+              მიიღებთ შეტყობინებას.
             </p>
+            {/* Social proof: neighbour count (server-computed). Shown only when
+                there is at least one OTHER registrant (count includes self).
+                TODO(copy): placeholder wording — refine tone by hand. */}
+            {neighbors !== null && neighbors >= 2 && (
+              <div className="mt-4 flex items-center gap-3 rounded-xl bg-primary/10 px-4 py-3">
+                <span className="font-heading text-3xl leading-none tracking-wide text-foreground tabular-nums">
+                  {neighbors}
+                </span>
+                <span className="text-sm text-muted-foreground">
+                  მოსურნე უკვე იკრიბება ამ კორპუსში.
+                </span>
+              </div>
+            )}
           </div>
         ) : (
           <div className="bg-card p-7">
             <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
               <PackageOpen className="size-4" />
-              {sub ? "დღეს ჩანაწერი არ არის" : "მოგესალმებით"}
+              {sub ? "დღევანდელი განრიგი" : "სტატუსი"}
             </p>
             <p className="mt-3 font-heading text-2xl tracking-wide">
-              {sub ? "განრიგი დილით ყალიბდება" : "დაიწყეთ გამოწერა"}
+              {sub ? "ვიზიტი მზადდება" : "გამოწერა არააქტიურია"}
             </p>
             <p className="mt-2 text-sm text-muted-foreground">
               {sub
                 ? "დღის ვიზიტები დილით იგეგმება და აქ გამოჩნდება."
-                : "გააქტიურეთ სერვისი და საღამოს რუტინა ხვალიდან ჩვენზეა."}
+                : "სერვისის მისაღებად, გთხოვთ გააქტიუროთ გამოწერა."}
             </p>
           </div>
         )}
@@ -357,7 +383,7 @@ function Portal() {
               ხვალ, საღამოს
             </p>
             <p className="mt-1 text-sm text-muted-foreground">
-              დანარჩენი ჩვენზეა. თქვენ არაფრის გაკეთება არ გჭირდებათ.
+              თქვენი სივრცის სისუფთავე უზრუნველყოფილია.
             </p>
           </div>
         </div>
@@ -367,7 +393,7 @@ function Portal() {
       <Card className="mt-4">
         <CardHeader>
           <CardTitle className="text-lg">გამოწერა</CardTitle>
-          <CardDescription>ყოველდღიური კონსიერჟ სერვისი.</CardDescription>
+          <CardDescription>სერვისის მართვის პანელი.</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4">
           {loadingSub ? (
@@ -394,8 +420,7 @@ function Portal() {
               </div>
               {inventory && inventory.bags <= 5 && (
                 <p className="rounded-md bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-400">
-                  პაკეტების მარაგი იწურება. ახალ შეკვრას უახლოეს ვიზიტზე
-                  მოგაწვდით.
+                  პაკეტების მარაგი იწურება. ახალ შეკვრას უახლოეს ვიზიტზე უზრუნველვყოფთ.
                 </p>
               )}
               {sub.status === "active" && (
