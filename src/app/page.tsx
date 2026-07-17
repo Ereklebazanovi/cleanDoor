@@ -149,17 +149,17 @@ export default function LandingPage() {
             <p className="mt-6 max-w-md text-base leading-relaxed text-muted-foreground">
               {landing.hero.body}
             </p>
-            <div className="mt-8 flex flex-wrap items-center gap-3">
+            <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
               <Link
                 href="/join"
-                className="inline-flex h-12 items-center gap-2 rounded-xl bg-foreground px-7 text-sm font-semibold text-background transition-transform hover:-translate-y-0.5"
+                className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-foreground px-7 text-sm font-semibold text-background transition-transform hover:-translate-y-0.5 sm:w-auto"
               >
                 {landing.hero.ctaPrimary}
                 <ArrowRight className="size-4" />
               </Link>
               <Link
                 href="/how-it-works"
-                className="inline-flex h-12 items-center rounded-xl border px-7 text-sm font-medium transition-colors hover:bg-muted"
+                className="inline-flex h-12 w-full items-center justify-center rounded-xl border px-7 text-sm font-medium transition-colors hover:bg-muted sm:w-auto"
               >
                 {landing.hero.ctaSecondary}
               </Link>
@@ -178,7 +178,7 @@ export default function LandingPage() {
         <Ticker />
         {/* ── Stats strip ── */}
         <section className="border-b bg-muted/30">
-          <div className="mx-auto grid w-full max-w-6xl grid-cols-3 divide-x px-4">
+          <div className="mx-auto grid w-full max-w-6xl grid-cols-1 divide-y px-4 md:grid-cols-3 md:divide-x md:divide-y-0">
             {landing.stats.map((s) => (
               <div key={s.big} className="px-4 py-10 text-center md:px-8">
                 <div className="font-heading text-3xl tracking-wide md:text-5xl tabular-nums">
@@ -192,17 +192,17 @@ export default function LandingPage() {
           </div>
         </section>
         {/* ── Manifesto band ── */}
-        <section className="bg-foreground py-24 text-background">
+        <section className="border-y bg-primary/5 py-24 md:py-28">
           <div className="mx-auto w-full max-w-6xl px-4 text-center">
-            <p className="text-xs font-medium uppercase tracking-[0.3em] text-background/50">
+            <p className="text-xs font-medium uppercase tracking-[0.3em] text-muted-foreground">
               {landing.manifesto.kicker}
             </p>
-            <h2 className="mx-auto mt-6 max-w-3xl font-heading text-3xl leading-snug tracking-wide md:text-5xl">
+            <h2 className="mx-auto mt-6 max-w-3xl font-heading text-3xl leading-snug tracking-wide text-foreground md:text-5xl">
               {landing.manifesto.titleLine1}
               <br />
-              <span className="text-primary">{landing.manifesto.titleLine2}</span>
+              <span className="text-foreground/55">{landing.manifesto.titleLine2}</span>
             </h2>
-            <p className="mx-auto mt-6 max-w-md text-sm leading-relaxed text-background/60">
+            <p className="mx-auto mt-6 max-w-md text-sm leading-relaxed text-muted-foreground">
               {landing.manifesto.body}
             </p>
           </div>
