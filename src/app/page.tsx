@@ -8,7 +8,7 @@ import {
   MapPin,
   Sparkles,
 } from "lucide-react";
-import { LandingCTA } from "@/components/landing/LandingCTA";
+import { Navbar, Wordmark } from "@/components/landing/Navbar";
 import { EarlyAccessForm } from "@/components/landing/EarlyAccessForm";
 import { landing } from "@/app/landing-content";
 
@@ -79,7 +79,7 @@ function PhoneMock() {
             <span className="grid size-5 place-items-center rounded-md bg-primary text-primary-foreground">
               <Sparkles className="size-3" />
             </span>
-            <span className="font-heading text-sm tracking-wide">
+            <span className="font-wordmark text-sm font-semibold tracking-tight">
               Clean Door
             </span>
           </span>
@@ -142,19 +142,7 @@ export default function LandingPage() {
   return (
     <div className="flex min-h-dvh flex-col">
       {/* ── Header ── */}
-      <header className="sticky top-0 z-30 border-b bg-background/80 backdrop-blur">
-        <div className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between px-4">
-          <span className="flex items-center gap-2">
-            <span className="grid size-7 place-items-center rounded-lg bg-primary text-primary-foreground">
-              <Sparkles className="size-4" />
-            </span>
-            <span className="font-heading text-lg tracking-wide">
-              Clean Door
-            </span>
-          </span>
-          <LandingCTA />
-        </div>
-      </header>
+      <Navbar />
       <main className="flex-1">
         {/* ── Hero ── */}
         <section className="mx-auto grid w-full max-w-6xl items-center gap-14 px-4 pb-20 pt-14 md:grid-cols-2 md:pt-20">
@@ -427,12 +415,7 @@ export default function LandingPage() {
       <footer className="overflow-hidden border-t">
         <div className="mx-auto w-full max-w-6xl px-4 pt-10">
           <div className="flex flex-col items-center justify-between gap-6 md:flex-row">
-            <span className="flex items-center gap-2">
-              <span className="grid size-6 place-items-center rounded-md bg-primary text-primary-foreground">
-                <Sparkles className="size-3.5" />
-              </span>
-              <span className="font-heading tracking-wide">Clean Door</span>
-            </span>
+            <Wordmark />
             <nav className="flex flex-wrap justify-center gap-x-6 gap-y-2 text-sm text-muted-foreground">
               <Link href="/terms" className="transition-colors hover:text-foreground">
                 {landing.footer.terms}
@@ -454,7 +437,7 @@ export default function LandingPage() {
           {/* giant watermark wordmark */}
           <div
             aria-hidden
-            className="pointer-events-none -mb-6 mt-8 select-none text-center font-heading text-[19vw] leading-[0.8] tracking-wide text-foreground/5 md:text-[13rem]"
+            className="pointer-events-none -mb-6 mt-8 select-none text-center font-wordmark text-[19vw] font-semibold leading-[0.8] tracking-tight text-foreground/5 md:text-[13rem]"
           >
             CLEAN DOOR
           </div>

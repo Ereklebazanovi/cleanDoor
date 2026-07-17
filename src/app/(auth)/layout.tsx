@@ -20,7 +20,7 @@ export default function AuthLayout({
           <h1 className="max-w-sm font-heading text-4xl leading-snug tracking-wide">
             საყოფაცხოვრებო ასისტენტი.
             <br />
-            <span className="text-primary">სასტუმროს სტანდარტი.</span>
+            <span className="text-primary">ყოველდღიური სიმშვიდე.</span>
           </h1>
           <ul className="mt-8 grid gap-3 text-sm text-background/70">
             <li className="flex items-center gap-2">

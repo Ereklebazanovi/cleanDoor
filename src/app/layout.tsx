@@ -1,20 +1,26 @@
 import type { Metadata, Viewport } from "next";
-import { Geist_Mono } from "next/font/google";
+import { Geist_Mono, Space_Grotesk } from "next/font/google";
 import { AuthProvider } from "@/context/AuthContext";
 import { Toaster } from "@/components/ui/sonner";
 import "./globals.css";
 
 // Sans ფონტი FiraGO-ა (globals.css → --font-sans, @fontsource/firago-ით).
-// next/font რჩება მხოლოდ mono-სთვის.
+// next/font რჩება mono-სთვის და ლათინური wordmark-ისთვის (Space Grotesk).
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
+  subsets: ["latin"],
+});
+
+// "Clean Door" ლათინური wordmark-ისთვის — Nino Mtavruli ლათინურ ასოებს ჭრიდა.
+const spaceGrotesk = Space_Grotesk({
+  variable: "--font-wordmark",
   subsets: ["latin"],
 });
 
 export const metadata: Metadata = {
   title: "Clean Door",
   description:
-    "პრემიუმ საყოფაცხოვრებო ასისტენტი: სასტუმროს სტანდარტი შენს სახლში, ვაკესა და საბურთალოზე.",
+    "დაივიწყეთ საყოფაცხოვრებო რუტინა. ჩვენი ასისტენტი ყოველ საღამოს უზრუნველყოფს თქვენი კარის სივრცის მოწესრიგებას. ყოველდღიური კომფორტი თქვენს კართან.",
 };
 
 // viewport-fit=cover: bottom nav respects the iPhone home-indicator safe area.
@@ -32,7 +38,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="ka" className={`${geistMono.variable} h-full antialiased`}>
+    <html
+      lang="ka"
+      className={`${geistMono.variable} ${spaceGrotesk.variable} h-full antialiased`}
+    >
       <body className="flex min-h-full flex-col">
         <AuthProvider>{children}</AuthProvider>
         <Toaster position="top-center" />
