@@ -309,6 +309,16 @@ async function main() {
     buildingId: homeBuildingId,
     address: `${homeBuilding.address}, სად. 2, ბ. 15`,
   };
+  // A loggable waitlist account: lives in a `forming` building with NO
+  // subscription, so /portal shows the waitlist state + neighbour count.
+  const waitlistIdx = BUILDINGS.findIndex((b) => b.name === "ვაჟა-ფშაველას 71");
+  const waitlistBuilding = BUILDINGS[waitlistIdx];
+  const waitlistBuildingId = buildingIds[waitlistIdx];
+  await ensureAccount("waitlist@test.com", "password123", {
+    role: "user", name: "ნინო მოლოდინი", phone: "555000004",
+    buildingId: waitlistBuildingId,
+    address: `${waitlistBuilding.address}, სად. 1, ბ. 8`,
+  });
   // Give user@test.com an active subscription, inventory, full history + today done.
   await writer.set(db.collection("subscriptions").doc(testUid), subscriptionDoc("active"));
   await writer.set(db.collection("inventory").doc(testUid), { bags: 12, updatedAt: new Date().toISOString(), _seed: true });
@@ -385,6 +395,7 @@ async function main() {
   console.log("    • admin@test.com    → /admin");
   console.log("    • courier@test.com  → /staff");
   console.log(`    • user@test.com     → /portal  (home: ${homeBuilding.name})`);
+  console.log(`    • waitlist@test.com → /portal  (waitlist: ${waitlistBuilding.name})`);
   console.log(`\n  Buildings: ${BUILDINGS.length}  |  users → active ${counts.active}, paused ${counts.paused}, waitlist ${counts.waitlist}`);
   console.log("  Density states covered: healthy, loss, ready-to-open, forming, empty.\n");
 }

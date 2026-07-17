@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 
 // "Clean Door" ლათინური wordmark-ისთვის — Nino Mtavruli ლათინურ ასოებს ჭრიდა.
 const spaceGrotesk = Space_Grotesk({
-  variable: "--font-wordmark",
+  variable: "--font-space-grotesk",
   subsets: ["latin"],
 });
 

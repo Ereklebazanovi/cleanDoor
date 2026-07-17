@@ -337,16 +337,14 @@ function Portal() {
               მიიღებთ შეტყობინებას.
             </p>
             {/* Social proof: neighbour count (server-computed). Shown only when
-                there is at least one OTHER registrant (count includes self).
-                TODO(copy): placeholder wording — refine tone by hand. */}
+                there is at least one OTHER registrant (count includes self). */}
             {neighbors !== null && neighbors >= 2 && (
-              <div className="mt-4 flex items-center gap-3 rounded-xl bg-primary/10 px-4 py-3">
-                <span className="font-heading text-3xl leading-none tracking-wide text-foreground tabular-nums">
+              <div className="mt-4 rounded-xl bg-primary/10 px-4 py-3 text-sm text-muted-foreground">
+                <span className="font-heading text-4xl tracking-wide text-primary tabular-nums">
                   {neighbors}
                 </span>
-                <span className="text-sm text-muted-foreground">
-                  მოსურნე უკვე იკრიბება ამ კორპუსში.
-                </span>
+                <br />
+                მსურველი ელოდება ამ კორპუსში სერვისის გააქტიურებას.
               </div>
             )}
           </div>
