@@ -13,12 +13,12 @@ import {
   ListChecks,
   LogOut,
   Settings,
-  Sparkles,
   UserRound,
   Users,
   type LucideIcon,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
+import { Wordmark } from "@/components/Wordmark";
 import { BrandLoader } from "@/components/app-shell/BrandLoader";
 import { NotificationsBell } from "@/components/app-shell/NotificationsBell";
 import type { UserRole } from "@/types";
@@ -79,12 +79,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <div className="flex min-h-dvh flex-col">
       {/* Header */}
       <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b bg-background/80 px-4 backdrop-blur md:px-6">
-        <Link href="/" className="flex items-center gap-2">
-          <span className="grid size-7 place-items-center rounded-lg bg-primary text-primary-foreground">
-            <Sparkles className="size-4" />
-          </span>
-          <span className="font-heading text-lg tracking-wide">Clean Door</span>
-        </Link>
+        <Wordmark />
 
         <div className="flex items-center gap-3">
           <NotificationsBell />

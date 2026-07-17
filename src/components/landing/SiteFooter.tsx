@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Wordmark } from "@/components/landing/Navbar";
+import { Wordmark } from "@/components/Wordmark";
 import { landing } from "@/app/landing-content";
 
 /** Shared marketing footer (landing + sub-pages). */
