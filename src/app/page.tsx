@@ -163,8 +163,8 @@ export default function LandingPage() {
               <MapPin className="size-3.5" />
               {landing.hero.badge}
             </p>
-            <h1 className="mt-6 font-heading text-[2.6rem] leading-[1.15] tracking-wide md:text-6xl">
-              {landing.hero.titleLine1}
+            <h1 className="font-heading text-[2.6rem] leading-[1.15] tracking-wide md:text-6xl">
+              {/* {landing.hero.titleLine1} */}
               <br />
               <span className="inline-block -rotate-1 rounded-xl bg-primary px-3 text-primary-foreground">
                 {landing.hero.titleLine2}
