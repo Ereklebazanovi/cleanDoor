@@ -14,7 +14,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Clean Door",
   description:
-    "პრემიუმ საყოფაცხოვრებო კონსიერჟი: სასტუმროს სტანდარტი შენს სახლში, ვაკესა და საბურთალოზე.",
+    "პრემიუმ საყოფაცხოვრებო ასისტენტი: სასტუმროს სტანდარტი შენს სახლში, ვაკესა და საბურთალოზე.",
 };
 
 // viewport-fit=cover: bottom nav respects the iPhone home-indicator safe area.

@@ -31,8 +31,8 @@ const NAV: Record<UserRole, NavItem[]> = {
     { href: "/admin", label: "მთავარი", icon: LayoutDashboard },
     { href: "/admin/density", label: "სიმჭიდროვე", icon: Gauge },
     { href: "/admin/buildings", label: "კორპუსები", icon: Building2 },
-    { href: "/admin/users", label: "კლიენტები", icon: Users },
-    { href: "/admin/leads", label: "ლიდები", icon: Inbox },
+    { href: "/admin/users", label: "აბონენტები", icon: Users },
+    { href: "/admin/leads", label: "ადრეული წვდომა", icon: Inbox },
     { href: "/admin/settings", label: "პარამეტრები", icon: Settings },
   ],
   user: [
@@ -47,9 +47,9 @@ const NAV: Record<UserRole, NavItem[]> = {
 };
 
 const ROLE_LABEL: Record<UserRole, string> = {
-  user: "მომხმარებელი",
-  courier: "კურიერი",
-  admin: "ადმინი",
+  user: "აბონენტი",
+  courier: "ასისტენტი",
+  admin: "ადმინისტრატორი",
 };
 
 function initials(name: string) {

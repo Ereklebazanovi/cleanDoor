@@ -37,7 +37,7 @@ import {
 
 const ROLE_LABEL: Record<UserRole, string> = {
   user: "აბონენტი",
-  courier: "კონსიერჟი",
+  courier: "ასისტენტი",
   admin: "ადმინისტრატორი",
 };
 
@@ -160,7 +160,7 @@ function Settings() {
             პერსონალი {!loading && `(${staff.length})`}
           </CardTitle>
           <CardDescription>
-            ადმინისტრატორები და კონსიერჟები. როლის ცვლილება ყოველთვის
+            ადმინისტრატორები და ასისტენტები. როლის ცვლილება ყოველთვის
             დადასტურებით სრულდება.
           </CardDescription>
         </CardHeader>

@@ -18,7 +18,7 @@ export default function AuthLayout({
         </Link>
         <div>
           <h1 className="max-w-sm font-heading text-4xl leading-snug tracking-wide">
-            საყოფაცხოვრებო კონსიერჟი.
+            საყოფაცხოვრებო ასისტენტი.
             <br />
             <span className="text-primary">სასტუმროს სტანდარტი.</span>
           </h1>
