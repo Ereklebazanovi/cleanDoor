@@ -330,10 +330,10 @@ function Portal() {
               მოლოდინის სია
             </p>
             <p className="mt-3 font-heading text-2xl tracking-wide">
-              კორპუსი ჯერ იკრიბება
+              მოლოდინის რეჟიმი
             </p>
             <p className="mt-2 text-sm text-muted-foreground">
-              თქვენ დამატებული ხართ სიაში. კორპუსში სერვისის გააქტიურებისთანავე
+              თქვენი მოთხოვნა დაფიქსირებულია. სერვისის გააქტიურებისთანავე
               მიიღებთ შეტყობინებას.
             </p>
             {/* Social proof: neighbour count (server-computed). Shown only when
@@ -439,8 +439,8 @@ function Portal() {
             </>
           ) : waitlisted ? (
             <div className="rounded-md bg-primary/10 px-3 py-2.5 text-sm text-foreground">
-              თქვენი კორპუსი ჯერ იკრიბება, ამიტომ მოლოდინის სიაში ხართ. გახსნისთანავე
-              აქ გამოჩნდება გამოწერის დაწყება.
+              თქვენი მისამართი ამჟამად მოლოდინის რეჟიმშია. სერვისის გააქტიურების შემდეგ
+              აქ შეძლებთ გამოწერის დაწყებას.
             </div>
           ) : (
             <Button disabled={busy} onClick={() => act("subscribe")}>
