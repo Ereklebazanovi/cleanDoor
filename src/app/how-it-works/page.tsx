@@ -22,7 +22,7 @@ export default function HowItWorksPage() {
           <div className="grid gap-12 md:grid-cols-[1fr_1.3fr]">
             <div className="md:sticky md:top-24 md:self-start">
               <SectionKicker n="01" label={landing.timeline.kicker} />
-              <h2 className="mt-4 font-heading text-3xl leading-snug tracking-wide md:text-4xl">
+              <h2 className="mt-4 font-heading text-3xl leading-snug tracking-tight md:text-4xl">
                 {landing.timeline.titleLine1}
                 <br />
                 {landing.timeline.titleLine2}
@@ -53,13 +53,13 @@ export default function HowItWorksPage() {
                         <span className="size-1.5 rounded-full bg-primary-foreground" />
                       )}
                     </span>
-                    <p className="font-heading text-lg tracking-wide tabular-nums">
+                    <p className="font-heading text-lg tracking-tight tabular-nums">
                       {step.time}
                     </p>
                     {i === 1 ? (
                       <div className="mt-2 rounded-2xl bg-foreground p-5 text-background">
                         <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-background/60">
-                          <CheckCircle2 className="size-4 text-primary" />
+                          <CheckCircle2 className="size-4 text-brass-ink" />
                           {step.title}
                         </p>
                         <p className="mt-2 text-sm text-background/70">
@@ -95,7 +95,7 @@ export default function HowItWorksPage() {
         {/* ── 02 · waitlist ── */}
         <section className="mx-auto w-full max-w-6xl border-t px-4 py-24">
           <SectionKicker n="02" label={landing.waitlist.kicker} />
-          <h2 className="mt-4 font-heading text-3xl tracking-wide md:text-4xl">
+          <h2 className="mt-4 font-heading text-3xl tracking-tight md:text-4xl">
             {landing.waitlist.title}
           </h2>
           <p className="mt-2 max-w-md text-sm text-muted-foreground">
@@ -107,7 +107,7 @@ export default function HowItWorksPage() {
                 <span className="font-heading text-6xl leading-none text-foreground/10 transition-colors group-hover:text-primary">
                   {step.n}
                 </span>
-                <h3 className="mt-4 font-heading text-xl tracking-wide">
+                <h3 className="mt-4 font-heading text-xl tracking-tight">
                   {step.title}
                 </h3>
                 <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
@@ -133,7 +133,7 @@ export default function HowItWorksPage() {
         {/* ── 03 · benefits ── */}
         <section className="mx-auto w-full max-w-6xl border-t px-4 py-24">
           <SectionKicker n="03" label={landing.benefits.kicker} />
-          <h2 className="mt-4 max-w-md font-heading text-3xl tracking-wide md:text-4xl">
+          <h2 className="mt-4 max-w-md font-heading text-3xl tracking-tight md:text-4xl">
             {landing.benefits.title}
           </h2>
           <div className="mt-10 grid gap-0">
@@ -145,7 +145,7 @@ export default function HowItWorksPage() {
                 <span className="font-heading text-2xl text-foreground/15 transition-colors group-hover:text-primary tabular-nums">
                   {f.n}
                 </span>
-                <h3 className="font-heading text-lg tracking-wide">{f.title}</h3>
+                <h3 className="font-heading text-lg tracking-tight">{f.title}</h3>
                 <p className="text-sm leading-relaxed text-muted-foreground">
                   {f.text}
                 </p>
@@ -156,13 +156,13 @@ export default function HowItWorksPage() {
         {/* ── CTA → /join ── */}
         <section className="border-t bg-foreground py-20 text-background">
           <div className="mx-auto flex w-full max-w-6xl flex-col items-center gap-6 px-4 text-center">
-            <h2 className="font-heading text-3xl leading-snug tracking-wide md:text-4xl">
+            <h2 className="font-heading text-3xl leading-snug tracking-tight md:text-4xl">
               {landing.earlyAccess.titleA}{" "}
-              <span className="text-primary">{landing.earlyAccess.titleB}</span>
+              <span className="text-brass-ink">{landing.earlyAccess.titleB}</span>
             </h2>
             <Link
               href="/join"
-              className="inline-flex h-12 items-center gap-2 rounded-xl bg-primary px-7 text-sm font-semibold text-primary-foreground transition-transform hover:-translate-y-0.5"
+              className="inline-flex h-12 items-center gap-2 rounded-xl bg-background px-7 text-sm font-semibold text-foreground transition-transform hover:-translate-y-0.5"
             >
               {landing.hero.ctaPrimary}
               <ArrowRight className="size-4" />

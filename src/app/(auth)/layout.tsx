@@ -10,24 +10,24 @@ export default function AuthLayout({
     <div className="grid min-h-dvh md:grid-cols-2">
       {/* Brand panel (desktop) */}
       <aside className="hidden flex-col justify-between bg-foreground p-10 text-background md:flex">
-        <Wordmark />
+        <Wordmark invert />
         <div>
-          <h1 className="max-w-sm font-heading text-4xl leading-snug tracking-wide">
+          <h1 className="max-w-sm font-heading text-4xl leading-snug tracking-tight">
             საყოფაცხოვრებო ასისტენტი.
             <br />
-            <span className="text-primary">ყოველდღიური სიმშვიდე.</span>
+            <span className="text-brass-ink">ყოველდღიური სიმშვიდე.</span>
           </h1>
           <ul className="mt-8 grid gap-3 text-sm text-background/70">
             <li className="flex items-center gap-2">
-              <CheckCircle2 className="size-4 text-primary" />
+              <CheckCircle2 className="size-4 text-brass-ink" />
               სტაბილური საღამოს გრაფიკი
             </li>
             <li className="flex items-center gap-2">
-              <CheckCircle2 className="size-4 text-primary" />
+              <CheckCircle2 className="size-4 text-brass-ink" />
               ვიზიტის ფოტო-დასტური პორტალში
             </li>
             <li className="flex items-center gap-2">
-              <CheckCircle2 className="size-4 text-primary" />
+              <CheckCircle2 className="size-4 text-brass-ink" />
               გამოწერის მოქნილი მართვა
             </li>
           </ul>

@@ -1,20 +1,21 @@
 import type { Metadata, Viewport } from "next";
-import { Geist_Mono, Space_Grotesk } from "next/font/google";
+import { Geist_Mono, Noto_Serif_Georgian } from "next/font/google";
 import { AuthProvider } from "@/context/AuthContext";
 import { Toaster } from "@/components/ui/sonner";
 import "./globals.css";
 
 // Sans ფონტი FiraGO-ა (globals.css → --font-sans, @fontsource/firago-ით).
-// next/font რჩება mono-სთვის და ლათინური wordmark-ისთვის (Space Grotesk).
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
 });
 
-// "Clean Door" ლათინური wordmark-ისთვის — Nino Mtavruli ლათინურ ასოებს ჭრიდა.
-const spaceGrotesk = Space_Grotesk({
-  variable: "--font-space-grotesk",
-  subsets: ["latin"],
+// Display ფონტი (რებრენდი 2026-07-19): ქართული სერიფი სათაურებისთვის და
+// ლათინური wordmark-ისთვის. ერთი ოჯახი ორივესთვის, რედაქციული განცდისთვის.
+const notoSerifGeorgian = Noto_Serif_Georgian({
+  variable: "--font-display",
+  subsets: ["georgian", "latin"],
+  weight: ["400", "500", "600", "700"],
 });
 
 export const metadata: Metadata = {
@@ -40,7 +41,7 @@ export default function RootLayout({
   return (
     <html
       lang="ka"
-      className={`${geistMono.variable} ${spaceGrotesk.variable} h-full antialiased`}
+      className={`${geistMono.variable} ${notoSerifGeorgian.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col">
         <AuthProvider>{children}</AuthProvider>

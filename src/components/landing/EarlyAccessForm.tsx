@@ -41,7 +41,7 @@ export function EarlyAccessForm() {
         <div className="mx-auto grid size-12 place-items-center rounded-full bg-primary/15 text-primary">
           <CheckCircle2 className="size-6" />
         </div>
-        <h3 className="mt-4 font-heading text-xl tracking-wide">
+        <h3 className="mt-4 font-heading text-xl tracking-tight">
           თქვენი მოთხოვნა მიღებულია
         </h3>
         <p className="mt-2 text-sm leading-relaxed text-muted-foreground">

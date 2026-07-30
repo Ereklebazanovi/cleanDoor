@@ -486,7 +486,7 @@ function StatTile({
           <Icon className="size-5" />
         </span>
         <div className="min-w-0">
-          <div className="font-heading text-3xl leading-none tracking-wide tabular-nums">
+          <div className="font-heading text-3xl leading-none tracking-tight tabular-nums">
             {value}
           </div>
           <div className="mt-1.5 text-xs uppercase tracking-wider text-muted-foreground">

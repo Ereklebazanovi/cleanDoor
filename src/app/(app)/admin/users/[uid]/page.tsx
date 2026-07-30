@@ -151,7 +151,7 @@ function UserDetail() {
           {user.name.trim().slice(0, 2).toUpperCase() || "•"}
         </span>
         <div className="min-w-0">
-          <h1 className="truncate font-heading text-2xl tracking-wide">
+          <h1 className="truncate font-heading text-2xl tracking-tight">
             {user.name}
           </h1>
           <span className="mt-1 inline-block rounded-full bg-muted px-2.5 py-0.5 text-xs text-muted-foreground">

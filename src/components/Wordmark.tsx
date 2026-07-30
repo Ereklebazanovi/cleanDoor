@@ -13,9 +13,13 @@ import { Sparkles } from "lucide-react";
 export function Wordmark({
   className = "",
   withTagline = false,
+  invert = false,
 }: {
   className?: string;
   withTagline?: boolean;
+  /** Set on ink-colored panels (e.g. the auth brand aside) so the mark flips
+   *  to paper-on-ink instead of disappearing into the background. */
+  invert?: boolean;
 }) {
   return (
     <Link
@@ -23,7 +27,13 @@ export function Wordmark({
       aria-label="Clean Door — მთავარი გვერდი"
       className={`group inline-flex items-center gap-2.5 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background ${className}`}
     >
-      <span className="grid size-9 place-items-center rounded-xl bg-primary text-primary-foreground shadow-sm ring-1 ring-primary/20 transition-transform duration-300 ease-out group-hover:-rotate-6 group-hover:scale-105">
+      <span
+        className={`grid size-9 place-items-center rounded-xl shadow-sm transition-transform duration-300 ease-out group-hover:-rotate-6 group-hover:scale-105 ${
+          invert
+            ? "bg-background text-foreground"
+            : "bg-foreground text-background"
+        }`}
+      >
         <Sparkles className="size-4.5" strokeWidth={2.25} />
       </span>
       <span className="flex flex-col leading-none">

@@ -20,9 +20,9 @@ export default function JoinPage() {
         <section className="bg-foreground py-20 text-background md:py-28">
           <div className="mx-auto grid w-full max-w-6xl items-center gap-12 px-4 md:grid-cols-2">
             <div>
-              <h2 className="font-heading text-3xl leading-snug tracking-wide md:text-4xl">
+              <h2 className="font-heading text-3xl leading-snug tracking-tight md:text-4xl">
                 {landing.earlyAccess.titleA}{" "}
-                <span className="text-primary">
+                <span className="text-brass-ink">
                   {landing.earlyAccess.titleB}
                 </span>
               </h2>
@@ -32,7 +32,7 @@ export default function JoinPage() {
               <ul className="mt-6 grid gap-2 text-sm text-background/70">
                 {landing.earlyAccess.bullets.map((b) => (
                   <li key={b} className="flex items-center gap-2">
-                    <CheckCircle2 className="size-4 text-primary" />
+                    <CheckCircle2 className="size-4 text-brass-ink" />
                     {b}
                   </li>
                 ))}

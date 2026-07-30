@@ -56,7 +56,7 @@ export default function ForgotPasswordPage() {
           <div className="mb-2 grid size-11 place-items-center rounded-full bg-primary/15">
             <MailCheck className="size-5 text-foreground" />
           </div>
-          <CardTitle className="font-heading text-2xl tracking-wide">
+          <CardTitle className="font-heading text-2xl tracking-tight">
             შეამოწმეთ ფოსტა
           </CardTitle>
           <CardDescription>
@@ -87,7 +87,7 @@ export default function ForgotPasswordPage() {
   return (
     <Card className="w-full max-w-sm">
       <CardHeader>
-        <CardTitle className="font-heading text-2xl tracking-wide">
+        <CardTitle className="font-heading text-2xl tracking-tight">
           პაროლის აღდგენა
         </CardTitle>
         <CardDescription>

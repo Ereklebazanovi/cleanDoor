@@ -168,11 +168,11 @@ function Account() {
       {/* ── პროფილი ── */}
       <Card className="overflow-hidden">
         <div className="flex items-center gap-4 bg-foreground p-6 text-background">
-          <span className="grid size-14 shrink-0 place-items-center rounded-full bg-primary font-heading text-lg text-primary-foreground">
+          <span className="grid size-14 shrink-0 place-items-center rounded-full bg-background font-heading text-lg text-foreground">
             {profile ? initials(profile.name) : "•"}
           </span>
           <div className="min-w-0">
-            <div className="truncate font-heading text-xl tracking-wide">
+            <div className="truncate font-heading text-xl tracking-tight">
               {profile?.name ?? "იტვირთება…"}
             </div>
             {profile && (

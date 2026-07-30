@@ -221,7 +221,7 @@ function Portal() {
   return (
     <div className="mx-auto w-full max-w-lg p-4 md:p-8">
       <div className="mb-6">
-        <h1 className="font-heading text-2xl tracking-wide">
+        <h1 className="font-heading text-2xl tracking-tight">
           {greeting()}
           {firstName ? `, ${firstName}` : ""}
         </h1>
@@ -242,11 +242,11 @@ function Portal() {
           /* შესრულდა: მელნის ბარათი, ლაიმის აქცენტი, დრო არის გმირი */
           <div className="bg-foreground p-7 text-background">
             <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-background/60">
-              <CheckCircle2 className="size-4 text-primary" />
+              <CheckCircle2 className="size-4 text-brass-ink" />
               ვიზიტი შესრულებულია
             </p>
             <div className="mt-2 flex items-end justify-between gap-4">
-              <span className="font-heading text-5xl tracking-wide text-primary tabular-nums">
+              <span className="font-heading text-5xl text-brass-ink tabular-nums">
                 {timeOf(todayPickup.completedAt) ?? "✓"}
               </span>
               {todayPickup.photoUrl && (
@@ -301,7 +301,7 @@ function Portal() {
               </span>
               დღევანდელი ვიზიტი
             </p>
-            <p className="mt-3 font-heading text-2xl tracking-wide">
+            <p className="mt-3 font-heading text-2xl tracking-tight">
               მოათავსეთ პაკეტი კართან
             </p>
             <p className="mt-2 text-sm text-muted-foreground">
@@ -315,7 +315,7 @@ function Portal() {
               <Moon className="size-4" />
               პაუზა
             </p>
-            <p className="mt-3 font-heading text-2xl tracking-wide">
+            <p className="mt-3 font-heading text-2xl tracking-tight">
               სერვისი დროებით შეჩერებულია
             </p>
             <p className="mt-2 text-sm text-muted-foreground">
@@ -329,7 +329,7 @@ function Portal() {
               <Hourglass className="size-4 text-primary" />
               მოლოდინის სია
             </p>
-            <p className="mt-3 font-heading text-2xl tracking-wide">
+            <p className="mt-3 font-heading text-2xl tracking-tight">
               მოლოდინის რეჟიმი
             </p>
             <p className="mt-2 text-sm text-muted-foreground">
@@ -340,7 +340,7 @@ function Portal() {
                 there is at least one OTHER registrant (count includes self). */}
             {neighbors !== null && neighbors >= 2 && (
               <div className="mt-4 rounded-xl bg-primary/10 px-4 py-3 text-sm text-muted-foreground">
-                <span className="font-heading text-4xl tracking-wide text-primary tabular-nums">
+                <span className="font-heading text-4xl tracking-tight text-primary tabular-nums">
                   {neighbors}
                 </span>
                 <br />
@@ -354,7 +354,7 @@ function Portal() {
               <PackageOpen className="size-4" />
               {sub ? "დღევანდელი განრიგი" : "სტატუსი"}
             </p>
-            <p className="mt-3 font-heading text-2xl tracking-wide">
+            <p className="mt-3 font-heading text-2xl tracking-tight">
               {sub ? "ვიზიტი მზადდება" : "გამოწერა არააქტიურია"}
             </p>
             <p className="mt-2 text-sm text-muted-foreground">
@@ -377,7 +377,7 @@ function Portal() {
             <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
               შემდეგი ვიზიტი
             </p>
-            <p className="mt-0.5 font-heading text-xl tracking-wide">
+            <p className="mt-0.5 font-heading text-xl tracking-tight">
               ხვალ, საღამოს
             </p>
             <p className="mt-1 text-sm text-muted-foreground">

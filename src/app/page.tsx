@@ -73,14 +73,14 @@ function PhoneMock() {
           </span>
           <Bell className="size-4 text-muted-foreground" />
         </div>
-        {/* the real hero card: ink + lime time */}
+        {/* the real hero card: midnight ink + brass time */}
         <div className="rounded-2xl bg-foreground p-5 text-background">
           <p className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wider text-background/60">
-            <CheckCircle2 className="size-3.5 text-primary" />
+            <CheckCircle2 className="size-3.5 text-brass-ink" />
             {m.statusLabel}
           </p>
           <div className="mt-1 flex items-end justify-between">
-            <span className="font-heading text-4xl text-primary tabular-nums">
+            <span className="font-heading text-4xl text-brass-ink tabular-nums">
               {m.time}
             </span>
             <span className="grid size-11 place-items-center rounded-lg border border-background/20 text-background/70">
@@ -139,7 +139,7 @@ export default function LandingPage() {
               <MapPin className="size-3.5" />
               {landing.hero.badge}
             </p>
-            <h1 className="font-heading text-[2.6rem] leading-[1.15] tracking-wide md:text-6xl">
+            <h1 className="font-heading text-[2.6rem] leading-[1.15] tracking-tight md:text-6xl">
               {/* {landing.hero.titleLine1} */}
               <br />
               <span className="inline-block -rotate-1 rounded-xl bg-primary px-3 text-primary-foreground">
@@ -181,7 +181,7 @@ export default function LandingPage() {
           <div className="mx-auto grid w-full max-w-6xl grid-cols-1 divide-y px-4 md:grid-cols-3 md:divide-x md:divide-y-0">
             {landing.stats.map((s) => (
               <div key={s.big} className="px-4 py-10 text-center md:px-8">
-                <div className="font-heading text-3xl tracking-wide md:text-5xl tabular-nums">
+                <div className="font-heading text-3xl tracking-tight md:text-5xl tabular-nums">
                   {s.big}
                 </div>
                 <p className="mx-auto mt-2 max-w-40 text-xs leading-snug text-muted-foreground md:text-sm">
@@ -197,7 +197,7 @@ export default function LandingPage() {
             <p className="text-xs font-medium uppercase tracking-[0.3em] text-muted-foreground">
               {landing.manifesto.kicker}
             </p>
-            <h2 className="mx-auto mt-6 max-w-3xl font-heading text-3xl leading-snug tracking-wide text-foreground md:text-5xl">
+            <h2 className="mx-auto mt-6 max-w-3xl font-heading text-3xl leading-snug tracking-tight text-foreground md:text-5xl">
               {landing.manifesto.titleLine1}
               <br />
               <span className="text-foreground/55">{landing.manifesto.titleLine2}</span>
@@ -211,7 +211,7 @@ export default function LandingPage() {
         <section className="border-t bg-muted/30">
           <div className="mx-auto w-full max-w-3xl px-4 py-24">
             <SectionKicker n="01" label={landing.faq.kicker} />
-            <h2 className="mt-4 font-heading text-3xl tracking-wide">
+            <h2 className="mt-4 font-heading text-3xl tracking-tight">
               {landing.faq.title}
             </h2>
             <div className="mt-10 grid gap-3">

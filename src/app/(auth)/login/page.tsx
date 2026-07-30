@@ -48,7 +48,7 @@ export default function LoginPage() {
   return (
     <Card className="w-full max-w-sm">
       <CardHeader>
-        <CardTitle className="font-heading text-2xl tracking-wide">
+        <CardTitle className="font-heading text-2xl tracking-tight">
           შესვლა
         </CardTitle>
         <CardDescription>გაიარეთ ავტორიზაცია პორტალში შესასვლელად.</CardDescription>

@@ -124,7 +124,7 @@ function FullHistory() {
         მთავარზე დაბრუნება
       </Link>
 
-      <h1 className="font-heading text-2xl tracking-wide">ვიზიტების ისტორია</h1>
+      <h1 className="font-heading text-2xl tracking-tight">ვიზიტების ისტორია</h1>
       <p className="mt-1 max-w-md text-sm text-muted-foreground">
         თქვენი სერვისის სრული ისტორია. თითოეული ვიზიტი დასტურდება
         ფოტოთი და ინახება პირად არქივში.
@@ -144,7 +144,7 @@ function FullHistory() {
               შესრულებული ვიზიტი
             </p>
             <div className="mt-1 flex items-end gap-3">
-              <span className="font-heading text-6xl leading-none tracking-wide text-primary tabular-nums">
+              <span className="font-heading text-6xl leading-none text-brass-ink tabular-nums">
                 {stats.total}
               </span>
               <span className="pb-1 text-sm text-background/70">
@@ -202,7 +202,7 @@ function FullHistory() {
           </div>
         ) : groups.length === 0 ? (
           <div className="rounded-2xl border border-dashed p-10 text-center">
-            <p className="font-heading text-lg tracking-wide">
+            <p className="font-heading text-lg tracking-tight">
               {filter === "all" ? "ჯერ ცარიელია" : "ჩანაწერი არ მოიძებნა"}
             </p>
             <p className="mt-1 text-sm text-muted-foreground">
