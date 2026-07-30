@@ -7,8 +7,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-// Taller, rounded fields — the default primitive is compact; this reads premium.
-const fieldClass = "h-11 rounded-xl px-3.5 text-sm";
+// Taller fields on a hairline rule instead of a boxed input: closer to a
+// printed form than to app chrome.
+const fieldClass =
+  "h-11 rounded-none border-0 border-b border-input bg-transparent px-0 text-sm focus-visible:border-foreground focus-visible:ring-0";
 
 export function EarlyAccessForm() {
   const [name, setName] = useState("");
@@ -37,11 +39,9 @@ export function EarlyAccessForm() {
   // section is dark, so without this the labels would render white-on-white).
   if (done) {
     return (
-      <div className="rounded-2xl border bg-card p-8 text-center text-foreground shadow-xl shadow-foreground/10">
-        <div className="mx-auto grid size-12 place-items-center rounded-full bg-primary/15 text-primary">
-          <CheckCircle2 className="size-6" />
-        </div>
-        <h3 className="mt-4 font-heading text-xl tracking-tight">
+      <div className="border border-border bg-card p-9 text-foreground">
+        <CheckCircle2 className="size-7 text-brass" />
+        <h3 className="mt-5 font-heading text-2xl tracking-tight">
           თქვენი მოთხოვნა მიღებულია
         </h3>
         <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
@@ -55,10 +55,10 @@ export function EarlyAccessForm() {
   return (
     <form
       onSubmit={onSubmit}
-      className="grid gap-5 rounded-2xl border bg-card p-6 text-foreground shadow-xl shadow-foreground/10 md:p-7"
+      className="grid gap-7 border border-border bg-card p-7 text-foreground md:p-9"
     >
       <div className="grid gap-2">
-        <Label htmlFor="ea-name">სახელი</Label>
+        <Label htmlFor="ea-name" className="text-[0.65rem] font-medium uppercase tracking-[0.2em] text-muted-foreground">სახელი</Label>
         <Input
           id="ea-name"
           required
@@ -69,7 +69,7 @@ export function EarlyAccessForm() {
         />
       </div>
       <div className="grid gap-2">
-        <Label htmlFor="ea-email">ელ. ფოსტა</Label>
+        <Label htmlFor="ea-email" className="text-[0.65rem] font-medium uppercase tracking-[0.2em] text-muted-foreground">ელ. ფოსტა</Label>
         <Input
           id="ea-email"
           type="email"
@@ -81,7 +81,7 @@ export function EarlyAccessForm() {
         />
       </div>
       <div className="grid gap-2">
-        <Label htmlFor="ea-phone">საკონტაქტო ნომერი</Label>
+        <Label htmlFor="ea-phone" className="text-[0.65rem] font-medium uppercase tracking-[0.2em] text-muted-foreground">საკონტაქტო ნომერი</Label>
         <Input
           id="ea-phone"
           type="tel"
@@ -93,7 +93,7 @@ export function EarlyAccessForm() {
         />
       </div>
       <div className="grid gap-2">
-        <Label htmlFor="ea-address">კორპუსის მისამართი</Label>
+        <Label htmlFor="ea-address" className="text-[0.65rem] font-medium uppercase tracking-[0.2em] text-muted-foreground">კორპუსის მისამართი</Label>
         <Input
           id="ea-address"
           placeholder="მაგ. ჭავჭავაძის 37, კორპ. A"
@@ -108,7 +108,7 @@ export function EarlyAccessForm() {
       <Button
         type="submit"
         disabled={busy}
-        className="h-11 w-full rounded-xl text-sm font-semibold"
+        className="mt-1 h-12 w-full rounded-none text-[0.8rem] font-medium uppercase tracking-[0.16em]"
       >
         {busy ? "მუშავდება…" : "მოლოდინის სიაში შეერთება"}
       </Button>

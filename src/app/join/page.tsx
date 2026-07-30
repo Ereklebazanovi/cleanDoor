@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { CheckCircle2 } from "lucide-react";
 import { Navbar } from "@/components/landing/Navbar";
 import { EarlyAccessForm } from "@/components/landing/EarlyAccessForm";
 import { SiteFooter } from "@/components/landing/SiteFooter";
@@ -16,29 +15,38 @@ export default function JoinPage() {
     <div className="flex min-h-dvh flex-col">
       <Navbar />
       <main className="flex-1">
-        {/* ── Early access ── */}
-        <section className="bg-foreground py-20 text-background md:py-28">
-          <div className="mx-auto grid w-full max-w-6xl items-center gap-12 px-4 md:grid-cols-2">
-            <div>
-              <h2 className="font-heading text-3xl leading-snug tracking-tight md:text-4xl">
+        <section className="mx-auto w-full max-w-6xl px-6 py-20 md:py-28">
+          <div className="grid gap-14 md:grid-cols-12 md:gap-12">
+            <div className="md:col-span-6">
+              <span className="inline-flex items-center gap-3 text-[0.68rem] font-medium uppercase tracking-[0.3em] text-muted-foreground">
+                <span className="h-px w-6 bg-brass" />
+                {landing.waitlist.kicker}
+              </span>
+              <h1 className="mt-7 font-heading text-[2.4rem] leading-[1.12] tracking-tight md:text-[3.4rem]">
                 {landing.earlyAccess.titleA}{" "}
-                <span className="text-brass-ink">
+                <span className="text-muted-foreground">
                   {landing.earlyAccess.titleB}
                 </span>
-              </h2>
-              <p className="mt-4 max-w-sm text-sm leading-relaxed text-background/60">
+              </h1>
+              <div className="mt-9 h-px w-full bg-border" />
+              <p className="mt-7 max-w-[46ch] text-[0.95rem] leading-[1.85] text-muted-foreground">
                 {landing.earlyAccess.body}
               </p>
-              <ul className="mt-6 grid gap-2 text-sm text-background/70">
+              <ul className="mt-10 border-t border-border">
                 {landing.earlyAccess.bullets.map((b) => (
-                  <li key={b} className="flex items-center gap-2">
-                    <CheckCircle2 className="size-4 text-brass-ink" />
+                  <li
+                    key={b}
+                    className="flex items-baseline gap-4 border-b border-border py-4 text-sm"
+                  >
+                    <span className="text-xs text-brass">✓</span>
                     {b}
                   </li>
                 ))}
               </ul>
             </div>
-            <EarlyAccessForm />
+            <div className="md:col-span-6 md:pl-6">
+              <EarlyAccessForm />
+            </div>
           </div>
         </section>
       </main>
