@@ -35,12 +35,15 @@ export function EarlyAccessForm() {
     }
   }
 
-  // `text-foreground` isolates the card from any inherited color (the /join
-  // section is dark, so without this the labels would render white-on-white).
+  // `text-foreground` isolates the card from any inherited color. /join is no
+  // longer a dark section, so this is now belt and braces rather than load
+  // bearing; it stays because the form is also rendered on dark grounds.
   if (done) {
     return (
-      <div className="border border-border bg-card p-9 text-foreground">
-        <CheckCircle2 className="size-7 text-brass" />
+      <div className="border border-border bg-card p-8 text-foreground md:p-10">
+        {/* Ink, not brass. The accent is reserved for live status and this is
+            a completed action. */}
+        <CheckCircle2 className="size-7 text-foreground" />
         <h3 className="mt-5 font-heading text-2xl tracking-tight">
           თქვენი მოთხოვნა მიღებულია
         </h3>
@@ -58,7 +61,7 @@ export function EarlyAccessForm() {
       className="grid gap-7 border border-border bg-card p-7 text-foreground md:p-9"
     >
       <div className="grid gap-2">
-        <Label htmlFor="ea-name" className="text-[0.65rem] font-medium uppercase tracking-[0.2em] text-muted-foreground">სახელი</Label>
+        <Label htmlFor="ea-name" className="font-plate text-[0.62rem] tracking-[0.22em] text-muted-foreground">სახელი</Label>
         <Input
           id="ea-name"
           required
@@ -69,7 +72,7 @@ export function EarlyAccessForm() {
         />
       </div>
       <div className="grid gap-2">
-        <Label htmlFor="ea-email" className="text-[0.65rem] font-medium uppercase tracking-[0.2em] text-muted-foreground">ელ. ფოსტა</Label>
+        <Label htmlFor="ea-email" className="font-plate text-[0.62rem] tracking-[0.22em] text-muted-foreground">ელ. ფოსტა</Label>
         <Input
           id="ea-email"
           type="email"
@@ -81,7 +84,7 @@ export function EarlyAccessForm() {
         />
       </div>
       <div className="grid gap-2">
-        <Label htmlFor="ea-phone" className="text-[0.65rem] font-medium uppercase tracking-[0.2em] text-muted-foreground">საკონტაქტო ნომერი</Label>
+        <Label htmlFor="ea-phone" className="font-plate text-[0.62rem] tracking-[0.22em] text-muted-foreground">საკონტაქტო ნომერი</Label>
         <Input
           id="ea-phone"
           type="tel"
@@ -93,7 +96,7 @@ export function EarlyAccessForm() {
         />
       </div>
       <div className="grid gap-2">
-        <Label htmlFor="ea-address" className="text-[0.65rem] font-medium uppercase tracking-[0.2em] text-muted-foreground">კორპუსის მისამართი</Label>
+        <Label htmlFor="ea-address" className="font-plate text-[0.62rem] tracking-[0.22em] text-muted-foreground">კორპუსის მისამართი</Label>
         <Input
           id="ea-address"
           placeholder="მაგ. ჭავჭავაძის 37, კორპ. A"
@@ -108,7 +111,7 @@ export function EarlyAccessForm() {
       <Button
         type="submit"
         disabled={busy}
-        className="mt-1 h-12 w-full rounded-none text-[0.8rem] font-medium uppercase tracking-[0.16em]"
+        className="mt-1 h-12 w-full font-plate text-[0.7rem] tracking-[0.2em]"
       >
         {busy ? "მუშავდება…" : "მოლოდინის სიაში შეერთება"}
       </Button>

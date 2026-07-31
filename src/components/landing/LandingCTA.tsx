@@ -26,6 +26,8 @@ export function LandingCTA() {
       >
         შესვლა
       </Button>
+      {/* Ink, matching the hero's primary. Still one primary action colour on
+          the page; the accent is simply no longer it. */}
       <Button size="sm" render={<Link href="/register" />}>
         რეგისტრაცია
       </Button>

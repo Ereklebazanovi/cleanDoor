@@ -1,16 +1,12 @@
 import Link from "next/link";
 
 /**
- * The one and only "Clean Door" brand lockup. Used site-wide (marketing nav,
- * footer, legal, auth, and the in-app header) so the wordmark never changes
- * shape between routes.
+ * The "Clean Door" mark, set like lettering on a door plate: a signal
+ * grotesque, letterspaced, with a hairline under it. No icon - the previous
+ * lockup used a generic sparkle badge that read as stock app chrome.
  *
- * Purely typographic on purpose: the previous badge-with-an-icon lockup read
- * as generic app chrome. A name set in the display serif with open letter-
- * spacing is what luxury retail and hotel brands actually do.
- *
- * The text carries NO color class - it inherits `currentColor`, so the same
- * component reads correctly on paper and on ink surfaces alike.
+ * Colour is inherited (`currentColor`), so the same component works on plaster
+ * and on the dark thresholds without a variant.
  */
 export function Wordmark({
   className = "",
@@ -18,22 +14,21 @@ export function Wordmark({
 }: {
   className?: string;
   withTagline?: boolean;
-  /** Deprecated: the mark now inherits its color, so no inverse variant is
-   *  needed. Kept so existing call sites do not break. */
+  /** Deprecated: the mark inherits its colour, no inverse variant needed. */
   invert?: boolean;
 }) {
   return (
     <Link
       href="/"
       aria-label="Clean Door — მთავარი გვერდი"
-      className={`group inline-flex flex-col leading-none outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-background ${className}`}
+      className={`inline-flex flex-col leading-none outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-background ${className}`}
     >
-      <span className="font-wordmark text-[1.35rem] leading-none tracking-[0.02em]">
+      <span className="font-wordmark text-[1.15rem] font-semibold uppercase leading-none tracking-[0.16em]">
         Clean Door
       </span>
       {withTagline && (
-        <span className="mt-1.5 hidden text-[0.55rem] font-medium uppercase leading-none tracking-[0.34em] text-muted-foreground sm:block">
-          Vake · Saburtalo
+        <span className="mt-2 hidden border-t border-current/25 pt-2 font-plate text-[0.55rem] leading-none tracking-[0.3em] opacity-60 sm:block">
+          ვაკე · საბურთალო
         </span>
       )}
     </Link>

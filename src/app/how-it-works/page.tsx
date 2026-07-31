@@ -1,9 +1,11 @@
 import Link from "next/link";
 import type { Metadata } from "next";
-import { ArrowRight, Bell, CheckCircle2 } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { Navbar } from "@/components/landing/Navbar";
-import { SectionKicker } from "@/components/landing/SectionKicker";
 import { SiteFooter } from "@/components/landing/SiteFooter";
+import { Plate, PlateNumber } from "@/components/landing/Plate";
+import { SectionLabel } from "@/components/landing/SectionLabel";
+import { SpecList } from "@/components/landing/SpecList";
 import { landing } from "@/app/landing-content";
 
 // Copy lives in `landing-content.ts`. Edit text THERE, not here.
@@ -17,155 +19,113 @@ export default function HowItWorksPage() {
     <div className="flex min-h-dvh flex-col">
       <Navbar />
       <main className="flex-1">
-        {/* ── 01 · timeline ── */}
-        <section className="mx-auto w-full max-w-6xl px-4 pt-16 pb-24 md:pt-20">
-          <div className="grid gap-12 md:grid-cols-[1fr_1.3fr]">
-            <div className="md:sticky md:top-24 md:self-start">
-              <SectionKicker n="01" label={landing.timeline.kicker} />
-              <h2 className="mt-4 font-heading text-3xl leading-snug tracking-tight md:text-4xl">
-                {landing.timeline.titleLine1}
-                <br />
-                {landing.timeline.titleLine2}
-              </h2>
-              <p className="mt-3 max-w-sm text-sm leading-relaxed text-muted-foreground">
-                {landing.timeline.subtitle}
-              </p>
-            </div>
-            <div className="relative pl-8">
-              {/* timeline hairline */}
-              <span
-                aria-hidden
-                className="absolute left-[7px] top-3 h-[calc(100%-24px)] w-px bg-border"
-              />
-              <div className="grid gap-6">
-                {landing.timeline.steps.map((step, i) => (
-                  <div key={step.time} className="relative">
-                    <span
-                      className={
-                        i === 1
-                          ? "absolute -left-8 top-1.5 grid size-[15px] place-items-center rounded-full bg-primary"
-                          : i === 2
-                            ? "absolute -left-8 top-1.5 size-[15px] rounded-full border-2 border-primary bg-background"
-                            : "absolute -left-8 top-1.5 size-[15px] rounded-full border-2 border-border bg-background"
-                      }
-                    >
-                      {i === 1 && (
-                        <span className="size-1.5 rounded-full bg-primary-foreground" />
-                      )}
-                    </span>
-                    <p className="font-heading text-lg tracking-tight tabular-nums">
-                      {step.time}
-                    </p>
-                    {i === 1 ? (
-                      <div className="mt-2 rounded-2xl bg-foreground p-5 text-background">
-                        <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-background/60">
-                          <CheckCircle2 className="size-4 text-brass-ink" />
-                          {step.title}
-                        </p>
-                        <p className="mt-2 text-sm text-background/70">
-                          {step.text}
-                        </p>
-                      </div>
-                    ) : i === 2 ? (
-                      <div className="mt-2 flex items-start gap-3 rounded-2xl border bg-card p-5">
-                        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground">
-                          <Bell className="size-4" />
-                        </span>
-                        <div>
-                          <p className="text-sm font-semibold">{step.title}</p>
-                          <p className="mt-1 text-sm text-muted-foreground">
-                            {step.text}
-                          </p>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="mt-2 rounded-2xl border bg-card p-5">
-                        <p className="text-sm font-semibold">{step.title}</p>
-                        <p className="mt-1 text-sm text-muted-foreground">
-                          {step.text}
-                        </p>
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
+        {/* ── 01 · the evening, minute by minute ── */}
+        <section className="mx-auto w-full max-w-6xl px-6 pb-16 pt-14 md:pb-24 md:pt-20">
+          <SectionLabel>{landing.timeline.kicker}</SectionLabel>
+          <div className="mt-8 grid gap-10 md:grid-cols-12">
+            <h1 className="font-heading text-[2.2rem] font-bold leading-[1.12] tracking-[-0.02em] md:col-span-7 md:text-[3.2rem]">
+              {landing.timeline.titleLine1}
+              <br />
+              {landing.timeline.titleLine2}
+            </h1>
+            <p className="max-w-[42ch] text-[0.95rem] leading-[1.9] text-muted-foreground md:col-span-5 md:pt-3">
+              {landing.timeline.subtitle}
+            </p>
           </div>
-        </section>
-        {/* ── 02 · waitlist ── */}
-        <section className="mx-auto w-full max-w-6xl border-t px-4 py-24">
-          <SectionKicker n="02" label={landing.waitlist.kicker} />
-          <h2 className="mt-4 font-heading text-3xl tracking-tight md:text-4xl">
-            {landing.waitlist.title}
-          </h2>
-          <p className="mt-2 max-w-md text-sm text-muted-foreground">
-            {landing.waitlist.subtitle}
-          </p>
-          <div className="mt-12 grid gap-10 md:grid-cols-3">
-            {landing.waitlist.steps.map((step) => (
-              <div key={step.n} className="group relative">
-                <span className="font-heading text-6xl leading-none text-foreground/10 transition-colors group-hover:text-primary">
-                  {step.n}
-                </span>
-                <h3 className="mt-4 font-heading text-xl tracking-tight">
+          <div className="mt-12 grid gap-x-12 gap-y-10 md:grid-cols-3">
+            {landing.timeline.steps.map((step, i) => (
+              // The middle step used to be filled dark as a visual accent.
+              // With the plate no longer a box there is nothing to fill, and
+              // singling out step 02 said something about it that is not
+              // true: the three steps are equal.
+              <Plate key={step.time} n={step.time} label={`0${i + 1}`}>
+                <h3 className="font-heading text-[1.05rem] font-semibold leading-snug">
                   {step.title}
                 </h3>
-                <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+                <p className="mt-3 text-sm leading-[1.8] text-muted-foreground">
+                  {step.text}
+                </p>
+              </Plate>
+            ))}
+          </div>
+        </section>
+
+
+        {/* ── 02 · waitlist to service ── */}
+        <section className="mx-auto w-full max-w-6xl px-6 py-20 md:py-28">
+          <SectionLabel>{landing.waitlist.kicker}</SectionLabel>
+          <div className="mt-8 grid gap-10 md:grid-cols-12">
+            <h2 className="font-heading text-[1.75rem] font-bold leading-[1.2] tracking-[-0.015em] md:col-span-6 md:text-[2.5rem]">
+              {landing.waitlist.title}
+            </h2>
+            <p className="max-w-[42ch] text-[0.95rem] leading-[1.9] text-muted-foreground md:col-span-6 md:pt-2">
+              {landing.waitlist.subtitle}
+            </p>
+          </div>
+          <div className="mt-12 grid gap-x-12 gap-y-10 md:grid-cols-3">
+            {landing.waitlist.steps.map((step) => (
+              <Plate key={step.n} n={step.n}>
+                <h3 className="font-heading text-[1.05rem] font-semibold leading-snug">
+                  {step.title}
+                </h3>
+                <p className="mt-3 text-sm leading-[1.8] text-muted-foreground">
                   {step.text}
                 </p>
                 {"fillLabel" in step && (
-                  <div className="mt-4 rounded-xl border bg-card p-3">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-medium">{step.fillLabel}</span>
-                      <span className="text-muted-foreground tabular-nums">
-                        {step.fillValue}
+                  <div className="mt-5 border-t border-border pt-3">
+                    <div className="flex items-baseline justify-between">
+                      <span className="font-plate text-[0.6rem] tracking-[0.2em] text-muted-foreground">
+                        {step.fillLabel}
                       </span>
+                      <PlateNumber className="text-sm text-foreground">
+                        {step.fillValue}
+                      </PlateNumber>
                     </div>
-                    <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
-                      <span className="block h-full w-2/3 rounded-full bg-primary" />
+                    {/* The fill bar is ink, not brass. It reports how full a
+                        building is, which is a figure, not a live event, so
+                        it does not earn the accent either. */}
+                    <div className="mt-2 h-[3px] w-full bg-border">
+                      <span className="block h-full w-2/3 bg-foreground" />
                     </div>
                   </div>
                 )}
-              </div>
+              </Plate>
             ))}
           </div>
         </section>
-        {/* ── 03 · benefits ── */}
-        <section className="mx-auto w-full max-w-6xl border-t px-4 py-24">
-          <SectionKicker n="03" label={landing.benefits.kicker} />
-          <h2 className="mt-4 max-w-md font-heading text-3xl tracking-tight md:text-4xl">
-            {landing.benefits.title}
-          </h2>
-          <div className="mt-10 grid gap-0">
-            {landing.benefits.items.map((f) => (
-              <div
-                key={f.n}
-                className="group grid gap-2 border-t py-6 transition-colors last:border-b hover:bg-muted/30 md:grid-cols-[80px_240px_1fr] md:items-baseline md:gap-6 md:px-2"
-              >
-                <span className="font-heading text-2xl text-foreground/15 transition-colors group-hover:text-primary tabular-nums">
-                  {f.n}
-                </span>
-                <h3 className="font-heading text-lg tracking-tight">{f.title}</h3>
-                <p className="text-sm leading-relaxed text-muted-foreground">
-                  {f.text}
-                </p>
-              </div>
-            ))}
+
+        {/* ── 03 · what you get. Plain ground, like every other section. ── */}
+        <section>
+          <div className="mx-auto w-full max-w-6xl px-6 py-20 md:py-28">
+            <SectionLabel>{landing.benefits.kicker}</SectionLabel>
+            <h2 className="mt-6 max-w-lg font-heading text-[1.75rem] font-bold leading-[1.2] tracking-[-0.015em] md:text-[2.5rem]">
+              {landing.benefits.title}
+            </h2>
+            {/* Same list form as the landing page. These are the same four
+                items from the same content file; rendering them one way there
+                and another way here is how two pages stop feeling like one
+                product. */}
+            <div className="mt-12">
+              <SpecList items={landing.benefits.items} />
+            </div>
           </div>
         </section>
-        {/* ── CTA → /join ── */}
-        <section className="border-t bg-foreground py-20 text-background">
-          <div className="mx-auto flex w-full max-w-6xl flex-col items-center gap-6 px-4 text-center">
-            <h2 className="font-heading text-3xl leading-snug tracking-tight md:text-4xl">
+
+        {/* ── CTA ── */}
+        <section className="mx-auto w-full max-w-6xl px-6 py-20 md:py-28">
+          <div className="flex flex-col items-start justify-between gap-8 border-t border-border pt-10 md:flex-row md:items-end">
+            <h2 className="max-w-xl font-heading text-[1.6rem] font-bold leading-tight tracking-[-0.015em] md:text-[2.2rem]">
               {landing.earlyAccess.titleA}{" "}
-              <span className="text-brass-ink">{landing.earlyAccess.titleB}</span>
+              <span className="text-muted-foreground">
+                {landing.earlyAccess.titleB}
+              </span>
             </h2>
             <Link
               href="/join"
-              className="inline-flex h-12 items-center gap-2 rounded-xl bg-background px-7 text-sm font-semibold text-foreground transition-transform hover:-translate-y-0.5"
+              className="group inline-flex h-12 shrink-0 items-center gap-3 bg-foreground px-8 font-plate text-[0.7rem] tracking-[0.2em] text-background transition-opacity hover:opacity-85"
             >
               {landing.hero.ctaPrimary}
-              <ArrowRight className="size-4" />
+              <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-1" />
             </Link>
           </div>
         </section>

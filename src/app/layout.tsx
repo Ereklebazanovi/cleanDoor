@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Geist_Mono, Noto_Serif_Georgian } from "next/font/google";
+import { Archivo, Geist_Mono } from "next/font/google";
 import { AuthProvider } from "@/context/AuthContext";
 import { Toaster } from "@/components/ui/sonner";
 import "./globals.css";
@@ -10,11 +10,12 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-// Display ფონტი (რებრენდი 2026-07-19): ქართული სერიფი სათაურებისთვის და
-// ლათინური wordmark-ისთვის. ერთი ოჯახი ორივესთვის, რედაქციული განცდისთვის.
-const notoSerifGeorgian = Noto_Serif_Georgian({
-  variable: "--font-display",
-  subsets: ["georgian", "latin"],
+// "კარი როგორც სისტემა": ციფრები (ბინის ნომერი, ვიზიტის დრო) და ლათინური
+// wordmark ერთ, სიგნალურ გროტესკზეა — ეს არის ტაბულაზე ამოტვიფრული ნაწილი.
+// ქართული მთავრული (ტაბულის წარწერები) globals.css-იდან მოდის.
+const archivo = Archivo({
+  variable: "--font-plate-latin",
+  subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
 });
 
@@ -41,7 +42,7 @@ export default function RootLayout({
   return (
     <html
       lang="ka"
-      className={`${geistMono.variable} ${notoSerifGeorgian.variable} h-full antialiased`}
+      className={`${geistMono.variable} ${archivo.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col">
         <AuthProvider>{children}</AuthProvider>
