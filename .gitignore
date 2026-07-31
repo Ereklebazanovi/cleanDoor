@@ -39,6 +39,15 @@ serviceAccountKey.json
 *serviceAccount*.json
 *-firebase-adminsdk-*.json
 
+# Hero/artwork candidates being tried out.
+#
+# Anything under `public/` is served publicly AND shipped on every deploy, so
+# rejected candidates are not free: eight of them reached `origin` once and put
+# 50MB of dead weight into the history permanently, which then had to be purged
+# by rewriting it. Work in here, and only move a file up into `public/` once it
+# is the one actually being used.
+/public/_wip/
+
 # vercel
 .vercel
 

@@ -110,9 +110,14 @@ export default function LandingPage() {
               </div>
 
               {/* The tower, standing on the page rather than hung on it.
-                  `/tower.png` is `burtal.png` with the studio background keyed
-                  out (flood filled inward from the border, feathered ~2px)
-                  and then cropped to the subject plus a margin, 681x768.
+                  `/tower.png` is a render with its studio background keyed out
+                  (flood filled inward from the border, feathered ~2px) and
+                  then cropped to the subject plus a margin, 681x768. The
+                  source render lives at `public/_wip/burtal.png`, which is
+                  gitignored on purpose: candidates in `public/` are shipped on
+                  every deploy, and the eight that were tracked here once cost
+                  50MB of git history. Re-run the cutout from there if it ever
+                  needs regenerating at a different crop.
                   The transparency is the whole point: it is what lets the disc
                   sit behind the building and what makes the base dissolve into
                   the page with no edge to hide.
@@ -194,7 +199,7 @@ export default function LandingPage() {
           <div className="grid gap-12 md:grid-cols-12 md:gap-12">
             <div className="md:col-span-6">
               <SectionLabel>{landing.manifesto.kicker}</SectionLabel>
-              <h2 className="mt-6 max-w-[18ch] font-heading text-[1.7rem] font-bold leading-[1.25] tracking-[-0.015em] md:text-[2.4rem]">
+              <h2 className="mt-6 max-w-[18ch] font-heading text-[1.7rem] font-bold leading-tight tracking-[-0.015em] md:text-[2.4rem]">
                 {landing.manifesto.titleLine1}
                 <br />
                 <span className="text-muted-foreground">
