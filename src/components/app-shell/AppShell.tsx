@@ -75,6 +75,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const items = profile ? NAV[profile.role] : [];
 
+  /**
+   * Admin carries six destinations; user and courier carry three and two. Six
+   * equal cells on a 375px phone give each label ~60px, which is narrower than
+   * "სიმჭიდროვე" at the normal size, so the labels used to run into each other.
+   *
+   * The labels themselves are not negotiable (the founders write the product
+   * copy), and a horizontally scrolling tab bar was rejected: it hides
+   * destinations behind a gesture with no affordance, which is the one thing a
+   * bottom bar exists to prevent. So the bar adapts instead: smaller type, a
+   * smaller icon, and room for a label to wrap to a second line.
+   */
+  const compact = items.length > 4;
+
   return (
     <div className="flex min-h-dvh flex-col">
       {/* Header */}
@@ -134,11 +147,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </aside>
 
         {/* Main content */}
-        <main className="min-w-0 flex-1 pb-24 md:pb-10">{children}</main>
+        <main
+          className={cn(
+            "min-w-0 flex-1 md:pb-10",
+            compact ? "pb-28" : "pb-24",
+          )}
+        >
+          {children}
+        </main>
       </div>
 
       {/* Mobile bottom nav (safe-area aware for iPhone home indicator) */}
-      <nav className="fixed inset-x-0 bottom-0 z-30 flex h-16 items-stretch border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
+      <nav
+        className={cn(
+          "fixed inset-x-0 bottom-0 z-30 flex items-stretch border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden",
+          compact ? "h-19" : "h-16",
+        )}
+      >
         {items.map((item) => {
           const active = pathname === item.href;
           return (
@@ -146,15 +171,25 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               key={item.href}
               href={item.href}
               className={cn(
-                "relative flex flex-1 flex-col items-center justify-center gap-1 text-xs font-medium transition-colors",
+                "relative flex min-w-0 flex-1 flex-col items-center justify-center px-0.5 text-center font-medium leading-tight transition-colors",
+                compact ? "gap-0.5 text-[10px]" : "gap-1 text-xs",
                 active ? "text-foreground" : "text-muted-foreground",
               )}
             >
               {active && (
                 <span className="absolute top-0 h-0.5 w-8 rounded-full bg-primary" />
               )}
-              <item.icon className="size-5" />
-              {item.label}
+              <item.icon className={compact ? "size-4" : "size-5"} />
+              {/* `min-w-0` on the cell plus a full-width, clipped span.
+                  Georgian nav labels are single long words with no break
+                  opportunity, so at 320px "სიმჭიდროვე" is wider than its 49px
+                  share and used to run straight over its neighbour. Measured,
+                  not assumed. `overflow-wrap: anywhere` lets such a word take a
+                  second line instead of escaping, and `overflow-hidden` is the
+                  guarantee that nothing can ever cross into the next cell. */}
+              <span className="w-full overflow-hidden wrap-anywhere">
+                {item.label}
+              </span>
             </Link>
           );
         })}

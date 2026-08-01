@@ -347,9 +347,15 @@ function UserDetail() {
               {formatGeorgianDateShort(inventory.updatedAt)}
             </span>
           )}
+          {/* ⚠️ This used to claim the balance decrements itself on every
+              completed visit. That stopped being true when the founders
+              cancelled exact bag counting on 2026-07-19: `markPickupDone` no
+              longer touches inventory, so the number only moves when an admin
+              moves it. The panel was telling the admin a number was live when
+              it was not. */}
           <p className="w-full text-xs text-muted-foreground">
-            ბალანსი ავტომატურად მცირდება 1-ით ყოველ შესრულებულ ვიზიტზე. ახალი
-            შეკვრის მიწოდებისას დააფიქსირეთ აქ.
+            აბონენტს პორტალიდან შეუძლია ახალი პაკეტების მოთხოვნა. ახალი შეკვრის
+            მიწოდების შემდეგ, დააფიქსირეთ ბალანსის შევსება (+30) აქ.
           </p>
         </CardContent>
       </Card>
