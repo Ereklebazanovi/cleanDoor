@@ -33,7 +33,14 @@ export function subscribeAllSubscriptions(
   );
 }
 
-export type SubscriptionAction = "subscribe" | "renew" | "pause" | "resume";
+export type SubscriptionAction =
+  | "subscribe"
+  | "renew"
+  | "pause"
+  | "resume"
+  /** Stop renewing. Visits continue until `paidUntil`; see the API route. */
+  | "cancel"
+  | "uncancel";
 
 /**
  * Invoke a server-authoritative subscription action. Sends the user's ID token

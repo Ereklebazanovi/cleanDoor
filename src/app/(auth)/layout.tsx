@@ -7,32 +7,44 @@ export default function AuthLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div className="grid min-h-dvh md:grid-cols-2">
-      {/* Brand panel (desktop) */}
-      <aside className="hidden flex-col justify-between bg-foreground p-10 text-background md:flex">
-        <Wordmark invert />
+    /* `surface-app`: sign-in belongs to the app, not to the marketing site.
+       The deciding argument is in `globals.css` itself, where `--input` had to
+       be lifted to 22% white because on the night ground the /join form "read
+       as four floating labels". A form is affordances, and affordances need a
+       light ground. It also puts the one unavoidable dark-to-light jump at the
+       moment someone CHOOSES to sign in, rather than in the half second after
+       they submit a password. */
+    <div className="surface-app grid min-h-dvh md:grid-cols-2">
+      {/* Brand panel (desktop only; the form stands alone on a phone).
+          A dark slab beside a light form, which is what this screen always was.
+          ⚠️ Text here is set against `--deep`, so it takes `background`-derived
+          values explicitly. `text-muted-foreground` inside this panel is the
+          ink-on-ink trap: on the app surface it resolves to a dark grey and
+          disappears. */}
+      <aside className="hidden flex-col justify-between border-r border-border bg-deep p-10 text-background md:flex">
+        <Wordmark />
         <div>
           <h1 className="max-w-sm font-heading text-4xl leading-snug tracking-tight">
             საყოფაცხოვრებო ასისტენტი.
             <br />
-            <span className="text-brass-ink">ყოველდღიური სიმშვიდე.</span>
+            <span className="text-background/60">ყოველდღიური სიმშვიდე.</span>
           </h1>
           <ul className="mt-8 grid gap-3 text-sm text-background/70">
             <li className="flex items-center gap-2">
-              <CheckCircle2 className="size-4 text-brass-ink" />
+              <CheckCircle2 className="size-4 text-brand-ink" />
               სტაბილური საღამოს გრაფიკი
             </li>
             <li className="flex items-center gap-2">
-              <CheckCircle2 className="size-4 text-brass-ink" />
+              <CheckCircle2 className="size-4 text-brand-ink" />
               ვიზიტის ზუსტი დრო პორტალში
             </li>
             <li className="flex items-center gap-2">
-              <CheckCircle2 className="size-4 text-brass-ink" />
+              <CheckCircle2 className="size-4 text-brand-ink" />
               გამოწერის მოქნილი მართვა
             </li>
           </ul>
         </div>
-        <p className="text-xs text-background/40">
+        <p className="text-xs text-background/50">
           © {new Date().getFullYear()} Clean Door · პრემიუმ სერვისი თქვენს კართან
         </p>
       </aside>

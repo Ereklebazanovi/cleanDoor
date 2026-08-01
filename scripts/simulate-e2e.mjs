@@ -539,6 +539,70 @@ async function main() {
   eq("renewing clears the spent warning", s.renewalNoticeFor, undefined);
   eq("  and the new deadline stacks on the days that were left", daysUntil(s.paidUntil), 33);
 
+  // ── Scene 9: leaving ──────────────────────────────────────────────────────
+  // The exit. Money is never returned, so cancelling cannot mean "stop today":
+  // that would keep the payment AND withdraw the service. It means the renewal
+  // stops and the paid month is served out in full.
+  scene("09 · გამოწერის გაუქმება");
+
+  r = await api("/api/subscription", { uid: "mari", body: { action: "cancel" } });
+  eq("a client can cancel", r.status, 200);
+  m = await subOf("mari");
+  check("  the subscription is flagged as leaving", m.cancelAtPeriodEnd === true, m);
+  eq("  🚨 but the status does NOT change: the month is paid for", m.status, "active");
+
+  await db.collection("pickups").doc(`mari_${todayKey()}`).delete();
+  r = await api("/api/pickups/generate", { uid: "admin1" });
+  check(
+    "  🚨 and the visits keep coming until the month runs out",
+    (await db.collection("pickups").doc(`mari_${todayKey()}`).get()).exists,
+  );
+  eq("  a leaving client is not nagged to renew", r.json?.reminded, 0);
+
+  r = await api("/api/subscription", { uid: "mari", body: { action: "uncancel" } });
+  eq("changing their mind restores the renewal", r.status, 200);
+  m = await subOf("mari");
+  check("  and the flag is cleared", m.cancelAtPeriodEnd === undefined, m);
+
+  // Cancel again, then let the month run out.
+  await api("/api/subscription", { uid: "mari", body: { action: "cancel" } });
+  await db
+    .collection("subscriptions")
+    .doc("mari")
+    .update({ paidUntil: new Date(Date.now() - DAY_MS).toISOString() });
+  const mariNotifs = await notifCount("mari");
+  r = await api("/api/pickups/generate", { uid: "admin1" });
+  m = await subOf("mari");
+  eq(
+    "🚨 a lapsed month after cancelling closes as `canceled`, not `past_due`",
+    m.status,
+    "canceled",
+  );
+  check(
+    "  and the client is thanked, not chased",
+    (await notifCount("mari")) > mariNotifs,
+  );
+
+  // Paying again is the plainest statement that somebody is staying.
+  r = await api("/api/subscription", { uid: "mari", body: { action: "renew" } });
+  m = await subOf("mari");
+  eq("paying again reopens the subscription", m.status, "active");
+  check("  and clears the cancellation", m.cancelAtPeriodEnd === undefined, m);
+
+  r = await api("/api/subscription", { uid: "lasha", body: { action: "cancel" } });
+  eq("cancelling what does not exist is refused", r.status, 409);
+
+  // Recording a payment is admin-only, and it is now stamped with WHO did it.
+  r = await api("/api/subscription", { uid: "admin1", body: { action: "renew", uid: "giorgi" } });
+  g = await subOf("giorgi");
+  eq("an admin-recorded payment names the admin", g.lastPaymentBy, "admin1");
+  const ninoSelf = await subOf("nino");
+  check(
+    "  a client paying for themselves is not stamped",
+    ninoSelf.lastPaymentBy === undefined,
+    ninoSelf,
+  );
+
   // ── Report ────────────────────────────────────────────────────────────────
   console.log(`\n${"─".repeat(60)}`);
   if (failures.length === 0) {

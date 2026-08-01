@@ -2,16 +2,10 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import {
-  Bell,
-  DoorOpen,
-  Gauge,
-  TrendingDown,
-  Users,
-  type LucideIcon,
-} from "lucide-react";
+import { Bell, DoorOpen, Gauge, TrendingDown, Users } from "lucide-react";
 import { AuthGate } from "@/components/AuthGate";
 import { PageHeading } from "@/components/app-shell/PageHeading";
+import { StatTile } from "@/components/app-shell/StatTile";
 import {
   subscribeBuildings,
   isBuildingLive,
@@ -106,7 +100,14 @@ interface Row {
 
 function classify(live: boolean, active: number, registrants: number): Health {
   if (live) {
-    // Open buildings are judged on serviced homes: below viable = a thin route.
+    // ⚠️ An open building with nobody in it at all is EMPTY, not unprofitable.
+    // It used to be flagged "არამომგებიანი" in red, which put buildings that
+    // cost nothing (no client, no visit, no courier sent) in the same alarm
+    // state as a route being driven at a loss. Six red rows that need no
+    // action are how a real one gets missed.
+    if (registrants === 0) return "empty";
+    // Otherwise open buildings are judged on serviced homes: people registered
+    // here and the courier drives out, so below viable really is a thin route.
     return active >= VIABLE ? "healthy" : "loss";
   }
   // Forming buildings are judged on the waitlist: enough neighbours = openable.
@@ -211,7 +212,9 @@ function Density() {
         description="კორპუსების მდგომარეობა ერთ ეკრანზე: რომელი კორპუსი ღირს გახსნად და სად სჭირდება მარშრუტს გაძლიერება."
       />
 
-      <div className="grid gap-4 sm:grid-cols-4">
+      {/* Two across on a phone, four on a laptop. Four across at 390px leaves
+          90px per tile, which is narrower than "გასახსნელად მზადაა". */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <StatTile icon={Users} label="აქტიური აბონენტი" value={totals.activeSubs} />
         <StatTile icon={Gauge} label="მომგებიანი კორპ." value={totals.healthy} />
         <StatTile
@@ -309,21 +312,23 @@ function BuildingRow({ row }: { row: Row }) {
 
   return (
     <div className="rounded-xl border p-4">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="truncate font-medium">{building.name}</p>
-          <p className="truncate text-xs text-muted-foreground">
-            {building.address || "-"}
-          </p>
-        </div>
-        <span
-          className={cn(
-            "shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium",
-            h.badge,
-          )}
-        >
-          {h.label}
-        </span>
+      {/* The status reads as an eyebrow ABOVE the name, not as a chip beside
+          it. As a `shrink-0` chip on the same line it could not give way, so a
+          long label like "გასახსნელად მზადაა" simply ran past the card edge and
+          was cut in half on every phone. */}
+      <span
+        className={cn(
+          "inline-block rounded-full px-2.5 py-0.5 text-xs font-medium",
+          h.badge,
+        )}
+      >
+        {h.label}
+      </span>
+      <div className="mt-2 min-w-0">
+        <p className="truncate font-medium">{building.name}</p>
+        <p className="truncate text-xs text-muted-foreground">
+          {building.address || "-"}
+        </p>
       </div>
 
       {/* Progress toward a viable route. */}
@@ -351,13 +356,18 @@ function BuildingRow({ row }: { row: Row }) {
       </div>
 
       {/* Admin control: nudge the waitlist, open a forming building, or undo an
-          accidental opening (closing is possible only with 0 active subscribers). */}
+          accidental opening (closing is possible only with 0 active subscribers).
+
+          One control per row on a phone, side by side from `sm` up. Sharing a
+          line, "კორპუსის გახსნა" needs more than half of a 390px screen, so
+          both buttons lost their last few characters; splitting the width
+          evenly does not help when neither half is wide enough. */}
       {(canNotify || canOpen || canClose) && (
-        <div className="mt-3 flex items-center justify-end gap-2 border-t pt-3">
+        <div className="mt-3 flex flex-col gap-2 border-t pt-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
           {canNotify && (
             <Button
               variant="ghost"
-              size="sm"
+              className="h-10 w-full sm:w-auto"
               disabled={sending}
               onClick={() => {
                 if (!composing) setMessage(DEFAULT_WAITLIST_MSG);
@@ -372,7 +382,11 @@ function BuildingRow({ row }: { row: Row }) {
             <AlertDialog>
               <AlertDialogTrigger
                 render={
-                  <Button variant="ghost" size="sm" disabled={busy}>
+                  <Button
+                    variant="ghost"
+                    className="h-10 w-full sm:w-auto"
+                    disabled={busy}
+                  >
                     გახსნის გაუქმება
                   </Button>
                 }
@@ -398,7 +412,10 @@ function BuildingRow({ row }: { row: Row }) {
             <AlertDialog>
               <AlertDialogTrigger
                 render={
-                  <Button size="sm" disabled={busy}>
+                  <Button
+                    className="h-10 w-full sm:w-auto"
+                    disabled={busy}
+                  >
                     <DoorOpen className="size-4" />
                     კორპუსის გახსნა
                   </Button>
@@ -459,41 +476,3 @@ function BuildingRow({ row }: { row: Row }) {
   );
 }
 
-function StatTile({
-  icon: Icon,
-  label,
-  value,
-  accent,
-}: {
-  icon: LucideIcon;
-  label: string;
-  value: React.ReactNode;
-  accent?: "primary" | "danger";
-}) {
-  return (
-    <Card>
-      <CardContent className="flex items-center gap-3 py-5">
-        <span
-          className={cn(
-            "grid size-11 shrink-0 place-items-center rounded-xl",
-            accent === "danger"
-              ? "bg-red-500/15 text-red-600 dark:text-red-400"
-              : accent === "primary"
-                ? "bg-primary/20 text-foreground"
-                : "bg-muted text-foreground",
-          )}
-        >
-          <Icon className="size-5" />
-        </span>
-        <div className="min-w-0">
-          <div className="font-heading text-3xl leading-none tracking-tight tabular-nums">
-            {value}
-          </div>
-          <div className="mt-1.5 text-xs uppercase tracking-wider text-muted-foreground">
-            {label}
-          </div>
-        </div>
-      </CardContent>
-    </Card>
-  );
-}

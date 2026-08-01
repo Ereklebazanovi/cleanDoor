@@ -26,12 +26,12 @@ import {
   formatDistance,
   nearestNeighborOrder,
 } from "@/lib/routing";
-import { formatGeorgianDate } from "@/lib/date";
+import { formatGeorgianDate, formatGeorgianTime } from "@/lib/date";
 import type { Geo, PickupFailReason } from "@/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 
 export default function StaffPage() {
   return (
@@ -45,6 +45,30 @@ function dayLabel(offset: number, day: Date): string {
   if (offset === 0) return "დღეს";
   if (offset === -1) return "გუშინ";
   return formatGeorgianDate(day);
+}
+
+/**
+ * What the courier actually needs to read: the entrance and the flat, without
+ * the street.
+ *
+ * `addressSnapshot` stores the full address on purpose, so a visit's history
+ * survives a later profile edit. But on this screen the street is already the
+ * group heading, so repeating it on all twelve rows of a building buries the
+ * only part that differs between them. On a phone it was worse than clutter:
+ * the long prefix pushed the flat number off the right edge, so the one thing
+ * the courier is looking for was the one thing clipped.
+ */
+function unitOf(snapshot: string, buildingAddress?: string): string {
+  const full = (snapshot ?? "").trim();
+  if (!full) return "-";
+  const street = buildingAddress?.trim();
+  if (street && full.startsWith(street)) {
+    const rest = full.slice(street.length).replace(/^[\s,·]+/, "");
+    if (rest) return rest;
+  }
+  // No match (a legacy doc, or an address typed by hand). Keep the whole thing
+  // rather than guess at a comma and risk hiding the flat number.
+  return full;
 }
 
 function Staff() {
@@ -207,11 +231,13 @@ function Staff() {
       )}
 
       {/* Day navigation */}
-      <div className="mb-4 flex items-center justify-between rounded-lg border bg-card px-2 py-1.5 shadow-sm">
+      {/* Day switcher. The arrows are 44px like everything else here: they were
+          28, which is a miss waiting to happen on a moving bus. */}
+      <div className="mb-4 flex items-center justify-between rounded-xl border bg-card px-1">
         <Button
           variant="ghost"
-          size="icon-sm"
           aria-label="წინა დღე"
+          className="size-11"
           onClick={() => setDayOffset((o) => o - 1)}
         >
           <ChevronLeft />
@@ -229,8 +255,8 @@ function Staff() {
         </span>
         <Button
           variant="ghost"
-          size="icon-sm"
           aria-label="შემდეგი დღე"
+          className="size-11"
           disabled={isToday}
           onClick={() => setDayOffset((o) => Math.min(0, o + 1))}
         >
@@ -270,35 +296,39 @@ function Staff() {
             </p>
           )}
           {route.map(({ buildingId, items, distanceKm }, index) => {
-            const geo = buildings.find((b) => b.id === buildingId)?.geo;
+            const building = buildings.find((b) => b.id === buildingId);
+            const geo = building?.geo;
             const allDone = items.every((p) => p.status !== "pending");
             const collapsed = allDone && !expandedDone[buildingId];
+            const settled = items.filter((i) => i.status !== "pending").length;
             return (
-            <Card key={buildingId} className={allDone ? "opacity-75" : undefined}>
-              <CardHeader className={collapsed ? "py-1" : "pb-3"}>
-                <CardTitle className="flex items-center gap-2 text-base">
+              <section
+                key={buildingId}
+                className={`overflow-hidden rounded-xl border bg-card ${allDone ? "opacity-70" : ""}`}
+              >
+                {/* Stop header: which building, how far, how much is left. */}
+                <div className="flex items-center gap-2 px-3 py-2.5">
                   <span
-                    className={`grid size-6 shrink-0 place-items-center rounded-full text-xs font-bold ${
+                    className={`grid size-7 shrink-0 place-items-center rounded-full font-num text-xs font-bold tabular-nums ${
                       allDone
-                        ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                        ? "bg-emerald-500/15 text-emerald-600"
                         : "bg-primary text-primary-foreground"
                     }`}
                   >
-                    {allDone ? <CheckCircle2 className="size-3.5" /> : index + 1}
+                    {allDone ? <CheckCircle2 className="size-4" /> : index + 1}
                   </span>
-                  <span className="min-w-0 flex-1 truncate">
-                    {buildingNames[buildingId] ?? buildingId ?? "უცნობი კორპუსი"}{" "}
-                    <span className="text-sm font-normal text-muted-foreground">
-                      ({items.filter((i) => i.status !== "pending").length}/
-                      {items.length})
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium">
+                      {buildingNames[buildingId] ?? buildingId ?? "უცნობი კორპუსი"}
+                    </span>
+                    <span className="font-num text-xs text-muted-foreground tabular-nums">
+                      {settled}/{items.length}
+                      {distanceKm !== null && !allDone && (
+                        <> · ~{formatDistance(distanceKm)}</>
+                      )}
                     </span>
                   </span>
-                  {distanceKm !== null && !allDone && (
-                    <span className="shrink-0 text-xs font-normal text-muted-foreground">
-                      ~{formatDistance(distanceKm)}
-                    </span>
-                  )}
-                  {allDone && (
+                  {allDone ? (
                     <button
                       type="button"
                       onClick={() =>
@@ -307,148 +337,175 @@ function Staff() {
                           [buildingId]: !s[buildingId],
                         }))
                       }
-                      className="shrink-0 text-xs font-medium text-muted-foreground underline-offset-2 hover:underline"
+                      className="grid h-11 shrink-0 place-items-center rounded-lg px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                     >
                       {collapsed ? "ნახვა" : "დაკეცვა"}
                     </button>
+                  ) : (
+                    geo && (
+                      <a
+                        href={`https://www.google.com/maps/dir/?api=1&destination=${geo.lat},${geo.lng}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        aria-label="ნავიგაცია კორპუსამდე"
+                        className="grid size-11 shrink-0 place-items-center rounded-lg border text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                      >
+                        <Navigation className="size-4" />
+                      </a>
+                    )
                   )}
-                  {geo && !allDone && (
-                    <a
-                      href={`https://www.google.com/maps/dir/?api=1&destination=${geo.lat},${geo.lng}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      aria-label="ნავიგაცია კორპუსამდე"
-                      className="grid size-8 shrink-0 place-items-center rounded-md border text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                    >
-                      <Navigation className="size-4" />
-                    </a>
-                  )}
-                </CardTitle>
-              </CardHeader>
-              {!collapsed && (
-              <CardContent className="grid gap-2">
-                {items.map((p) => (
-                  <div key={p.id} className="rounded-md border">
-                    <div className="flex items-center justify-between gap-3 p-3">
-                      <span className="flex min-w-0 items-center gap-2 text-sm">
-                        {p.status === "done" && (
-                          <CheckCircle2 className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                        )}
-                        {p.status === "failed" && (
-                          <XCircle className="size-4 shrink-0 text-red-500" />
-                        )}
-                        <span className="truncate">
-                          {p.addressSnapshot || "-"}
-                        </span>
-                      </span>
+                </div>
 
-                      {p.status === "done" ? (
-                        <span className="whitespace-nowrap text-sm font-medium text-emerald-600 dark:text-emerald-400">
-                          ✓ შესრულდა
-                        </span>
-                      ) : isToday ? (
-                        <span className="flex shrink-0 items-center gap-1.5">
-                          <Button
-                            size="sm"
-                            className="h-8 whitespace-nowrap px-2.5 text-xs"
-                            disabled={uploadingId === p.id}
-                            onClick={() => onComplete(p)}
+                {!collapsed && (
+                  <ul className="divide-y border-t">
+                    {items.map((p) => {
+                      const unit = unitOf(p.addressSnapshot, building?.address);
+                      const busy = uploadingId === p.id;
+
+                      /* A settled visit is a receipt: the flat and the time it
+                         happened, nothing to act on. Kept small so the stops
+                         that still need walking to stay the loudest thing. */
+                      if (p.status === "done") {
+                        return (
+                          <li
+                            key={p.id}
+                            className="flex items-center gap-2.5 px-3 py-2.5"
                           >
-                            {uploadingId === p.id
-                              ? "…"
-                              : p.status === "failed"
-                                ? "ხელახლა"
-                                : "შესრულდა"}
-                          </Button>
-                          {p.status === "pending" && (
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              aria-label="პრობლემის დაფიქსირება"
-                              onClick={() =>
-                                problemId === p.id
-                                  ? setProblemId(null)
-                                  : openProblem(p.id)
-                              }
-                            >
-                              <AlertTriangle className="size-3.5 text-amber-500" />
-                            </Button>
+                            <CheckCircle2 className="size-4 shrink-0 text-emerald-600" />
+                            <span className="min-w-0 flex-1 truncate font-num text-sm tabular-nums">
+                              {unit}
+                            </span>
+                            <span className="shrink-0 font-num text-sm text-muted-foreground tabular-nums">
+                              {p.completedAt
+                                ? formatGeorgianTime(p.completedAt)
+                                : "✓"}
+                            </span>
+                          </li>
+                        );
+                      }
+
+                      return (
+                        <li key={p.id} className="px-3 py-3">
+                          {/* The flat number is the headline. It is what the
+                              courier reads off the screen while walking up a
+                              stairwell, so it gets the numeral face and the
+                              full width instead of sharing a line with a
+                              button that used to crop it. */}
+                          <div className="flex items-baseline gap-2">
+                            {p.status === "failed" && (
+                              <XCircle className="size-4 shrink-0 self-center text-red-500" />
+                            )}
+                            <span className="min-w-0 flex-1 font-num text-base font-semibold tabular-nums">
+                              {unit}
+                            </span>
+                          </div>
+
+                          {p.status === "failed" && (
+                            <p className="mt-1 text-xs text-muted-foreground">
+                              {p.failReason
+                                ? FAIL_REASON_LABEL[p.failReason]
+                                : "უცნობი მიზეზი"}
+                              {p.note && <> · „{p.note}“</>}
+                            </p>
                           )}
-                        </span>
-                      ) : (
-                        <span className="text-xs text-muted-foreground">
-                          {p.status === "failed" ? "ვერ შესრულდა" : "დარჩა"}
-                        </span>
-                      )}
-                    </div>
 
-                    {/* Failed details */}
-                    {p.status === "failed" && (
-                      <div className="border-t bg-red-500/5 px-3 py-2 text-xs text-muted-foreground">
-                        მიზეზი:{" "}
-                        <span className="font-medium text-red-600 dark:text-red-400">
-                          {p.failReason
-                            ? FAIL_REASON_LABEL[p.failReason]
-                            : "უცნობი"}
-                        </span>
-                        {p.note && <> · „{p.note}“</>}
-                      </div>
-                    )}
+                          {isToday ? (
+                            /* 44px tall: this is tapped one-handed, in a
+                               stairwell, with the other hand full. */
+                            <div className="mt-2.5 flex gap-2">
+                              {/* Outline, not filled. A filled button per row
+                                  turned an evening's route into a wall of
+                                  nineteen black slabs; the flat number is what
+                                  the courier scans for, and it cannot compete
+                                  with that much ink. The target stays 44px. */}
+                              <Button
+                                variant="outline"
+                                className="h-11 flex-1"
+                                disabled={busy}
+                                onClick={() => onComplete(p)}
+                              >
+                                {busy
+                                  ? "…"
+                                  : p.status === "failed"
+                                    ? "ხელახლა"
+                                    : "შესრულდა"}
+                              </Button>
+                              {p.status === "pending" && (
+                                <Button
+                                  variant="outline"
+                                  aria-label="პრობლემის დაფიქსირება"
+                                  className="size-11 shrink-0"
+                                  onClick={() =>
+                                    problemId === p.id
+                                      ? setProblemId(null)
+                                      : openProblem(p.id)
+                                  }
+                                >
+                                  <AlertTriangle className="size-4 text-amber-500" />
+                                </Button>
+                              )}
+                            </div>
+                          ) : (
+                            <p className="mt-1 text-xs text-muted-foreground">
+                              {p.status === "failed" ? "ვერ შესრულდა" : "არ შესრულებულა"}
+                            </p>
+                          )}
 
-                    {/* Problem panel */}
-                    {problemId === p.id && p.status === "pending" && isToday && (
-                      <div className="grid gap-2 border-t bg-muted/40 p-3">
-                        <div className="flex flex-wrap gap-1.5">
-                          {(
-                            Object.entries(FAIL_REASON_LABEL) as [
-                              PickupFailReason,
-                              string,
-                            ][]
-                          ).map(([value, label]) => (
-                            <button
-                              key={value}
-                              type="button"
-                              onClick={() => setReason(value)}
-                              className={`rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
-                                reason === value
-                                  ? "border-transparent bg-foreground text-background"
-                                  : "bg-background text-muted-foreground hover:text-foreground"
-                              }`}
-                            >
-                              {label}
-                            </button>
-                          ))}
-                        </div>
-                        <Input
-                          placeholder="კომენტარი (არასავალდებულო)"
-                          value={note}
-                          maxLength={200}
-                          onChange={(e) => setNote(e.target.value)}
-                        />
-                        <div className="flex gap-2">
-                          <Button
-                            size="sm"
-                            variant="destructive"
-                            disabled={savingProblem}
-                            onClick={() => submitProblem(p)}
-                          >
-                            {savingProblem ? "…" : "დაფიქსირება: ვერ შესრულდა"}
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => setProblemId(null)}
-                          >
-                            გაუქმება
-                          </Button>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </CardContent>
-              )}
-            </Card>
+                          {/* Problem panel */}
+                          {problemId === p.id && p.status === "pending" && isToday && (
+                            <div className="mt-3 grid gap-2 rounded-lg bg-muted/50 p-3">
+                              <div className="flex flex-wrap gap-1.5">
+                                {(
+                                  Object.entries(FAIL_REASON_LABEL) as [
+                                    PickupFailReason,
+                                    string,
+                                  ][]
+                                ).map(([value, label]) => (
+                                  <button
+                                    key={value}
+                                    type="button"
+                                    onClick={() => setReason(value)}
+                                    className={`min-h-9 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
+                                      reason === value
+                                        ? "border-transparent bg-foreground text-background"
+                                        : "bg-background text-muted-foreground hover:text-foreground"
+                                    }`}
+                                  >
+                                    {label}
+                                  </button>
+                                ))}
+                              </div>
+                              <Input
+                                placeholder="კომენტარი (არასავალდებულო)"
+                                value={note}
+                                maxLength={200}
+                                onChange={(e) => setNote(e.target.value)}
+                              />
+                              <div className="flex gap-2">
+                                <Button
+                                  variant="destructive"
+                                  className="h-11 flex-1"
+                                  disabled={savingProblem}
+                                  onClick={() => submitProblem(p)}
+                                >
+                                  {savingProblem ? "…" : "ვერ შესრულდა"}
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  className="h-11"
+                                  onClick={() => setProblemId(null)}
+                                >
+                                  გაუქმება
+                                </Button>
+                              </div>
+                            </div>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </section>
             );
           })}
         </div>

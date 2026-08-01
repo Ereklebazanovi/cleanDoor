@@ -101,10 +101,19 @@ export async function POST(request: Request) {
     // the visits stopped and the admin sees who to chase. Without this write
     // the lapse would be invisible everywhere the stored status is trusted.
     if (!isPaidUp(subscription, now)) {
-      batch.update(sub.ref, { status: "past_due" });
+      // A client who asked to leave has not "fallen behind": they said so, and
+      // the paid month simply ran out. Closing them as `past_due` would put
+      // them in the chase-for-money list and send them a notice about renewing,
+      // which is the wrong thing to say to someone who already left.
+      const leaving = subscription.cancelAtPeriodEnd === true;
+      batch.update(sub.ref, {
+        status: leaving ? "canceled" : "past_due",
+      });
       queueNotification(
         userId,
-        "გამოწერის ვადა ამოიწურა. ვიზიტები დროებით შეჩერებულია, განახლება ერთი ღილაკითაა შესაძლებელი.",
+        leaving
+          ? "გამოწერა დასრულდა. მადლობა ნდობისთვის, დაბრუნება ნებისმიერ დროს შეგიძლიათ."
+          : "გამოწერის ვადა ამოიწურა. ვიზიტები დროებით შეჩერებულია, განახლება ერთი ღილაკითაა შესაძლებელი.",
       );
       expired++;
       skipped++;
@@ -119,7 +128,10 @@ export async function POST(request: Request) {
       left !== null &&
       left <= RENEWAL_NOTICE_DAYS &&
       subscription.paidUntil &&
-      subscription.renewalNoticeFor !== subscription.paidUntil
+      subscription.renewalNoticeFor !== subscription.paidUntil &&
+      // Not to someone who has already asked to leave. Nudging them to renew
+      // is arguing with a decision they have made and told us about.
+      subscription.cancelAtPeriodEnd !== true
     ) {
       batch.update(sub.ref, { renewalNoticeFor: subscription.paidUntil });
       queueNotification(

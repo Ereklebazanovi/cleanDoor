@@ -11,8 +11,21 @@ import type { AppNotification, Subscription, User } from "@/types";
 // firebase-admin needs the Node.js runtime (not Edge).
 export const runtime = "nodejs";
 
-type Action = "subscribe" | "renew" | "pause" | "resume";
-const ACTIONS: Action[] = ["subscribe", "renew", "pause", "resume"];
+type Action =
+  | "subscribe"
+  | "renew"
+  | "pause"
+  | "resume"
+  | "cancel"
+  | "uncancel";
+const ACTIONS: Action[] = [
+  "subscribe",
+  "renew",
+  "pause",
+  "resume",
+  "cancel",
+  "uncancel",
+];
 
 /**
  * Server-authoritative subscription mutations.
@@ -154,14 +167,38 @@ export async function POST(request: Request) {
           paidMonths: (current?.paidMonths ?? 0) + 1,
           paidUntil: nextPaidUntil(current, now),
           lastPaymentAt: nowISO,
+          ...(byAdmin ? { lastPaymentBy: callerUid } : {}),
         };
         // A fresh month means the previous "your month is ending" notice is
-        // spent, and a payment while paused also lifts the pause.
+        // spent, a payment while paused lifts the pause, and paying again is
+        // the plainest possible statement that the client is not leaving.
         write = {
           ...next,
           pausedAt: FieldValue.delete(),
           renewalNoticeFor: FieldValue.delete(),
+          cancelAtPeriodEnd: FieldValue.delete(),
         };
+        break;
+      }
+
+      case "cancel":
+      case "uncancel": {
+        if (!current) {
+          return NextResponse.json(
+            { error: "no_subscription" },
+            { status: 409 },
+          );
+        }
+        // ⚠️ Cancelling does NOT stop the visits today. The month is paid for
+        // and money is never returned, so ending the service on the spot would
+        // mean keeping both. `status` is untouched; only the renewal stops, and
+        // the daily generator closes the subscription when `paidUntil` passes.
+        const leaving = action === "cancel";
+        next = { ...current, cancelAtPeriodEnd: leaving };
+        if (!leaving) delete next.cancelAtPeriodEnd;
+        write = leaving
+          ? { ...next }
+          : { ...next, cancelAtPeriodEnd: FieldValue.delete() };
         break;
       }
 
@@ -230,6 +267,8 @@ export async function POST(request: Request) {
     renew: `თვე განახლდა ✅ სერვისი აქტიურია ${until}-მდე.`,
     pause: "სერვისი შეჩერდა 🌙 დაბრუნებისას ერთი ღილაკით განაახლებთ, პაუზის დღეები დაგიბრუნდებათ.",
     resume: `სერვისი განახლდა ✅ ხვალიდან ისევ ყოველდღე მოვალთ. ვადა: ${until}.`,
+    cancel: `გამოწერა აღარ განახლდება. ვიზიტები ${until}-მდე ჩვეულებრივ გაგრძელდება.`,
+    uncancel: `გამოწერა გრძელდება ✅ ვადა: ${until}.`,
   };
   try {
     const notification: AppNotification = {

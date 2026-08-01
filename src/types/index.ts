@@ -123,6 +123,22 @@ export interface Subscription {
   /** ISO instant of the last payment recorded (self-serve or admin). */
   lastPaymentAt?: string;
   /**
+   * Who recorded the last payment, when an admin did it on the client's behalf.
+   * Absent when the client paid for themselves. Under Plan B a human types the
+   * month in, so "who granted this" has to be answerable.
+   */
+  lastPaymentBy?: string;
+  /**
+   * The client has asked to stop, and the service runs out at `paidUntil`.
+   *
+   * NOT an immediate switch-off. They already paid for this month and money is
+   * never returned, so cutting the visits the moment they click would be taking
+   * the money and withdrawing the service. Visits continue exactly as before;
+   * what stops is the renewal. The daily generator turns this into `canceled`
+   * when the paid month finally runs out.
+   */
+  cancelAtPeriodEnd?: boolean;
+  /**
    * The `paidUntil` value the "your month is ending" notice was last sent for.
    * Keeps the daily generator from re-sending the same warning every morning.
    */
@@ -151,13 +167,12 @@ export interface Pickup {
   /** ISO 8601 date string (e.g. "2026-07-09T08:00:00.000Z"). */
   date: string;
   status: PickupStatus;
-  /**
-   * ⚠️ Photo proof was killed by the founders on 2026-07-30: making couriers
-   * photograph every door was needless friction. Nothing writes this any more
-   * and no screen reads it. It stays here, optional, only so documents created
-   * before that date still typecheck; drop it once the collection is clean.
-   */
-  photoUrl?: string;
+  /* ⚠️ `photoUrl` was removed on 2026-08-02. Photo proof was killed by the
+     founders on 2026-07-30; nothing has written it since, the seed stopped
+     emitting it, and no screen ever read it. Documents saved before that date
+     may still carry the field, which is harmless: Firestore does not validate
+     against this interface, and an extra key nobody reads costs nothing.
+     Do not reintroduce it without reopening that decision. */
   /** ISO timestamp of resolution (done OR failed): "შესრულებულია 09:14-ზე". */
   completedAt?: string;
   /** Set when status is "failed". */

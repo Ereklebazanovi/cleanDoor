@@ -116,34 +116,34 @@ export default function LandingPage() {
                 </p>
               </div>
 
-              {/* The tower, dissolving into the page rather than framed on it.
-                  `/tower.png` is a render with its studio background keyed out
-                  (flood filled inward from the border, feathered ~2px) then
-                  cropped to the subject plus a margin, 681x768. The
-                  transparency is what makes this work: it is what lets the
-                  disc sit behind the building and what lets the base dissolve
-                  with no edge to hide.
+              {/* The keyed tower, kept at the user's request.
+                  A dusk photograph was swapped in here when the site went
+                  dark and swapped straight back out: this cutout is what he
+                  wants and it is what sits well. The dusk crop is parked at
+                  `_wip/dusk-dark-crop.png` if it is ever wanted again.
 
-                  In this crop the building spans x 11.5% to 88.4% and its
-                  vertical corner is at 52.1%. The marker stays on one face.
+                  `/tower.png` is a render with its studio background flood
+                  filled away from the border and feathered ~2px, then cropped
+                  to the subject plus a margin, 681x768. In that crop the
+                  building spans x 11.5% to 88.4% and its vertical corner sits
+                  at 52.1%; the marker stays on one face.
 
-                  ⚠️ A real dusk photograph was tried here and reverted. Its
-                  content was better in every way (lit apartments, real
-                  weathering, evening) but it could not be presented without
-                  either a hard rectangle or a blurred fake edge, and bleeding
-                  it off the screen made it swamp the fold. The source and the
-                  crop are kept in `_wip/` because the idea is right and only
-                  the framing failed; solving it needs a photograph with sky on
-                  more than one side. */}
+                  On the dark ground it needs the OPPOSITE grade to the one it
+                  had on white. There it was pushed up in contrast to separate
+                  from the page; here the page is already black, so contrast is
+                  pulled back instead, or the white facade glares.
+
+                  Sepia is barely on. It sat at 0.14 while the ground was a
+                  warm near-black and the two matched; against a neutral black
+                  that same cast reads as a dirty photograph rather than as a
+                  lit one. The warmth belongs to the accent and the type now.
+                  The disc behind is `--muted`, a lift out of the black rather
+                  than a grey laid on white. */}
               <div className="relative mt-14 md:col-span-5 md:mt-0">
-                {/* The pale disc, behind the building, showing as one arc over
-                    its shoulder. Kept inside the column: overflowing right
-                    would risk the page scrolling sideways at exactly 1152px. */}
                 <div
                   aria-hidden
                   className="pointer-events-none absolute left-[62%] top-[-3%] aspect-square w-[62%] -translate-x-1/2 rounded-full bg-muted"
                 />
-
                 <Image
                   src="/tower.png"
                   alt=""
@@ -151,7 +151,7 @@ export default function LandingPage() {
                   height={768}
                   priority
                   sizes="(max-width: 767px) 92vw, 450px"
-                  className="mask-dissolve relative h-auto w-full contrast-[1.07] sepia-[0.12]"
+                  className="mask-dissolve relative h-auto w-full contrast-[0.9] brightness-[0.92] sepia-[0.05]"
                 />
 
                 <div className="absolute inset-0" aria-hidden>
@@ -162,17 +162,21 @@ export default function LandingPage() {
                       narrow for that to clear the screen edge, so the row
                       reverses and the card reads inward across the building
                       instead. */}
-                  {/* 34%, where the leader line runs in level with the
-                      balconies. */}
+                  {/* Back to 24% / 34%, the coordinates that belong to the
+                      tower crop: the leader line runs in level with the
+                      balconies there. The 58% / 52% pair was aimed at a lit
+                      window in the dusk photograph and means nothing here. */}
                   <div className="absolute left-[20%] top-[34%] flex -translate-y-1/2 flex-row-reverse items-center md:left-0 md:w-[24%] md:flex-row md:justify-end">
-                    {/* Card and shadow both pulled right back. The old
-                        rgba(0,0,0,0.4) was sized for a dark photograph; on a
-                        page that is now near white it read as a sticker. */}
-                    <div className="shrink-0 rounded-[3px] bg-card px-3 py-2.5 shadow-[0_10px_30px_-16px_rgba(28,27,25,0.35)] md:px-4 md:py-3.5">
-                      <div className="font-num text-[1.1rem] font-semibold leading-none text-foreground tabular-nums md:text-[1.5rem]">
+                    {/* A light chip, inverted against the page. `bg-card` is
+                        one step off a near-black ground, which would sink into
+                        a dark photograph and vanish; the marker has to read at
+                        a glance. No shadow either: a drop shadow does nothing
+                        on dark, it only muddies the edge. */}
+                    <div className="shrink-0 rounded-[3px] bg-foreground px-3 py-2.5 md:px-4 md:py-3.5">
+                      <div className="font-num text-[1.1rem] font-semibold leading-none text-background tabular-nums md:text-[1.5rem]">
                         {landing.phoneMock.time}
                       </div>
-                      <div className="mt-1.5 font-plate text-[0.48rem] leading-none tracking-[0.14em] text-muted-foreground md:mt-2 md:text-[0.56rem]">
+                      <div className="mt-1.5 font-plate text-[0.48rem] leading-none tracking-[0.14em] text-background/60 md:mt-2 md:text-[0.56rem]">
                         {landing.phoneMock.statusLabel}
                       </div>
                     </div>

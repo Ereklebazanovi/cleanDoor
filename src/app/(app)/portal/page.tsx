@@ -8,7 +8,6 @@ import {
   CalendarClock,
   CheckCircle2,
   Clock,
-  History,
   Hourglass,
   Moon,
   PackageOpen,
@@ -51,13 +50,7 @@ import { getNeighborCount } from "@/lib/waitlist";
 import type { Subscription, SubscriptionStatus } from "@/types";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Section } from "@/components/app-shell/Section";
 
 const STATUS_LABEL: Record<SubscriptionStatus, string> = {
   active: "აქტიური",
@@ -227,7 +220,11 @@ function Portal() {
             ? "სერვისი განახლდა. ხვალ ისევ მოვალთ."
             : action === "renew"
               ? `თვე განახლდა. ვადა: ${updated.paidUntil ? formatPaidUntil(updated.paidUntil) : "-"}.`
-              : "გამოწერა გააქტიურდა.",
+              : action === "cancel"
+                ? "გამოწერა აღარ განახლდება. ვადის ბოლომდე ყველაფერი ჩვეულებრივად გრძელდება."
+                : action === "uncancel"
+                  ? "გამოწერა გრძელდება."
+                  : "გამოწერა გააქტიურდა.",
       );
     } catch (e) {
       setSub(prev);
@@ -456,32 +453,19 @@ function Portal() {
 
       {/* შემდეგი ვიზიტი: ჩნდება მხოლოდ დღევანდელის შესრულების შემდეგ, რომ
           რიტმის განცდა დაიხუროს („მოწესრიგდა, ხვალ ისევ"). */}
+      {/* A quiet line, not a second card. This exists only to close the rhythm
+          ("done, and again tomorrow"); as a bordered panel with its own icon
+          tile it competed with the status card directly above it. */}
       {todayPickup?.status === "done" && subStatus === "active" && (
-        <div className="mt-4 flex items-start gap-4 rounded-2xl border bg-card p-5">
-          <div className="grid size-11 shrink-0 place-items-center rounded-xl bg-primary/15">
-            <CalendarClock className="size-5 text-foreground" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              შემდეგი ვიზიტი
-            </p>
-            <p className="mt-0.5 font-heading text-xl tracking-tight">
-              ხვალ, საღამოს
-            </p>
-            <p className="mt-1 text-sm text-muted-foreground">
-              თქვენი სივრცის სისუფთავე უზრუნველყოფილია.
-            </p>
-          </div>
-        </div>
+        <p className="mt-3 flex items-center gap-2 px-1 text-sm text-muted-foreground">
+          <CalendarClock className="size-4 shrink-0" />
+          შემდეგი ვიზიტი: <span className="font-medium text-foreground">ხვალ, საღამოს</span>
+        </p>
       )}
 
       {/* ── გამოწერა ── */}
-      <Card className="mt-4">
-        <CardHeader>
-          <CardTitle className="text-lg">გამოწერა</CardTitle>
-          <CardDescription>სერვისის მართვის პანელი.</CardDescription>
-        </CardHeader>
-        <CardContent className="grid gap-4">
+      <Section title="გამოწერა">
+        <div className="grid gap-4">
           {loadingSub ? (
             <div className="grid gap-3">
               <Skeleton className="h-5 w-40" />
@@ -551,7 +535,7 @@ function Portal() {
                   {requestingBags ? "…" : "პაკეტების მოთხოვნა"}
                 </Button>
               )}
-              {subStatus === "active" && (
+              {subStatus === "active" && !sub.cancelAtPeriodEnd && (
                 <Button variant="outline" disabled={busy} onClick={() => act("pause")}>
                   {busy ? "…" : "შვებულება (Pause)"}
                 </Button>
@@ -566,6 +550,50 @@ function Portal() {
                   {busy ? "…" : "გამოწერის აღდგენა"}
                 </Button>
               )}
+
+              {/* Leaving.
+                  A product that hides the exit is not premium, it is sticky,
+                  and the two read very differently to the person paying. This
+                  is deliberately the quietest control on the screen, but it is
+                  on the screen: `canceled` existed as a status with nothing in
+                  the app able to set it, so the only way out was to stop paying
+                  and wait to be marked overdue. */}
+              {sub.cancelAtPeriodEnd ? (
+                <div className="rounded-lg bg-muted px-3 py-2.5 text-sm">
+                  <p className="text-muted-foreground">
+                    გამოწერა აღარ განახლდება.
+                    {sub.paidUntil && (
+                      <>
+                        {" "}
+                        ვიზიტები{" "}
+                        <span className="font-medium text-foreground">
+                          {formatPaidUntil(sub.paidUntil)}-მდე
+                        </span>{" "}
+                        ჩვეულებრივ გაგრძელდება.
+                      </>
+                    )}
+                  </p>
+                  <Button
+                    variant="outline"
+                    className="mt-2.5 h-10"
+                    disabled={busy}
+                    onClick={() => act("uncancel")}
+                  >
+                    {busy ? "…" : "გამოწერის გაგრძელება"}
+                  </Button>
+                </div>
+              ) : (
+                (subStatus === "active" || subStatus === "paused") && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => act("cancel")}
+                    className="justify-self-start text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                  >
+                    გამოწერის გაუქმება
+                  </button>
+                )
+              )}
             </>
           ) : waitlisted ? (
             <div className="rounded-md bg-primary/10 px-3 py-2.5 text-sm text-foreground">
@@ -578,23 +606,19 @@ function Portal() {
             </Button>
           )}
           {error && <p className="text-sm text-destructive">{error}</p>}
-        </CardContent>
-      </Card>
+        </div>
+      </Section>
 
       {/* ── ისტორია ── */}
-      <Card className="mt-4">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-lg">
-            <History className="size-4 text-muted-foreground" />
-            ისტორია
-          </CardTitle>
-          <CardDescription>
-            ამ თვეში: <span className="font-semibold text-foreground tabular-nums">{monthDone}</span> ვიზიტი
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {/* კვირის ლენტი: ერთი მზერით ჩანს სისტემატურობა */}
-          <div className="mb-4 flex justify-between gap-1 rounded-xl bg-muted/60 p-3">
+      <Section
+        title="ისტორია"
+        description={`ამ თვეში: ${monthDone} ვიზიტი`}
+      >
+        <div>
+          {/* კვირის ლენტი: ერთი მზერით ჩანს სისტემატურობა.
+              Sat on a `bg-muted/60` panel, which is the "grey box on grey box"
+              the marketing pass removed everywhere else. Space separates it now. */}
+          <div className="mb-5 flex justify-between gap-1">
             {week.map((d) => (
               <div key={d.key} className="flex flex-col items-center gap-1.5">
                 <span
@@ -658,14 +682,14 @@ function Portal() {
           {!loadingPickups && pickups.length > 0 && (
             <Link
               href="/portal/history"
-              className="mt-3 flex items-center justify-center gap-1.5 rounded-lg border py-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground"
+              className="mt-4 flex h-11 items-center justify-center gap-1.5 rounded-lg border text-sm font-medium text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground"
             >
               სრული ისტორია
               <ArrowRight className="size-3.5" />
             </Link>
           )}
-        </CardContent>
-      </Card>
+        </div>
+      </Section>
     </div>
   );
 }

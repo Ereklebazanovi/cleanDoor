@@ -153,19 +153,21 @@
  * a picture hung on the page. Here the image has no edge at all: it simply
  * stops existing towards its margins.
  *
- * Bottom only, and ONLY EVER ON A KEYED CUTOUT.
+ * ⚠️ This is a DARK-GROUND technique and it was wrong on a light one.
  *
- * 🚨 This was briefly widened to fade all four sides so it could be used on a
- * dense photograph, and that is the one thing it must never do. On a cutout
- * the gradient uncovers real emptiness. On a full photograph it uncovers
- * nothing: it just blurs the outer band, which reads as a cheap soft-edge
- * effect and makes the image look pasted onto the page. If a real photograph
- * needs to lose its edges, the answer is a crop whose own sky reaches the page
- * colour, or an edge that runs off the screen, never this.
+ * On the near-white page it was used to fade a photograph's edges and it
+ * always looked pasted on, because fading a dark picture reveals WHITE: the
+ * eye reads a halo, an out-of-focus border, a mistake. Against a near-black
+ * page the same gradient reveals BLACK, so a lit facade falling away at its
+ * margins is just a facade falling into shadow, which is what evening
+ * actually looks like.
  *
- * Tuned against `/tower.png`, whose subject runs from 2% to 98% of the file:
- * the fade starts at 68% so roughly the bottom third of the building goes,
- * and completes at 96%, just above its base.
+ * Bottom only, because the subject is a KEYED CUTOUT (`/tower.png`): its
+ * sides are already transparent, so side gradients would mask nothing, and a
+ * top gradient would eat the roof. Only the base needs to stop existing.
+ *
+ * Tuned against that file, whose subject runs from 2% to 98% of its height:
+ * the fade opens at 68% and completes at 96%, just above the base.
  */
 .mask-dissolve {
   -webkit-mask-image: linear-gradient(to bottom, #000 68%, transparent 96%);
@@ -192,15 +194,37 @@
  * to mislead: the ink has been a near-black warm grey for some time, and the
  * ground is now a near-white.
  *
- * THE SYSTEM, as of 2026-07-31:
+ * THE SYSTEM, as of 2026-08-01. ⚠️ INVERTED: this is now a DARK product.
  *
- *   Ground     `--background`, a near white. One ground for the whole
- *              product. The marketing pages carry exactly two dark moments,
- *              the evening band and the footer, and nothing else deviates.
- *              No grey panels: a section is separated by space, not by tone.
- *   Ink        `--foreground` for headlines and primary actions,
- *              `--muted-foreground` for body. Black on near white is the
- *              sharpest edge available and the page is built on it.
+ * Why it flipped. Three people said the near-white page read as pale and
+ * ineffective, independently: the developer twice and then the founders. But
+ * the stronger reason is the one nobody asked for. The service is sold as
+ * "საღამოს სიმშვიდე" and the site was broad daylight from top to bottom, so
+ * the brand's central idea appeared nowhere in its own design.
+ *
+ * It also unblocked the photography. The dusk photograph was tried three times
+ * on white and failed three times (a masked edge blurred, a hard edge became a
+ * crude box, a full bleed swamped the fold). Every failure had one cause: a
+ * dark photograph on a light page always leaves a cut. On a dark ground its
+ * glass, concrete and twilight sky meet the page and the cut disappears, which
+ * leaves the lit windows as the brightest thing on the site. That is the brand
+ * stated in one image.
+ *
+ *   Ground     `--background`, a warm near-black. NOT #000: pure black is
+ *              harsh on screen and kills the warmth the brand is built on.
+ *              One ground for the whole product; sections are separated by
+ *              space, never by tone.
+ *   Ink        `--foreground`, a warm near-white, for headlines and primary
+ *              actions; `--muted-foreground` for body. Note both run brighter
+ *              than their light-mode counterparts were dark: text on a dark
+ *              ground needs more contrast to read, not less, and Georgian
+ *              thins out badly if it is under-weighted here.
+ *
+ * ⚠️ There is ONE theme. `next-themes` is a dependency but is deliberately not
+ * wired to a provider: a concierge brand does not need a theme switcher, and
+ * supporting two doubles the surface that has to be checked. The `.dark` class
+ * block that used to live below is gone for the same reason - these values ARE
+ * the dark values now.
  *   Accent     `--brand`, a deep oxblood, and it MEANS ONE THING: something
  *              is live right now. The pulsing dot on the hero tower, the
  *              status dot on the proof card. It is a mark, never a fill.
@@ -225,41 +249,136 @@
   /* A plate has no rounded corners. */
   --radius: 0rem;
 
-  /* One ground for the whole product, and it is near white.
-     The old plaster #EAE7E1 was a taupe, and it lost every argument it had:
-     it fought the black-and-white photography, it made the hero override it
-     with a cooler white (which then showed as a seam under the header), and
-     taupe was already rejected once. This keeps a whisper of warmth so it is
-     not a clinical white, and nothing more. */
+  /* Near-neutral black. The first attempt was #141311, a warm near-black, and
+     across a whole page that much red in the ground reads as brown rather than
+     as night.
+     Still not #000: pure black bands on gradients, smears on OLED, and turns
+     any panel above it into a visible hole. #0b0b0b is decisively black and
+     none of those things.
+     The warmth now lives only in the LIGHT - the type, the lit facade, the
+     accent - which is the right way round for an evening brand. */
+  --background: #0b0b0b;
+  --foreground: #f3f1ed;
+  /* One step up from the ground. A card is felt, not outlined. */
+  --card: #151514;
+  --card-foreground: #f3f1ed;
+  --popover: #151514;
+  --popover-foreground: #f3f1ed;
+
+  /* The primary action is now the lightest thing on the page. A white pill on
+     a near-black ground is the strongest CTA available, and it is the exact
+     inverse of the ink pill the light version ended on. */
+  --primary: #f3f1ed;
+  --primary-foreground: #0b0b0b;
+
+  /* Legacy brass. Both roles take the lit value now: on a dark ground the
+     bronze variant is invisible. Still retired from the marketing pages. */
+  --brass: #c4a274;
+  --brass-ink: #c4a274;
+  /* Deeper than the ground, for the rare surface that must recede
+     (the footer, the auth aside). */
+  --deep: #050505;
+
+  /* The accent, lit so it survives on black. The oxblood #6b2d36 the light
+     version used simply disappears here.
+     ⚠️ Deliberately a clay rose and NOT an amber: the hero photograph's lit
+     windows are amber, and an amber dot beside them would read as part of the
+     picture rather than as a live status mark. */
+  --brand: #c9827a;
+  --brand-ink: #c9827a;
+
+  /* One step off the ground, no more. Panels should be felt, not seen as
+     boxes stacked down the page. */
+  --secondary: #1a1a19;
+  --secondary-foreground: #f3f1ed;
+  --muted: #1a1a19;
+  /* Runs bright on purpose: 60% grey that reads as "secondary" on paper reads
+     as "unreadable" on black, especially in Georgian. Keeps a trace of warmth
+     so body copy does not go clinical against the neutral ground. */
+  --muted-foreground: #a5a29c;
+  --accent: #201f1e;
+  --accent-foreground: #f3f1ed;
+
+  --border: rgb(255 255 255 / 12%);
+  /* Brighter than `--border` on purpose. A border is decoration and can
+     whisper; a field edge is an affordance and has to be seen, and at the
+     border's 12% the /join form read as four floating labels. */
+  --input: rgb(255 255 255 / 22%);
+  --ring: #a8a199;
+
+  --chart-1: #f3f1ed;
+  --chart-2: #c4c2bd;
+  --chart-3: #a5a29c;
+  --chart-4: #6d6b66;
+  --chart-5: #383735;
+
+  --sidebar: #111110;
+  --sidebar-foreground: #f3f1ed;
+  --sidebar-primary: #f3f1ed;
+  --sidebar-primary-foreground: #0b0b0b;
+  --sidebar-accent: #1a1a19;
+  --sidebar-accent-foreground: #f3f1ed;
+  --sidebar-border: rgb(255 255 255 / 12%);
+  --sidebar-ring: #a8a199;
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+ * THE SIGNED-IN APP IS A SEPARATE SURFACE.
+ *
+ * The night palette above belongs to the marketing site, and it earns it: the
+ * brand sells "საღამოს სიმშვიდე" and the dusk photograph only works on a dark
+ * ground. But it lives on `:root`, so it reached every page, and `/portal`,
+ * `/staff` and `/admin` went black with it.
+ *
+ * That is the wrong instrument for the wrong job. The marketing site is a
+ * statement someone reads once; the app is a tool a client opens every evening
+ * and a courier stares at for an hour in a stairwell. Long working sessions,
+ * dense lists, tables, form fields and status colours all want a light ground,
+ * and green/red status chips tuned for paper turn muddy on black.
+ *
+ * So the app gets its own surface. These are not new values: they are the light
+ * palette the product already shipped and the founders already approved, kept
+ * here rather than deleted.
+ *
+ * Scoped by class rather than by route, and applied on `(app)/layout.tsx`, so
+ * one edit covers every signed-in screen and the marketing pages are untouched.
+ * Anything nested inside inherits, including portals rendered within the tree.
+ *
+ * ⚠️ Keep both palettes complete. A half-defined surface inherits the other
+ * half from the night ground, and the result is white text on white.
+ * ───────────────────────────────────────────────────────────────────────────── */
+.surface-app {
+  /* Softened for the app only. Zero radius is the landing's "plate" grammar and
+     it stays there; on a dense working screen every card, button and field is a
+     hard rectangle, which is what makes the dashboards feel like a console
+     rather than a product. */
+  --radius: 0.75rem;
+
   --background: #fbfaf8;
-  --foreground: #1c1b19; /* painted metal door */
+  --foreground: #1c1b19;
   --card: #ffffff;
   --card-foreground: #1c1b19;
   --popover: #ffffff;
   --popover-foreground: #1c1b19;
 
   --primary: #1c1b19;
-  --primary-foreground: #eae7e1;
+  --primary-foreground: #faf9f7;
 
-  /* The one warm accent. Rationed on purpose (see note above).
-     `brass` = bronze, dark enough to read as text on paper.
-     `brass-ink` = champagne, light enough to read on midnight surfaces. */
-  /* Door hardware. The only thing on the page allowed to catch light. */
-  --brass: #8a6c42;
-  --brass-ink: #c4a274;
-  /* Corridor shadow: the ground for thresholds and the deepest surfaces. */
+  /* Two values, two grounds, and the `-ink` half is NOT a duplicate: the plain
+     token is for this near-white surface, the `-ink` one is for the dark
+     surfaces that still appear inside the app (the "visit completed" card, the
+     auth brand panel). Setting both to the light-ground value is how the
+     completed-visit time goes dim, and both to the dark-ground value is how the
+     accent vanishes on white. */
+  --brass: #8a6c42; /* bronze, reads as text on near white */
+  --brass-ink: #c4a274; /* champagne, survives on ink */
   --deep: #2e2c28;
 
-  /* Deep oxblood. Chosen over bottle green on purpose: green plus a bag reads
-     as recycling, which is the one story this brand may never tell. Chosen
-     over deep blue because navy was already rejected as a palette.
-     `brand` sits on plaster and near white, `brand-ink` on the dark grounds. */
-  --brand: #6b2d36;
-  --brand-ink: #c08a84;
+  /* The accent means the same thing it means on the marketing site: something
+     is live right now. A mark, never a fill. */
+  --brand: #6b2d36; /* deep oxblood on near white */
+  --brand-ink: #c08a84; /* lifted, for the dark surfaces */
 
-  /* Lifted with the ground. Held one step apart from `--background` rather
-     than the four steps they used to be: panels should be felt, not seen as
-     grey boxes stacked down the page. */
   --secondary: #f2f0ec;
   --secondary-foreground: #1c1b19;
   --muted: #f2f0ec;
@@ -267,7 +386,7 @@
   --accent: #edebe6;
   --accent-foreground: #1c1b19;
 
-  --border: #e7e4dd; /* threshold stone, lightened with the ground */
+  --border: #e7e4dd;
   --input: #e7e4dd;
   --ring: #6b665e;
 
@@ -277,59 +396,23 @@
   --chart-4: #9d968b;
   --chart-5: #cfc9bf;
 
-  --sidebar: #eae7e1;
+  --sidebar: #ffffff;
   --sidebar-foreground: #1c1b19;
   --sidebar-primary: #1c1b19;
-  --sidebar-primary-foreground: #eae7e1;
-  --sidebar-accent: #ded9d1;
+  --sidebar-primary-foreground: #faf9f7;
+  --sidebar-accent: #f2f0ec;
   --sidebar-accent-foreground: #1c1b19;
-  --sidebar-border: #cfc9bf;
+  --sidebar-border: #e7e4dd;
   --sidebar-ring: #6b665e;
+
+  background-color: var(--background);
+  color: var(--foreground);
 }
-.dark {
-  --background: #171614;
-  --foreground: #e8e5df;
-  --card: #1f1e1b;
-  --card-foreground: #e8e5df;
-  --popover: #1f1e1b;
-  --popover-foreground: #e8e5df;
 
-  --primary: #e8e5df;
-  --primary-foreground: #171614;
-
-  /* On a dark ground both roles are the same lit brass. */
-  --brass: #c4a274;
-  --brass-ink: #c4a274;
-  --deep: #100f0e;
-
-  /* On a dark ground the oxblood has to be lit to survive, so both roles
-     take the lighter value. */
-  --brand: #c08a84;
-  --brand-ink: #c08a84;
-
-  --secondary: #2a2825;
-  --secondary-foreground: #e8e5df;
-  --muted: #2a2825;
-  --muted-foreground: #a19a8f;
-  --accent: #2a2825;
-  --accent-foreground: #e8e5df;
-
-  --border: rgb(255 255 255 / 13%);
-  --input: rgb(255 255 255 / 16%);
-  --ring: #a19a8f;
-
-  --chart-1: #e8e5df;
-  --chart-2: #c2bcb2;
-  --chart-3: #a19a8f;
-  --chart-4: #6b665e;
-  --chart-5: #46423b;
-
-  --sidebar: #1f1e1b;
-  --sidebar-foreground: #e8e5df;
-  --sidebar-primary: #e8e5df;
-  --sidebar-primary-foreground: #171614;
-  --sidebar-accent: #2a2825;
-  --sidebar-accent-foreground: #e8e5df;
-  --sidebar-border: rgb(255 255 255 / 13%);
-  --sidebar-ring: #a19a8f;
+/* The tokens above stop at the wrapper, but `body` took its colour from the
+   night `:root` before the wrapper existed. Without this, the strip revealed by
+   an overscroll bounce, and any area the content does not reach, stays black. */
+html:has(.surface-app),
+body:has(.surface-app) {
+  background-color: #fbfaf8;
 }

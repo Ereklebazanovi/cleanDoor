@@ -39,12 +39,18 @@ import type {
   UserRole,
 } from "@/types";
 import { Button } from "@/components/ui/button";
+import { Section } from "@/components/app-shell/Section";
 import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 
 const ROLE_LABEL: Record<UserRole, string> = {
   user: "აბონენტი",
@@ -202,13 +208,10 @@ function UserDetail() {
         </div>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid lg:grid-cols-2 lg:gap-x-8">
         {/* Profile */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-lg">პროფილი</CardTitle>
-          </CardHeader>
-          <CardContent>
+        <Section title="პროფილი" className="mt-6 lg:mt-0">
+          <div>
             <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
               <dt className="text-muted-foreground">ტელეფონი</dt>
               <dd>{user.phone || "-"}</dd>
@@ -219,15 +222,12 @@ function UserDetail() {
               <dt className="text-muted-foreground">მისამართი</dt>
               <dd>{user.address || "-"}</dd>
             </dl>
-          </CardContent>
-        </Card>
+          </div>
+        </Section>
 
         {/* Subscription */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-lg">გამოწერა</CardTitle>
-          </CardHeader>
-          <CardContent>
+        <Section title="გამოწერა">
+          <div>
             {sub ? (
               <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
                 <dt className="text-muted-foreground">სტატუსი</dt>
@@ -263,6 +263,18 @@ function UserDetail() {
                     <dd>{formatPaidUntil(sub.pausedAt)}</dd>
                   </>
                 )}
+                {/* A client on their way out. Worth surfacing: they still get
+                    visits, so nothing looks wrong anywhere else until the month
+                    ends and they are simply gone. */}
+                {sub.cancelAtPeriodEnd && (
+                  <>
+                    <dt className="text-muted-foreground">გაუქმება</dt>
+                    <dd className="text-amber-700">
+                      აღარ განახლდება
+                      {sub.paidUntil && ` · ${formatPaidUntil(sub.paidUntil)}`}
+                    </dd>
+                  </>
+                )}
                 <dt className="text-muted-foreground">გეგმა</dt>
                 <dd>{sub.planId === "daily" ? "ყოველდღიური სერვისი" : sub.planId}</dd>
                 <dt className="text-muted-foreground">გადახდილი თვე</dt>
@@ -289,52 +301,75 @@ function UserDetail() {
                 here. One button, because one month is the only thing sold. */}
             {user.role === "user" && (
               <div className="mt-4 flex flex-wrap items-center gap-3 border-t pt-4">
-                <Button
-                  size="sm"
-                  disabled={renewing}
-                  onClick={onRecordPayment}
-                >
-                  {renewing
-                    ? "…"
-                    : sub
-                      ? `გადახდა დაფიქსირდა (+${CYCLE_DAYS} დღე)`
-                      : `გამოწერის გახსნა (${CYCLE_DAYS} დღე)`}
-                </Button>
+                {/* Confirmed, not one-tap. This button grants a month of paid
+                    service and nothing undoes it: money never comes back, so a
+                    misplaced tap is a month given away with no way to reverse
+                    it. Who pressed it is recorded on the subscription. */}
+                <AlertDialog>
+                  <AlertDialogTrigger
+                    render={
+                      <Button className="h-11" disabled={renewing}>
+                        {renewing
+                          ? "…"
+                          : sub
+                            ? `გადახდა დაფიქსირდა (+${CYCLE_DAYS} დღე)`
+                            : `გამოწერის გახსნა (${CYCLE_DAYS} დღე)`}
+                      </Button>
+                    }
+                  />
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>
+                        დავადასტუროთ გადახდა?
+                      </AlertDialogTitle>
+                      <AlertDialogDescription>
+                        „{user.name}“-ს დაემატება {CYCLE_DAYS} დღე
+                        {sub?.paidUntil ? " დარჩენილ დღეებზე" : ""}. დარწმუნდით,
+                        რომ თანხა ნამდვილად შემოვიდა. მოქმედება უკან არ ბრუნდება.
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>გაუქმება</AlertDialogCancel>
+                      <AlertDialogAction onClick={onRecordPayment}>
+                        დადასტურება
+                      </AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
                 <span className="text-xs text-muted-foreground">
                   ფული არ ბრუნდება. დარჩენილი დღეები ახალ თვეს ემატება.
                 </span>
               </div>
             )}
-          </CardContent>
-        </Card>
+          </div>
+        </Section>
       </div>
 
       {/* Inventory */}
-      <Card className="mt-4">
-        <CardHeader>
-          <CardTitle className="text-lg">
-            პაკეტების მარაგი{" "}
-            <span
-              className={`ml-1 rounded-full px-2.5 py-0.5 text-sm font-semibold ${
-                (inventory?.bags ?? 0) <= 5
-                  ? "bg-amber-500/15 text-amber-600 dark:text-amber-400"
-                  : "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
-              }`}
-            >
-              {inventory?.bags ?? 0}
-            </span>
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-wrap items-center gap-2">
+      <Section
+        title="პაკეტების მარაგი"
+        action={
+          <span
+            className={`rounded-full px-2.5 py-0.5 text-sm font-semibold ${
+              (inventory?.bags ?? 0) <= 5
+                ? "bg-amber-500/15 text-amber-600"
+                : "bg-emerald-500/15 text-emerald-700"
+            }`}
+          >
+            {inventory?.bags ?? 0}
+          </span>
+        }
+      >
+        <div className="flex flex-wrap items-center gap-2">
           <Button
-            size="sm"
+            className="h-11"
             disabled={adjusting}
             onClick={() => onAdjust(30)}
           >
             შეკვრა მიწოდებულია (+30)
           </Button>
           <Button
-            size="sm"
+            className="h-11"
             variant="outline"
             disabled={adjusting || (inventory?.bags ?? 0) === 0}
             onClick={() => onAdjust(-1)}
@@ -357,21 +392,15 @@ function UserDetail() {
             აბონენტს პორტალიდან შეუძლია ახალი პაკეტების მოთხოვნა. ახალი შეკვრის
             მიწოდების შემდეგ, დააფიქსირეთ ბალანსის შევსება (+30) აქ.
           </p>
-        </CardContent>
-      </Card>
+        </div>
+      </Section>
 
       {/* Pickup history */}
-      <Card className="mt-4">
-        <CardHeader>
-          <CardTitle className="text-lg">
-            ვიზიტების ისტორია{" "}
-            <span className="text-sm font-normal text-muted-foreground">
-              ({stats.done} ✓{stats.failed > 0 && ` · ${stats.failed} ✖`} ·
-              სულ {stats.total})
-            </span>
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
+      <Section
+        title="ვიზიტების ისტორია"
+        description={`${stats.done} შესრულებული${stats.failed > 0 ? ` · ${stats.failed} ვერ შესრულდა` : ""} · სულ ${stats.total}`}
+      >
+        <div>
           {pickups.length === 0 ? (
             <p className="text-sm text-muted-foreground">
               ისტორია ცარიელია.
@@ -404,8 +433,8 @@ function UserDetail() {
               ))}
             </ul>
           )}
-        </CardContent>
-      </Card>
+        </div>
+      </Section>
     </div>
   );
 }

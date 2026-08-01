@@ -10,7 +10,7 @@ export default function AdminUsersPage() {
       <div className="p-4 md:p-8">
         <PageHeading
           title="კლიენტები"
-          description="აბონენტები და მოლოდინის სიის წევრები. პერსონალი იმართება პარამეტრებიდან."
+          description="სია დალაგებულია პრიორიტეტით: ჯერ ისინი, ვისაც ვადა გაუვიდა. პერსონალი იმართება პარამეტრებიდან."
         />
         <UsersManager />
       </div>
