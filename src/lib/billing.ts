@@ -17,6 +17,7 @@
  * Pure functions with no Firebase import, so the API routes and the client
  * screens share one definition of "paid up" instead of two that drift.
  */
+import { formatGeorgianDate } from "@/lib/date";
 import type { Subscription, SubscriptionStatus } from "@/types";
 
 /**
@@ -121,8 +122,5 @@ export function resumedPaidUntil(
 
 /** Georgian date for the end of the paid month, e.g. "12 სექტემბერი". */
 export function formatPaidUntil(iso: string): string {
-  return new Date(iso).toLocaleDateString("ka-GE", {
-    day: "numeric",
-    month: "long",
-  });
+  return formatGeorgianDate(iso);
 }

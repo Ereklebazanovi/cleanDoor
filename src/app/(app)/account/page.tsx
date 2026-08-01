@@ -20,6 +20,7 @@ import { getBuilding, type BuildingWithId } from "@/lib/buildings";
 import { updateMyProfile } from "@/lib/users";
 import { subscribeSubscription } from "@/lib/subscriptions";
 import { effectiveStatus, formatPaidUntil } from "@/lib/billing";
+import { formatGeorgianMonthYear } from "@/lib/date";
 import { subscribeInventory } from "@/lib/inventory";
 import type {
   Inventory,
@@ -119,10 +120,7 @@ function Account() {
   }, [firebaseUser]);
 
   const memberSince = firebaseUser?.metadata?.creationTime
-    ? new Date(firebaseUser.metadata.creationTime).toLocaleDateString("ka-GE", {
-        month: "long",
-        year: "numeric",
-      })
+    ? formatGeorgianMonthYear(firebaseUser.metadata.creationTime)
     : null;
 
   const isUser = profile?.role === "user";

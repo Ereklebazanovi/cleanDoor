@@ -24,6 +24,11 @@ import {
   effectiveStatus,
   formatPaidUntil,
 } from "@/lib/billing";
+import {
+  formatGeorgianDate,
+  formatGeorgianDateShort,
+  formatGeorgianTime,
+} from "@/lib/date";
 import { subscribeMyPickups, FAIL_REASON_LABEL, type PickupWithId } from "@/lib/pickups";
 import { subscribeInventory, adjustBags } from "@/lib/inventory";
 import { getBuildings } from "@/lib/buildings";
@@ -339,10 +344,7 @@ function UserDetail() {
           {inventory?.updatedAt && (
             <span className="text-xs text-muted-foreground">
               განახლდა:{" "}
-              {new Date(inventory.updatedAt).toLocaleDateString("ka-GE", {
-                day: "numeric",
-                month: "short",
-              })}
+              {formatGeorgianDateShort(inventory.updatedAt)}
             </span>
           )}
           <p className="w-full text-xs text-muted-foreground">
@@ -382,19 +384,11 @@ function UserDetail() {
                   ) : (
                     <Clock className="size-4 shrink-0 text-muted-foreground" />
                   )}
-                  <span className="flex-1">
-                    {new Date(p.date).toLocaleDateString("ka-GE", {
-                      day: "numeric",
-                      month: "long",
-                    })}
-                  </span>
+                  <span className="flex-1">{formatGeorgianDate(p.date)}</span>
                   <span className="text-xs text-muted-foreground">
                     {p.status === "done"
                       ? p.completedAt
-                        ? new Date(p.completedAt).toLocaleTimeString("ka-GE", {
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          })
+                        ? formatGeorgianTime(p.completedAt)
                         : "შესრულებულია"
                       : p.status === "failed"
                         ? `${p.failReason ? FAIL_REASON_LABEL[p.failReason] : "ვერ შესრულდა"}${p.note ? ` · „${p.note}"` : ""}`

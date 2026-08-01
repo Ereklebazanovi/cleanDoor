@@ -8,6 +8,7 @@ import {
   markAllRead,
   type NotificationWithId,
 } from "@/lib/notifications";
+import { formatGeorgianDateShort, formatGeorgianTime } from "@/lib/date";
 import type { NotificationType } from "@/types";
 import { cn } from "@/lib/utils";
 
@@ -28,13 +29,8 @@ function when(iso: string): string {
   const d = new Date(iso);
   const today = new Date();
   const sameDay = d.toDateString() === today.toDateString();
-  const time = d.toLocaleTimeString("ka-GE", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-  return sameDay
-    ? time
-    : `${d.toLocaleDateString("ka-GE", { day: "numeric", month: "short" })}, ${time}`;
+  const time = formatGeorgianTime(d);
+  return sameDay ? time : `${formatGeorgianDateShort(d)}, ${time}`;
 }
 
 export function NotificationsBell() {

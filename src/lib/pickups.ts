@@ -8,6 +8,7 @@ import {
   doc,
   updateDoc,
 } from "firebase/firestore";
+import { formatGeorgianTime } from "@/lib/date";
 import { auth, db } from "@/lib/firebase";
 import { notify } from "@/lib/notifications";
 import type { Pickup, PickupFailReason } from "@/types";
@@ -107,10 +108,7 @@ export async function markPickupDone(pickup: PickupWithId): Promise<void> {
     completedAt,
   });
 
-  const time = new Date(completedAt).toLocaleTimeString("ka-GE", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  const time = formatGeorgianTime(completedAt);
   void notify(
     pickup.userId,
     "pickup_done",

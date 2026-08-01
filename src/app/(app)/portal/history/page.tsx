@@ -10,6 +10,12 @@ import {
   FAIL_REASON_LABEL,
   type PickupWithId,
 } from "@/lib/pickups";
+import {
+  formatGeorgianDate,
+  formatGeorgianDayWeekday,
+  formatGeorgianMonthYear,
+  formatGeorgianTime,
+} from "@/lib/date";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
@@ -23,26 +29,17 @@ const FILTERS: { key: Filter; label: string }[] = [
 
 function timeOf(iso?: string): string | null {
   if (!iso) return null;
-  return new Date(iso).toLocaleTimeString("ka-GE", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  return formatGeorgianTime(iso);
 }
 
 function dayOf(iso: string): string {
-  return new Date(iso).toLocaleDateString("ka-GE", {
-    day: "numeric",
-    weekday: "long",
-  });
+  return formatGeorgianDayWeekday(iso);
 }
 
-/** "2026 ივლისი" style month heading from a YYYY-MM key. */
+/** "ივლისი 2026" style month heading from a YYYY-MM key. */
 function monthLabel(key: string): string {
   const [y, m] = key.split("-").map(Number);
-  return new Date(y, m - 1, 1).toLocaleDateString("ka-GE", {
-    month: "long",
-    year: "numeric",
-  });
+  return formatGeorgianMonthYear(new Date(y, m - 1, 1));
 }
 
 export default function HistoryPage() {
@@ -108,10 +105,7 @@ function FullHistory() {
 
   const lastDoneLabel = useMemo(() => {
     if (!stats.lastDoneISO) return null;
-    return new Date(stats.lastDoneISO).toLocaleDateString("ka-GE", {
-      day: "numeric",
-      month: "long",
-    });
+    return formatGeorgianDate(stats.lastDoneISO);
   }, [stats.lastDoneISO]);
 
   return (

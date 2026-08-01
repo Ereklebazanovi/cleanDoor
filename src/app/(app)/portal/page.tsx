@@ -33,6 +33,11 @@ import {
   RENEWAL_NOTICE_DAYS,
 } from "@/lib/billing";
 import {
+  formatGeorgianDate,
+  formatGeorgianTime,
+  formatGeorgianWeekday,
+} from "@/lib/date";
+import {
   subscribeMyPickups,
   todayBoundsUTC,
   FAIL_REASON_LABEL,
@@ -70,17 +75,11 @@ const STATUS_CLASS: Record<SubscriptionStatus, string> = {
 
 function timeOf(iso?: string): string | null {
   if (!iso) return null;
-  return new Date(iso).toLocaleTimeString("ka-GE", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  return formatGeorgianTime(iso);
 }
 
 function dateOf(iso: string): string {
-  return new Date(iso).toLocaleDateString("ka-GE", {
-    day: "numeric",
-    month: "long",
-  });
+  return formatGeorgianDate(iso);
 }
 
 /** Warm, time-of-day greeting. Evening is the brand's home turf. */
@@ -173,7 +172,9 @@ function Portal() {
       const key = d.toISOString().slice(0, 10);
       return {
         key,
-        label: d.toLocaleDateString("ka-GE", { weekday: "short" }),
+        // UTC, because the cell's key is a UTC day. Reading the local weekday
+        // for a UTC-keyed date labels the wrong column near midnight.
+        label: formatGeorgianWeekday(d, { short: true, utc: true }),
         status: byDay.get(key) ?? null,
       };
     });

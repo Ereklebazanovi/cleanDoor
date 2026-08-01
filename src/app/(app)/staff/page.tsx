@@ -26,6 +26,7 @@ import {
   formatDistance,
   nearestNeighborOrder,
 } from "@/lib/routing";
+import { formatGeorgianDate } from "@/lib/date";
 import type { Geo, PickupFailReason } from "@/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -43,7 +44,7 @@ export default function StaffPage() {
 function dayLabel(offset: number, day: Date): string {
   if (offset === 0) return "დღეს";
   if (offset === -1) return "გუშინ";
-  return day.toLocaleDateString("ka-GE", { day: "numeric", month: "long" });
+  return formatGeorgianDate(day);
 }
 
 function Staff() {

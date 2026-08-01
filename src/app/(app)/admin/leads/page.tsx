@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { AuthGate } from "@/components/AuthGate";
 import { PageHeading } from "@/components/app-shell/PageHeading";
+import { formatGeorgianNumericDate } from "@/lib/date";
 import {
   LEAD_SOURCE_LABEL,
   subscribeLeads,
@@ -137,7 +138,7 @@ function Leads() {
                       </TableCell>
                       <TableCell>{lead.address}</TableCell>
                       <TableCell className="whitespace-nowrap text-muted-foreground">
-                        {new Date(lead.createdAt).toLocaleDateString("ka-GE")}
+                        {formatGeorgianNumericDate(lead.createdAt)}
                       </TableCell>
                     </TableRow>
                     );

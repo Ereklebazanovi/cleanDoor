@@ -28,6 +28,7 @@ import {
   subscribeOpenBagRequests,
   type BagRequestWithId,
 } from "@/lib/bagRequests";
+import { formatGeorgianDate } from "@/lib/date";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -149,7 +150,7 @@ function Dashboard() {
         <StatTile icon={Users} label="კლიენტი" value={userCount} />
         <StatTile
           icon={Truck}
-          label={`ვიზიტი · დღეს, ${new Date().toLocaleDateString("ka-GE", { day: "numeric", month: "long" })}`}
+          label={`ვიზიტი · დღეს, ${formatGeorgianDate(new Date())}`}
           value={`${done}/${todayPickups.length}`}
         />
       </div>
