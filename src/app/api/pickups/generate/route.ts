@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
+import { daysLeft, formatPaidUntil, isPaidUp, RENEWAL_NOTICE_DAYS } from "@/lib/billing";
 import { getAdmin } from "@/lib/firebaseAdmin";
-import type { Pickup, User } from "@/types";
+import type { AppNotification, Pickup, Subscription, User } from "@/types";
 
 export const runtime = "nodejs";
 
@@ -9,6 +10,12 @@ export const runtime = "nodejs";
  * will later fill). Creates one `pending` pickup per active subscriber for
  * today. Idempotent: the pickup id is `{userId}_{YYYY-MM-DD}` (UTC), so
  * re-running skips users who already have today's pickup.
+ *
+ * 💳 It is also where the billing month is enforced, for one reason: nothing
+ * else runs on a schedule. A subscription cannot notice its own expiry, so an
+ * `active` document quietly outlives its payment until something looks at it.
+ * The daily run is that something. It flips lapsed subscriptions to `past_due`
+ * before planning the route, and warns the ones about to lapse.
  */
 export async function POST(request: Request) {
   const token = (request.headers.get("authorization") ?? "").replace(
@@ -66,10 +73,62 @@ export async function POST(request: Request) {
 
   let created = 0;
   let skipped = 0;
+  let expired = 0;
+  let reminded = 0;
   const batch = admin.db.batch();
+
+  /** Queue an in-app notification inside the same batch as the state change. */
+  const queueNotification = (
+    userId: string,
+    body: AppNotification["body"],
+  ) => {
+    const notification: AppNotification = {
+      userId,
+      type: "subscription",
+      body,
+      createdAt: dateISO,
+      read: false,
+    };
+    batch.set(admin.db.collection("notifications").doc(), notification);
+  };
 
   for (const sub of activeSubs.docs) {
     const userId = sub.id;
+    const subscription = sub.data() as Subscription;
+
+    // 💳 The paid month, checked before anything else. An expired subscriber is
+    // marked `past_due` here rather than merely skipped, so the client sees why
+    // the visits stopped and the admin sees who to chase. Without this write
+    // the lapse would be invisible everywhere the stored status is trusted.
+    if (!isPaidUp(subscription, now)) {
+      batch.update(sub.ref, { status: "past_due" });
+      queueNotification(
+        userId,
+        "გამოწერის ვადა ამოიწურა. ვიზიტები დროებით შეჩერებულია, განახლება ერთი ღილაკითაა შესაძლებელი.",
+      );
+      expired++;
+      skipped++;
+      continue;
+    }
+
+    // The renewal is manual, so the reminder is the only thing standing between
+    // a happy client and a silent lapse. `renewalNoticeFor` pins it to the
+    // month it belongs to, so the daily run cannot repeat it every morning.
+    const left = daysLeft(subscription, now);
+    if (
+      left !== null &&
+      left <= RENEWAL_NOTICE_DAYS &&
+      subscription.paidUntil &&
+      subscription.renewalNoticeFor !== subscription.paidUntil
+    ) {
+      batch.update(sub.ref, { renewalNoticeFor: subscription.paidUntil });
+      queueNotification(
+        userId,
+        `გამოწერის ვადა იწურება ${formatPaidUntil(subscription.paidUntil)}-ს. განაახლეთ, რომ საღამოს სიმშვიდე არ შეწყდეს.`,
+      );
+      reminded++;
+    }
+
     const pickupRef = admin.db.collection("pickups").doc(`${userId}_${dayKey}`);
 
     const [userSnap, existing] = await Promise.all([
@@ -100,5 +159,5 @@ export async function POST(request: Request) {
   }
 
   await batch.commit();
-  return NextResponse.json({ created, skipped });
+  return NextResponse.json({ created, skipped, expired, reminded });
 }

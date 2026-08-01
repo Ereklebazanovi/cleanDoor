@@ -118,8 +118,15 @@ function Dashboard() {
     setGenBusy(true);
     setGenResult(null);
     try {
-      const { created, skipped } = await generateTodayPickups();
-      setGenResult(`✅ შეიქმნა ${created}, გამოტოვდა ${skipped}.`);
+      const { created, skipped, expired, reminded } =
+        await generateTodayPickups();
+      // The same run enforces the billing month, so it reports what it found:
+      // silence about a lapsed client is how an unpaid month goes unnoticed.
+      setGenResult(
+        `✅ შეიქმნა ${created}, გამოტოვდა ${skipped}.` +
+          (expired ? ` ვადა ამოეწურა: ${expired}.` : "") +
+          (reminded ? ` შეხსენება გაეგზავნა: ${reminded}.` : ""),
+      );
       toast.success(`დღის ვიზიტები მზადაა: ${created} ახალი.`);
     } catch (err) {
       toast.error(
@@ -263,7 +270,8 @@ function Dashboard() {
         <CardHeader>
           <CardTitle className="text-lg">დღის ვიზიტების გენერაცია</CardTitle>
           <CardDescription>
-            ქმნის დღევანდელ ვიზიტებს ყველა აქტიური აბონენტისთვის.
+            ქმნის დღევანდელ ვიზიტებს ყველა აქტიური აბონენტისთვის. ამავე დროს
+            ამოწმებს გამოწერების ვადას და აგზავნის შეხსენებებს.
             (მალე ეს პროცესი ავტომატურად შესრულდება ყოველ დილით).
           </CardDescription>
         </CardHeader>

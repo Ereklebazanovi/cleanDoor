@@ -19,6 +19,7 @@ import { useAuth } from "@/context/AuthContext";
 import { getBuilding, type BuildingWithId } from "@/lib/buildings";
 import { updateMyProfile } from "@/lib/users";
 import { subscribeSubscription } from "@/lib/subscriptions";
+import { effectiveStatus, formatPaidUntil } from "@/lib/billing";
 import { subscribeInventory } from "@/lib/inventory";
 import type {
   Inventory,
@@ -312,11 +313,21 @@ function Account() {
             ) : sub ? (
               <>
                 <div className="flex flex-wrap items-center gap-2">
+                  {/* Derived, not stored: a lapsed month keeps saying "active"
+                      until the daily generator repairs it. See lib/billing. */}
                   <span
-                    className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${STATUS_CLASS[sub.status]}`}
+                    className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${STATUS_CLASS[effectiveStatus(sub)]}`}
                   >
-                    {STATUS_LABEL[sub.status]}
+                    {STATUS_LABEL[effectiveStatus(sub)]}
                   </span>
+                  {sub.paidUntil && (
+                    <span className="text-sm text-muted-foreground">
+                      ვადა:{" "}
+                      <span className="font-medium text-foreground">
+                        {formatPaidUntil(sub.paidUntil)}
+                      </span>
+                    </span>
+                  )}
                   <span className="text-sm text-muted-foreground">
                     გადახდილი:{" "}
                     <span className="font-medium text-foreground tabular-nums">

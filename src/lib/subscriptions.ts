@@ -33,15 +33,20 @@ export function subscribeAllSubscriptions(
   );
 }
 
-export type SubscriptionAction = "subscribe" | "pause" | "resume";
+export type SubscriptionAction = "subscribe" | "renew" | "pause" | "resume";
 
 /**
  * Invoke a server-authoritative subscription action. Sends the user's ID token
  * to `/api/subscription`, which mutates Firestore via the Admin SDK. The live
  * `subscribeSubscription` listener reflects the change automatically.
+ *
+ * `uid` acts on somebody else's subscription and is admin-only, verified on the
+ * server against `users/{uid}.role`. That is how a paid-by-transfer month gets
+ * recorded until the bank calls the webhook itself.
  */
 export async function runSubscriptionAction(
   action: SubscriptionAction,
+  uid?: string,
 ): Promise<Subscription> {
   const user = auth.currentUser;
   if (!user) throw new Error("არ ხართ ავტორიზებული.");
@@ -53,7 +58,7 @@ export async function runSubscriptionAction(
       "Content-Type": "application/json",
       Authorization: `Bearer ${token}`,
     },
-    body: JSON.stringify({ action }),
+    body: JSON.stringify(uid ? { action, uid } : { action }),
   });
 
   if (!res.ok) {

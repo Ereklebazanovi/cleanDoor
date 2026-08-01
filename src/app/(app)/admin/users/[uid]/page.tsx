@@ -14,7 +14,16 @@ import {
 import { AuthGate } from "@/components/AuthGate";
 import { BrandLoader } from "@/components/app-shell/BrandLoader";
 import { subscribeUser, type UserWithId } from "@/lib/users";
-import { subscribeSubscription } from "@/lib/subscriptions";
+import {
+  runSubscriptionAction,
+  subscribeSubscription,
+} from "@/lib/subscriptions";
+import {
+  CYCLE_DAYS,
+  daysLeft,
+  effectiveStatus,
+  formatPaidUntil,
+} from "@/lib/billing";
 import { subscribeMyPickups, FAIL_REASON_LABEL, type PickupWithId } from "@/lib/pickups";
 import { subscribeInventory, adjustBags } from "@/lib/inventory";
 import { getBuildings } from "@/lib/buildings";
@@ -71,6 +80,7 @@ function UserDetail() {
   const [buildingNames, setBuildingNames] = useState<Record<string, string>>({});
   const [inventory, setInventory] = useState<Inventory | null>(null);
   const [adjusting, setAdjusting] = useState(false);
+  const [renewing, setRenewing] = useState(false);
 
   useEffect(() => {
     getBuildings()
@@ -110,6 +120,34 @@ function UserDetail() {
       toast.error("ვერ შესრულდა. სცადეთ თავიდან.");
     } finally {
       setAdjusting(false);
+    }
+  }
+
+  /**
+   * 💳 Record a received payment: one prepaid month, added to whatever is left.
+   *
+   * This is the launch billing flow, not a debug shortcut. Under Plan B the
+   * client pays by TBC link or transfer and nothing tells the app about it, so
+   * an admin confirms it here. `subscribe` opens a first month, `renew` extends
+   * an existing one; both land on the same `paidUntil` arithmetic server-side.
+   */
+  async function onRecordPayment() {
+    if (!uid) return;
+    setRenewing(true);
+    try {
+      const updated = await runSubscriptionAction(
+        sub ? "renew" : "subscribe",
+        uid,
+      );
+      toast.success(
+        updated.paidUntil
+          ? `თვე ჩაირიცხა. ვადა: ${formatPaidUntil(updated.paidUntil)}.`
+          : "თვე ჩაირიცხა.",
+      );
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "ვერ შესრულდა.");
+    } finally {
+      setRenewing(false);
     }
   }
 
@@ -190,20 +228,49 @@ function UserDetail() {
                 <dt className="text-muted-foreground">სტატუსი</dt>
                 <dd>
                   <span
-                    className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${STATUS_CLASS[sub.status]}`}
+                    className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${STATUS_CLASS[effectiveStatus(sub)]}`}
                   >
-                    {STATUS_LABEL[sub.status]}
+                    {STATUS_LABEL[effectiveStatus(sub)]}
                   </span>
                 </dd>
+                <dt className="text-muted-foreground">ვადა</dt>
+                <dd className="tabular-nums">
+                  {sub.paidUntil ? (
+                    <>
+                      {formatPaidUntil(sub.paidUntil)}
+                      <span className="ml-2 text-muted-foreground">
+                        {(() => {
+                          const left = daysLeft(sub);
+                          if (left === null) return null;
+                          return left > 0
+                            ? `${left} დღე`
+                            : `ვადაგადაცილება ${-left} დღე`;
+                        })()}
+                      </span>
+                    </>
+                  ) : (
+                    "-"
+                  )}
+                </dd>
+                {sub.pausedAt && (
+                  <>
+                    <dt className="text-muted-foreground">პაუზა დაიწყო</dt>
+                    <dd>{formatPaidUntil(sub.pausedAt)}</dd>
+                  </>
+                )}
                 <dt className="text-muted-foreground">გეგმა</dt>
                 <dd>{sub.planId === "daily" ? "ყოველდღიური სერვისი" : sub.planId}</dd>
                 <dt className="text-muted-foreground">გადახდილი თვე</dt>
                 <dd className="tabular-nums">{sub.paidMonths}</dd>
+                <dt className="text-muted-foreground">ბოლო გადახდა</dt>
+                <dd>
+                  {sub.lastPaymentAt ? formatPaidUntil(sub.lastPaymentAt) : "-"}
+                </dd>
                 <dt className="text-muted-foreground">გადახდა</dt>
                 <dd>
                   {sub.tbcRecurringId.includes("mock") ||
                   sub.tbcRecurringId.includes("seed")
-                    ? "სატესტო რეჟიმი (TBC ინტეგრაცია მოლოდინშია)"
+                    ? "ხელით დაფიქსირება (TBC ინტეგრაცია მოლოდინშია)"
                     : "ბარათი მიბმულია, ავტომატური განახლება"}
                 </dd>
               </dl>
@@ -211,6 +278,27 @@ function UserDetail() {
               <p className="text-sm text-muted-foreground">
                 გამოწერა არ აქვს.
               </p>
+            )}
+
+            {/* 💳 Plan B: the client pays outside the app, an admin confirms it
+                here. One button, because one month is the only thing sold. */}
+            {user.role === "user" && (
+              <div className="mt-4 flex flex-wrap items-center gap-3 border-t pt-4">
+                <Button
+                  size="sm"
+                  disabled={renewing}
+                  onClick={onRecordPayment}
+                >
+                  {renewing
+                    ? "…"
+                    : sub
+                      ? `გადახდა დაფიქსირდა (+${CYCLE_DAYS} დღე)`
+                      : `გამოწერის გახსნა (${CYCLE_DAYS} დღე)`}
+                </Button>
+                <span className="text-xs text-muted-foreground">
+                  ფული არ ბრუნდება. დარჩენილი დღეები ახალ თვეს ემატება.
+                </span>
+              </div>
             )}
           </CardContent>
         </Card>

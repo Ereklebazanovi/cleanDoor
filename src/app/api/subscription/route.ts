@@ -1,20 +1,40 @@
 import { NextResponse } from "next/server";
+import { FieldValue } from "firebase-admin/firestore";
 import { getAdmin } from "@/lib/firebaseAdmin";
-import type { AppNotification, Subscription } from "@/types";
+import {
+  formatPaidUntil,
+  nextPaidUntil,
+  resumedPaidUntil,
+} from "@/lib/billing";
+import type { AppNotification, Subscription, User } from "@/types";
 
 // firebase-admin needs the Node.js runtime (not Edge).
 export const runtime = "nodejs";
 
-type Action = "subscribe" | "pause" | "resume";
-const ACTIONS: Action[] = ["subscribe", "pause", "resume"];
+type Action = "subscribe" | "renew" | "pause" | "resume";
+const ACTIONS: Action[] = ["subscribe", "renew", "pause", "resume"];
 
 /**
  * Server-authoritative subscription mutations.
  *
- * The client sends its Firebase ID token; we verify it and mutate ONLY that
- * user's `subscriptions/{uid}` doc via the Admin SDK. This is the same seam
- * the TBC webhook will use. `subscribe` here is a pre-TBC MOCK so the portal
- * has something to pause/resume; `pause`/`resume` are the real pattern.
+ * The caller sends its Firebase ID token; we verify it and mutate
+ * `subscriptions/{uid}` via the Admin SDK. This is the same seam the TBC
+ * webhook will use.
+ *
+ * 💳 Billing model (Plan B, founders 2026-07-19): one prepaid month at a time,
+ * renewed by hand. `subscribe` and `renew` are the payment seam and currently
+ * record a payment WITHOUT charging anything, because there is no TBC
+ * integration yet. The moment there is, only this handler changes: the client
+ * gets redirected to a payment link and the bank calls back here.
+ *
+ * Two callers are allowed to record a payment:
+ *   · the client, for themselves (the self-serve button in /portal), and
+ *   · an admin, for anyone (`uid` in the body). That is the path that actually
+ *     works at launch: the client pays by link or transfer and an admin
+ *     confirms it, which is what "manual renewal" means until the bank calls us.
+ *
+ * All arithmetic lives in `src/lib/billing.ts` so the screens and this route
+ * cannot disagree about what "paid up" means.
  */
 export async function POST(request: Request) {
   const authHeader = request.headers.get("authorization") ?? "";
@@ -35,74 +55,166 @@ export async function POST(request: Request) {
     );
   }
 
-  let uid: string;
+  let callerUid: string;
   try {
-    uid = (await admin.auth.verifyIdToken(idToken)).uid;
+    callerUid = (await admin.auth.verifyIdToken(idToken)).uid;
   } catch {
     return NextResponse.json({ error: "invalid_token" }, { status: 401 });
   }
 
-  const body = (await request.json().catch(() => ({}))) as { action?: Action };
-  if (!body.action || !ACTIONS.includes(body.action)) {
+  const body = (await request.json().catch(() => ({}))) as {
+    action?: Action;
+    uid?: string;
+  };
+  const action = body.action;
+  if (!action || !ACTIONS.includes(action)) {
     return NextResponse.json({ error: "invalid_action" }, { status: 400 });
   }
 
+  // Acting on somebody else is an admin-only power, checked against the users
+  // collection rather than a claim the client sent.
+  const uid = body.uid?.trim() || callerUid;
+  const byAdmin = uid !== callerUid;
+  if (byAdmin) {
+    const caller = await admin.db.collection("users").doc(callerUid).get();
+    if (!caller.exists || (caller.data() as User).role !== "admin") {
+      return NextResponse.json({ error: "forbidden" }, { status: 403 });
+    }
+    const target = await admin.db.collection("users").doc(uid).get();
+    if (!target.exists) {
+      return NextResponse.json({ error: "no_such_user" }, { status: 404 });
+    }
+  }
+
   const ref = admin.db.collection("subscriptions").doc(uid);
+  const now = new Date();
+  const nowISO = now.toISOString();
 
   let next: Subscription;
+  // What actually hits Firestore. Diverges from `next` only where a field has
+  // to be REMOVED, which a plain object cannot express under a merging write.
+  let write: Record<string, unknown>;
+
   try {
     const snap = await ref.get();
     const current = snap.exists ? (snap.data() as Subscription) : null;
 
-    switch (body.action) {
-      case "subscribe": {
-        // The waitlist gate, enforced server-side. The portal already hides
-        // the CTA for a building that is `forming` or not yet created, but
-        // that is a UI courtesy: this endpoint is reachable directly, and
-        // billing state must never depend on the client having behaved.
-        const userSnap = await admin.db.collection("users").doc(uid).get();
-        const buildingId = userSnap.exists
-          ? ((userSnap.data() as { buildingId?: string }).buildingId ?? "")
-          : "";
-        if (!buildingId) {
-          return NextResponse.json({ error: "building_pending" }, { status: 409 });
-        }
-        const buildingSnap = await admin.db
-          .collection("buildings")
-          .doc(buildingId)
-          .get();
-        // Legacy docs without `status` count as live, as everywhere else.
-        const status = buildingSnap.exists
-          ? ((buildingSnap.data() as { status?: string }).status ?? "live")
-          : null;
-        if (status !== "live") {
-          return NextResponse.json({ error: "building_forming" }, { status: 409 });
+    switch (action) {
+      case "subscribe":
+      case "renew": {
+        if (action === "renew" && !current) {
+          return NextResponse.json(
+            { error: "no_subscription" },
+            { status: 409 },
+          );
         }
 
-        // MOCK: real creation comes from the TBC webhook.
+        // The waitlist gate, enforced server-side. The portal already hides the
+        // CTA for a building that is `forming` or not yet created, but that is
+        // a UI courtesy: this endpoint is reachable directly, and billing state
+        // must never depend on the client having behaved. Taking money for a
+        // building no courier visits is the worst version of that bug.
+        //
+        // An admin recording a payment is exempt: the admin IS the gate, and
+        // they may legitimately settle an account while a building is reopened.
+        if (!byAdmin) {
+          const userSnap = await admin.db.collection("users").doc(uid).get();
+          const buildingId = userSnap.exists
+            ? ((userSnap.data() as { buildingId?: string }).buildingId ?? "")
+            : "";
+          if (!buildingId) {
+            return NextResponse.json(
+              { error: "building_pending" },
+              { status: 409 },
+            );
+          }
+          const buildingSnap = await admin.db
+            .collection("buildings")
+            .doc(buildingId)
+            .get();
+          // Legacy docs without `status` count as live, as everywhere else.
+          const status = buildingSnap.exists
+            ? ((buildingSnap.data() as { status?: string }).status ?? "live")
+            : null;
+          if (status !== "live") {
+            return NextResponse.json(
+              { error: "building_forming" },
+              { status: 409 },
+            );
+          }
+        }
+
+        // 💳 The payment itself is still a MOCK: no card is charged. Everything
+        // around it (the ledger, the expiry date, the gate) is real, so wiring
+        // TBC in later is a change of trigger, not a change of model.
         next = {
           status: "active",
           tbcRecurringId: current?.tbcRecurringId ?? "mock",
           planId: current?.planId ?? "basic",
-          paidMonths: current?.paidMonths ?? 0,
+          paidMonths: (current?.paidMonths ?? 0) + 1,
+          paidUntil: nextPaidUntil(current, now),
+          lastPaymentAt: nowISO,
+        };
+        // A fresh month means the previous "your month is ending" notice is
+        // spent, and a payment while paused also lifts the pause.
+        write = {
+          ...next,
+          pausedAt: FieldValue.delete(),
+          renewalNoticeFor: FieldValue.delete(),
         };
         break;
       }
-      case "pause":
+
+      case "pause": {
         if (!current) {
-          return NextResponse.json({ error: "no_subscription" }, { status: 409 });
+          return NextResponse.json(
+            { error: "no_subscription" },
+            { status: 409 },
+          );
         }
-        next = { ...current, status: "paused" };
+        if (current.status === "paused") {
+          return NextResponse.json(
+            { error: "already_paused" },
+            { status: 409 },
+          );
+        }
+        // `pausedAt` is what makes the pause free: on resume the exact span is
+        // added back to `paidUntil`. Without the stamp there is nothing to
+        // credit, which is why it is written in the same operation.
+        next = { ...current, status: "paused", pausedAt: nowISO };
+        write = { ...next };
         break;
-      case "resume":
+      }
+
+      case "resume": {
         if (!current) {
-          return NextResponse.json({ error: "no_subscription" }, { status: 409 });
+          return NextResponse.json(
+            { error: "no_subscription" },
+            { status: 409 },
+          );
         }
-        next = { ...current, status: "active" };
+        if (current.status !== "paused") {
+          return NextResponse.json({ error: "not_paused" }, { status: 409 });
+        }
+        const paidUntil = resumedPaidUntil(current, now);
+        // Credited time can still land in the past if the month had already
+        // run out when the client paused, so the resumed status is decided by
+        // the date, not assumed to be active.
+        const paidUp = !!paidUntil && new Date(paidUntil).getTime() > now.getTime();
+        next = {
+          ...current,
+          status: paidUp ? "active" : "past_due",
+          // Spread conditionally: an explicit `undefined` is a value Firestore
+          // rejects outright, unlike an absent key.
+          ...(paidUntil ? { paidUntil } : {}),
+        };
+        delete next.pausedAt;
+        write = { ...next, pausedAt: FieldValue.delete() };
         break;
+      }
     }
 
-    await ref.set(next, { merge: true });
+    await ref.set(write, { merge: true });
   } catch (e) {
     // Surface the real reason instead of a bare 500 / "action_failed".
     return NextResponse.json(
@@ -112,17 +224,19 @@ export async function POST(request: Request) {
   }
 
   // In-app notification (best-effort: must never fail the core action).
+  const until = next.paidUntil ? formatPaidUntil(next.paidUntil) : "";
   const NOTIFICATION_BODY: Record<Action, string> = {
-    subscribe: "გამოწერა გააქტიურდა ✅ ხვალიდან ყოველდღე მოვალთ.",
-    pause: "სერვისი შეჩერდა 🌙 დაბრუნებისას ერთი ღილაკით განაახლებთ.",
-    resume: "სერვისი განახლდა ✅ ხვალიდან ისევ ყოველდღე მოვალთ.",
+    subscribe: `გამოწერა გააქტიურდა ✅ ხვალიდან ყოველდღე მოვალთ. ვადა: ${until}.`,
+    renew: `თვე განახლდა ✅ სერვისი აქტიურია ${until}-მდე.`,
+    pause: "სერვისი შეჩერდა 🌙 დაბრუნებისას ერთი ღილაკით განაახლებთ, პაუზის დღეები დაგიბრუნდებათ.",
+    resume: `სერვისი განახლდა ✅ ხვალიდან ისევ ყოველდღე მოვალთ. ვადა: ${until}.`,
   };
   try {
     const notification: AppNotification = {
       userId: uid,
       type: "subscription",
-      body: NOTIFICATION_BODY[body.action],
-      createdAt: new Date().toISOString(),
+      body: NOTIFICATION_BODY[action],
+      createdAt: nowISO,
       read: false,
     };
     await admin.db.collection("notifications").add(notification);

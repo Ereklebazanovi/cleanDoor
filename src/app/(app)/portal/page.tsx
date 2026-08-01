@@ -27,6 +27,12 @@ import {
   type SubscriptionAction,
 } from "@/lib/subscriptions";
 import {
+  daysLeft,
+  effectiveStatus,
+  formatPaidUntil,
+  RENEWAL_NOTICE_DAYS,
+} from "@/lib/billing";
+import {
   subscribeMyPickups,
   todayBoundsUTC,
   FAIL_REASON_LABEL,
@@ -212,13 +218,15 @@ function Portal() {
     if (sub && action === "resume") setSub({ ...sub, status: "active" });
 
     try {
-      await runSubscriptionAction(action);
+      const updated = await runSubscriptionAction(action);
       toast.success(
         action === "pause"
           ? "სერვისი შეჩერდა. კარგი დასვენება!"
           : action === "resume"
             ? "სერვისი განახლდა. ხვალ ისევ მოვალთ."
-            : "გამოწერა გააქტიურდა.",
+            : action === "renew"
+              ? `თვე განახლდა. ვადა: ${updated.paidUntil ? formatPaidUntil(updated.paidUntil) : "-"}.`
+              : "გამოწერა გააქტიურდა.",
       );
     } catch (e) {
       setSub(prev);
@@ -246,7 +254,32 @@ function Portal() {
     : building
       ? isBuildingLive(building)
       : true;
-  const waitlisted = !buildingLive && !(sub && sub.status === "active");
+
+  /**
+   * 💳 The billing month, derived rather than read.
+   *
+   * `sub.status` is written by the server and nothing runs at the instant a
+   * paid month ends, so a lapsed subscription still says "active" until the
+   * next generator run repairs it. Every decision below therefore asks
+   * `effectiveStatus`, which compares `paidUntil` to right now.
+   */
+  const subStatus = sub ? effectiveStatus(sub) : null;
+  const left = sub ? daysLeft(sub) : null;
+  const endingSoon =
+    subStatus === "active" && left !== null && left <= RENEWAL_NOTICE_DAYS;
+
+  const waitlisted = !buildingLive && !(subStatus === "active");
+
+  /**
+   * Whether the status card at the top is already the "month ran out" card.
+   *
+   * It carries its own renew button, and the subscription card below carries
+   * one too, so without this the screen offers the same filled action twice and
+   * the eye has to pick. One primary action per screen: the card that owns the
+   * moment keeps the button, the other one steps back.
+   */
+  const expiryCardShown =
+    !loadingPickups && !loadingSub && !todayPickup && subStatus === "past_due";
 
   // Social proof: once we know the user is on a waitlist, fetch how many
   // neighbours have registered to the same building (server-computed, since
@@ -337,7 +370,7 @@ function Portal() {
               აქ აისახება ზუსტი დრო.
             </p>
           </div>
-        ) : sub?.status === "paused" ? (
+        ) : subStatus === "paused" ? (
           <div className="bg-card p-7">
             <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
               <Moon className="size-4" />
@@ -348,7 +381,31 @@ function Portal() {
             </p>
             <p className="mt-2 text-sm text-muted-foreground">
               სერვისის განახლება შეგიძლიათ ნებისმიერ დროს, ერთი ღილაკის დაჭერით.
+              პაუზის დღეები გამოწერის ვადას დაემატება.
             </p>
+          </div>
+        ) : subStatus === "past_due" ? (
+          /* ვადა ამოიწურა: ფაქტი და ერთი გამოსავალი, არა საყვედური */
+          <div className="bg-card p-7">
+            <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+              <CalendarClock className="size-4" />
+              გამოწერის ვადა
+            </p>
+            <p className="mt-3 font-heading text-2xl tracking-tight">
+              ვადა ამოიწურა
+            </p>
+            <p className="mt-2 text-sm text-muted-foreground">
+              {sub?.paidUntil
+                ? `სერვისი აქტიური იყო ${formatPaidUntil(sub.paidUntil)}-მდე. განაახლეთ თვე და ვიზიტები იმავე საღამოს გაგრძელდება.`
+                : "განაახლეთ თვე და ვიზიტები იმავე საღამოს გაგრძელდება."}
+            </p>
+            <Button
+              className="mt-4"
+              disabled={busy}
+              onClick={() => act("renew")}
+            >
+              {busy ? "…" : "თვის განახლება"}
+            </Button>
           </div>
         ) : waitlisted ? (
           /* მოლოდინის სია: კორპუსი ჯერ არ გახსნილა */
@@ -398,7 +455,7 @@ function Portal() {
 
       {/* შემდეგი ვიზიტი: ჩნდება მხოლოდ დღევანდელის შესრულების შემდეგ, რომ
           რიტმის განცდა დაიხუროს („მოწესრიგდა, ხვალ ისევ"). */}
-      {todayPickup?.status === "done" && sub?.status === "active" && (
+      {todayPickup?.status === "done" && subStatus === "active" && (
         <div className="mt-4 flex items-start gap-4 rounded-2xl border bg-card p-5">
           <div className="grid size-11 shrink-0 place-items-center rounded-xl bg-primary/15">
             <CalendarClock className="size-5 text-foreground" />
@@ -429,18 +486,50 @@ function Portal() {
               <Skeleton className="h-5 w-40" />
               <Skeleton className="h-9 w-full" />
             </div>
-          ) : sub ? (
+          ) : sub && subStatus ? (
             <>
               <div className="flex flex-wrap items-center gap-3">
                 <span
-                  className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${STATUS_CLASS[sub.status]}`}
+                  className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${STATUS_CLASS[subStatus]}`}
                 >
-                  {STATUS_LABEL[sub.status]}
+                  {STATUS_LABEL[subStatus]}
                 </span>
                 <span className="text-sm text-muted-foreground">
                   გადახდილი: {sub.paidMonths} თვე
                 </span>
               </div>
+
+              {/* 💳 ვადა: თარიღი და დარჩენილი დღეები.
+                  Prepaid month, renewed by hand, so the date is not trivia:
+                  it is the only thing telling the client when to act. */}
+              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-t pt-3">
+                {/* Just "ვადა". An earlier version labelled this row by status
+                    and printed "აქტიურია" next to a past_due badge, which is a
+                    screen contradicting itself. The badge states the status;
+                    this row states the date, and they cannot disagree. */}
+                <span className="text-sm text-muted-foreground">ვადა</span>
+                <span className="text-sm font-medium tabular-nums">
+                  {sub.paidUntil ? formatPaidUntil(sub.paidUntil) : "-"}
+                  {subStatus === "active" && left !== null && left > 0 && (
+                    <span className="ml-2 font-normal text-muted-foreground">
+                      {left} დღე
+                    </span>
+                  )}
+                </span>
+              </div>
+
+              {endingSoon && (
+                <p className="text-sm text-muted-foreground">
+                  თვე იწურება. განაახლეთ ახლა და დარჩენილი დღეები ახალ თვეს
+                  დაემატება.
+                </p>
+              )}
+
+              {(endingSoon || (subStatus === "past_due" && !expiryCardShown)) && (
+                <Button disabled={busy} onClick={() => act("renew")}>
+                  {busy ? "…" : "თვის განახლება"}
+                </Button>
+              )}
 
               {/* Bags: a button, not a balance.
                   Exact counting was cancelled on 2026-07-19 because the number
@@ -461,17 +550,17 @@ function Portal() {
                   {requestingBags ? "…" : "პაკეტების მოთხოვნა"}
                 </Button>
               )}
-              {sub.status === "active" && (
+              {subStatus === "active" && (
                 <Button variant="outline" disabled={busy} onClick={() => act("pause")}>
                   {busy ? "…" : "შვებულება (Pause)"}
                 </Button>
               )}
-              {sub.status === "paused" && (
+              {subStatus === "paused" && (
                 <Button disabled={busy} onClick={() => act("resume")}>
                   {busy ? "…" : "განახლება (Resume)"}
                 </Button>
               )}
-              {(sub.status === "past_due" || sub.status === "canceled") && (
+              {subStatus === "canceled" && (
                 <Button disabled={busy} onClick={() => act("subscribe")}>
                   {busy ? "…" : "გამოწერის აღდგენა"}
                 </Button>

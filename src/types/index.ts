@@ -103,7 +103,30 @@ export interface Subscription {
   /** TBC Bank recurring/token identifier used for automatic charges. */
   tbcRecurringId: string;
   planId: string;
+  /** How many months have been paid for in total. Ledger, not a countdown. */
   paidMonths: number;
+  /**
+   * ISO instant the paid month runs out. The single field the whole billing
+   * model rests on (see `src/lib/billing.ts`): renewals push it forward, paused
+   * days are credited onto it, and no visit is scheduled once it is in the past.
+   *
+   * Optional only because documents predate it. Missing means NOT paid: an
+   * absent date must never read as unlimited service.
+   */
+  paidUntil?: string;
+  /**
+   * ISO instant the current pause started. Set while `status` is `paused` and
+   * cleared on resume; it exists so the paused span can be credited back to
+   * `paidUntil` exactly rather than in rounded days.
+   */
+  pausedAt?: string;
+  /** ISO instant of the last payment recorded (self-serve or admin). */
+  lastPaymentAt?: string;
+  /**
+   * The `paidUntil` value the "your month is ending" notice was last sent for.
+   * Keeps the daily generator from re-sending the same warning every morning.
+   */
+  renewalNoticeFor?: string;
 }
 
 /**

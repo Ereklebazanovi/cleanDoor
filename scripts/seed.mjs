@@ -230,12 +230,32 @@ async function seedPickups(writer, user, mode, { forceTodayDone = false } = {}) 
   }
 }
 
+/**
+ * A subscription mid-month.
+ *
+ * `paidUntil` is not decoration: a document without it counts as unpaid, so the
+ * daily generator would flip every seeded client to `past_due` and the demo
+ * database would show no service at all. Dates are spread from "expires
+ * tomorrow" to "just paid" so the portal's renewal warning and the admin's
+ * expiry column have something real to render.
+ */
 function subscriptionDoc(status) {
+  const daysRemaining = rand(1, 30);
+  const paidUntil = new Date(
+    Date.now() + daysRemaining * 86_400_000,
+  ).toISOString();
   return {
     status,
     tbcRecurringId: "seed_mock",
     planId: "daily",
     paidMonths: rand(1, 6),
+    paidUntil,
+    lastPaymentAt: new Date(
+      Date.now() - (30 - daysRemaining) * 86_400_000,
+    ).toISOString(),
+    ...(status === "paused"
+      ? { pausedAt: new Date(Date.now() - rand(1, 5) * 86_400_000).toISOString() }
+      : {}),
     _seed: true,
   };
 }

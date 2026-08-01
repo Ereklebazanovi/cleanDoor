@@ -142,10 +142,18 @@ export async function markPickupFailed(
   );
 }
 
-/** Admin: trigger server-side generation of today's pickups. */
+/**
+ * Admin: trigger server-side generation of today's pickups.
+ *
+ * The same run enforces the billing month, so it also reports how many
+ * subscriptions it found lapsed (`expired`) and how many clients it warned
+ * about an ending month (`reminded`).
+ */
 export async function generateTodayPickups(): Promise<{
   created: number;
   skipped: number;
+  expired: number;
+  reminded: number;
 }> {
   const user = auth.currentUser;
   if (!user) throw new Error("არ ხართ ავტორიზებული.");
@@ -163,5 +171,10 @@ export async function generateTodayPickups(): Promise<{
     };
     throw new Error(data.detail ?? data.error ?? "generate_failed");
   }
-  return res.json() as Promise<{ created: number; skipped: number }>;
+  return res.json() as Promise<{
+    created: number;
+    skipped: number;
+    expired: number;
+    reminded: number;
+  }>;
 }

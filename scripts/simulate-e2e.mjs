@@ -162,6 +162,10 @@ async function register({ uid, name, email, buildingId, address, requestedBuildi
 
 const todayKey = () => new Date().toISOString().slice(0, 10);
 
+const DAY_MS = 86_400_000;
+/** Whole days between now and an ISO instant (negative once it has passed). */
+const daysUntil = (iso) => Math.round((new Date(iso).getTime() - Date.now()) / DAY_MS);
+
 // ─────────────────────────────────────────────────────────────────────────────
 // The simulation
 // ─────────────────────────────────────────────────────────────────────────────
@@ -417,6 +421,123 @@ async function main() {
   });
   const history = await db.collection("pickups").where("userId", "==", "nino").get();
   eq("history accumulates per user", history.size, 2);
+
+  // ── Scene 8: the money ────────────────────────────────────────────────────
+  // Plan B, confirmed by the founders: one prepaid month at a time, renewed by
+  // hand, no refunds, and a pause that gives back days instead of money. Every
+  // one of those rules is a claim about `paidUntil`, so this is where they get
+  // tested. Nothing is charged yet (no TBC), but the arithmetic around the
+  // charge is the part that must already be right.
+  scene("08 · ბილინგი: ვადა, განახლება, პაუზის კრედიტი");
+
+  const subOf = async (uid) =>
+    (await db.collection("subscriptions").doc(uid).get()).data();
+  const notifCount = async (uid) =>
+    (await db.collection("notifications").where("userId", "==", uid).get()).size;
+
+  let s = await subOf("nino");
+  eq("subscribing pays for one month up front", daysUntil(s.paidUntil), 30);
+  eq("  and the ledger counts it", s.paidMonths, 1);
+  check("  the payment is stamped", typeof s.lastPaymentAt === "string", s.lastPaymentAt);
+
+  r = await api("/api/subscription", { uid: "nino", body: { action: "renew" } });
+  eq("renewing early succeeds", r.status, 200);
+  s = await subOf("nino");
+  eq("🚨 an early renewal STACKS on the days left, nothing is lost", daysUntil(s.paidUntil), 60);
+  eq("  and the ledger advances", s.paidMonths, 2);
+
+  r = await api("/api/subscription", { uid: "lasha", body: { action: "renew" } });
+  eq("renew is refused when there is nothing to renew", r.status, 409);
+  eq("  with a specific reason", r.json?.error, "no_subscription");
+
+  // A four-day holiday, backdated so the credit is measurable in one run.
+  r = await api("/api/subscription", { uid: "giorgi", body: { action: "pause" } });
+  let g = await subOf("giorgi");
+  eq("pausing succeeds", r.status, 200);
+  check("  and stamps when the pause began", typeof g.pausedAt === "string", g.pausedAt);
+
+  r = await api("/api/subscription", { uid: "giorgi", body: { action: "pause" } });
+  eq("pausing twice is refused", r.status, 409);
+
+  const beforePause = g.paidUntil;
+  await db
+    .collection("subscriptions")
+    .doc("giorgi")
+    .update({ pausedAt: new Date(Date.now() - 4 * DAY_MS).toISOString() });
+
+  r = await api("/api/subscription", { uid: "giorgi", body: { action: "resume" } });
+  eq("resume succeeds", r.status, 200);
+  g = await subOf("giorgi");
+  eq(
+    "🚨 the paused days are credited to the deadline, not refunded",
+    Math.round((new Date(g.paidUntil) - new Date(beforePause)) / DAY_MS),
+    4,
+  );
+  check("  and the pause stamp is cleared", g.pausedAt === undefined, g.pausedAt);
+
+  r = await api("/api/subscription", { uid: "giorgi", body: { action: "resume" } });
+  eq("resuming what is not paused is refused", r.status, 409);
+
+  // The month runs out overnight. Nothing is scheduled to notice, so the daily
+  // run is what has to catch it.
+  await db
+    .collection("subscriptions")
+    .doc("mari")
+    .update({ paidUntil: new Date(Date.now() - DAY_MS).toISOString() });
+  await db.collection("pickups").doc(`mari_${todayKey()}`).delete();
+  const mariNotifsBefore = await notifCount("mari");
+
+  r = await api("/api/pickups/generate", { uid: "admin1" });
+  eq("the daily run finds the lapsed month", r.json?.expired, 1);
+  eq("  and books no visit for it", r.json?.created, 0);
+  let m = await subOf("mari");
+  eq("  🚨 the subscription is flipped to past_due, not just skipped", m.status, "past_due");
+  check(
+    "  no visit was created for an unpaid month",
+    !(await db.collection("pickups").doc(`mari_${todayKey()}`).get()).exists,
+  );
+  check(
+    "  and the client is told why the visits stopped",
+    (await notifCount("mari")) > mariNotifsBefore,
+  );
+
+  r = await api("/api/subscription", { uid: "mari", body: { action: "renew" } });
+  eq("renewing after a lapse succeeds", r.status, 200);
+  m = await subOf("mari");
+  eq("🚨 a lapsed month restarts from today, the gap is not owed", daysUntil(m.paidUntil), 30);
+  eq("  and the subscription is active again", m.status, "active");
+
+  // Recording a payment for somebody else is the launch flow: the client pays
+  // by link or transfer, an admin confirms it. It must be admin-only.
+  r = await api("/api/subscription", { uid: "courier1", body: { action: "renew", uid: "mari" } });
+  eq("🚨 a courier cannot top up someone else's subscription", r.status, 403);
+  r = await api("/api/subscription", { uid: "nino", body: { action: "renew", uid: "mari" } });
+  eq("🚨 nor can another client", r.status, 403);
+
+  r = await api("/api/subscription", { uid: "admin1", body: { action: "renew", uid: "mari" } });
+  eq("an admin can record a received payment", r.status, 200);
+  m = await subOf("mari");
+  eq("  which adds another month", daysUntil(m.paidUntil), 60);
+  eq("  and another entry in the ledger", m.paidMonths, 3);
+
+  // The renewal is manual, so the warning is what stands between a client and
+  // a silent lapse.
+  const endingSoon = new Date(Date.now() + 3 * DAY_MS).toISOString();
+  await db.collection("subscriptions").doc("nino").update({ paidUntil: endingSoon });
+
+  r = await api("/api/pickups/generate", { uid: "admin1" });
+  eq("a month about to end warns the client", r.json?.reminded, 1);
+  s = await subOf("nino");
+  eq("  the warning is pinned to the month it belongs to", s.renewalNoticeFor, endingSoon);
+  eq("  and the visits keep coming while it is still paid", s.status, "active");
+
+  r = await api("/api/pickups/generate", { uid: "admin1" });
+  eq("🚨 running the day again does not warn twice", r.json?.reminded, 0);
+
+  r = await api("/api/subscription", { uid: "nino", body: { action: "renew" } });
+  s = await subOf("nino");
+  eq("renewing clears the spent warning", s.renewalNoticeFor, undefined);
+  eq("  and the new deadline stacks on the days that were left", daysUntil(s.paidUntil), 33);
 
   // ── Report ────────────────────────────────────────────────────────────────
   console.log(`\n${"─".repeat(60)}`);
