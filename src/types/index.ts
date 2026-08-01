@@ -128,8 +128,13 @@ export interface Pickup {
   /** ISO 8601 date string (e.g. "2026-07-09T08:00:00.000Z"). */
   date: string;
   status: PickupStatus;
-  /** Proof of Work — uploaded photo of the serviced location. */
-  photoUrl: string;
+  /**
+   * ⚠️ Photo proof was killed by the founders on 2026-07-30: making couriers
+   * photograph every door was needless friction. Nothing writes this any more
+   * and no screen reads it. It stays here, optional, only so documents created
+   * before that date still typecheck; drop it once the collection is clean.
+   */
+  photoUrl?: string;
   /** ISO timestamp of resolution (done OR failed): "შესრულებულია 09:14-ზე". */
   completedAt?: string;
   /** Set when status is "failed". */

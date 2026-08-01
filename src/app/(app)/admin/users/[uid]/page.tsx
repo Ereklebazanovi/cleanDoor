@@ -7,7 +7,6 @@ import { toast } from "sonner";
 import { useParams, useRouter } from "next/navigation";
 import {
   ArrowLeft,
-  Camera,
   CheckCircle2,
   Clock,
   XCircle,
@@ -313,17 +312,6 @@ function UserDetail() {
                         ? `${p.failReason ? FAIL_REASON_LABEL[p.failReason] : "ვერ შესრულდა"}${p.note ? ` · „${p.note}"` : ""}`
                         : "მოლოდინში"}
                   </span>
-                  {p.photoUrl && (
-                    <a
-                      href={p.photoUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      aria-label="ფოტო"
-                      className="text-muted-foreground transition-colors hover:text-foreground"
-                    >
-                      <Camera className="size-4" />
-                    </a>
-                  )}
                 </li>
               ))}
             </ul>

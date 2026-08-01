@@ -3,8 +3,11 @@ rules_version = '2';
 // Clean Door — Firebase Storage rules
 // Deploy with: firebase deploy --only storage
 //
-// Proof-of-Work photos live under proofs/. Only couriers/admins may upload
-// (role read from Firestore); any signed-in user may read.
+// ⚠️ Nothing in the app writes to Storage any more. Photo proof was killed on
+// 2026-07-30 and the upload flow is gone from the courier screen, so `proofs/`
+// only holds files from before that date. The rule is kept, and kept strict,
+// so those existing objects stay locked down rather than becoming unowned.
+// Delete this block once the bucket has been emptied.
 
 service firebase.storage {
   match /b/{bucket}/o {

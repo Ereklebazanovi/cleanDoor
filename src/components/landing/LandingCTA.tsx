@@ -9,11 +9,25 @@ export function LandingCTA() {
   const { firebaseUser, loading } = useAuth();
 
   if (loading) {
-    return <div className="h-9 w-24 animate-pulse rounded-md bg-muted" />;
+    // Shaped like what it is standing in for. It used to be a 36x96 grey
+    // rounded rectangle next to a 28px pill, so the header visibly changed
+    // shape once auth resolved, and on the near-white ground `bg-muted` read
+    // as a hole in the nav rather than as loading.
+    return (
+      <div className="flex items-center gap-1 sm:gap-2">
+        <div className="hidden h-7 w-16 animate-pulse rounded-md bg-foreground/5 sm:block" />
+        <div className="h-7 w-24 animate-pulse rounded-md bg-foreground/10" />
+      </div>
+    );
   }
 
+  // `nativeButton={false}` on every one of these. `render` swaps the element
+  // for a Next <Link>, i.e. an <a>, and without the flag Base UI logs an error
+  // on each: it expects a native <button> and warns that the substitution
+  // strips button semantics for forms and assistive tech. These were the two
+  // errors the dev overlay was reporting on the landing page.
   return firebaseUser ? (
-    <Button size="sm" render={<Link href="/dashboard" />}>
+    <Button size="sm" nativeButton={false} render={<Link href="/dashboard" />}>
       თქვენი კაბინეტი
     </Button>
   ) : (
@@ -22,13 +36,14 @@ export function LandingCTA() {
         variant="ghost"
         size="sm"
         className="hidden sm:inline-flex"
+        nativeButton={false}
         render={<Link href="/login" />}
       >
         შესვლა
       </Button>
       {/* Ink, matching the hero's primary. Still one primary action colour on
           the page; the accent is simply no longer it. */}
-      <Button size="sm" render={<Link href="/register" />}>
+      <Button size="sm" nativeButton={false} render={<Link href="/register" />}>
         რეგისტრაცია
       </Button>
     </div>

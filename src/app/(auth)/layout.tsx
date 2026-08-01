@@ -24,7 +24,7 @@ export default function AuthLayout({
             </li>
             <li className="flex items-center gap-2">
               <CheckCircle2 className="size-4 text-brass-ink" />
-              ვიზიტის ფოტო-დასტური პორტალში
+              ვიზიტის ზუსტი დრო პორტალში
             </li>
             <li className="flex items-center gap-2">
               <CheckCircle2 className="size-4 text-brass-ink" />

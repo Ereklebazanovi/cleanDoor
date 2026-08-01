@@ -150,13 +150,18 @@
  * Dissolve, not frame.
  *
  * A photograph in a rounded rectangle with a drop shadow announces itself as
- * a picture hung on the page. The reference does the opposite: the building
- * has no edge at all, it simply stops existing towards the bottom.
+ * a picture hung on the page. Here the image has no edge at all: it simply
+ * stops existing towards its margins.
  *
- * Bottom only. An earlier version also faded the left and right margins,
- * which was needed while the image still carried its own opaque sky. Now
- * that the subject is a keyed cutout, the sides are already transparent and
- * those gradients were masking nothing.
+ * Bottom only, and ONLY EVER ON A KEYED CUTOUT.
+ *
+ * 🚨 This was briefly widened to fade all four sides so it could be used on a
+ * dense photograph, and that is the one thing it must never do. On a cutout
+ * the gradient uncovers real emptiness. On a full photograph it uncovers
+ * nothing: it just blurs the outer band, which reads as a cheap soft-edge
+ * effect and makes the image look pasted onto the page. If a real photograph
+ * needs to lose its edges, the answer is a crop whose own sky reaches the page
+ * colour, or an edge that runs off the screen, never this.
  *
  * Tuned against `/tower.png`, whose subject runs from 2% to 98% of the file:
  * the fade starts at 68% so roughly the bottom third of the building goes,

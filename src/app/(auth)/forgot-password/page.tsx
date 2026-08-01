@@ -66,7 +66,15 @@ export default function ForgotPasswordPage() {
           </CardDescription>
         </CardHeader>
         <CardFooter className="mt-4 flex-col gap-3">
-          <Button className="w-full" render={<Link href="/login" />}>
+          {/* `nativeButton={false}` because `render` makes this an <a>. Base UI
+              logs an error otherwise: it assumes a native <button> and warns
+              that the element loses button semantics for forms and assistive
+              tech. */}
+          <Button
+            className="w-full"
+            nativeButton={false}
+            render={<Link href="/login" />}
+          >
             დაბრუნება შესვლაზე
           </Button>
           <button

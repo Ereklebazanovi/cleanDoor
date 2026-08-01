@@ -3,7 +3,11 @@
 import { useEffect, useState } from "react";
 import { AuthGate } from "@/components/AuthGate";
 import { PageHeading } from "@/components/app-shell/PageHeading";
-import { subscribeLeads, type LeadWithId } from "@/lib/leads";
+import {
+  LEAD_SOURCE_LABEL,
+  subscribeLeads,
+  type LeadWithId,
+} from "@/lib/leads";
 import { Skeleton } from "@/components/ui/skeleton";
 // /// //////////
 import {
@@ -114,7 +118,17 @@ function Leads() {
                           {n}
                         </span>
                       </TableCell>
-                      <TableCell className="font-medium">{lead.name}</TableCell>
+                      <TableCell className="font-medium">
+                        {lead.name}
+                        {/* A building request is a job, not just a contact:
+                            an admin has to create the building and link the
+                            waiting account. Worth telling apart at a glance. */}
+                        {lead.source === "building-request" && (
+                          <span className="ml-2 whitespace-nowrap rounded-full bg-amber-500/15 px-2 py-0.5 text-[0.65rem] font-medium text-amber-700 dark:text-amber-400">
+                            {LEAD_SOURCE_LABEL["building-request"]}
+                          </span>
+                        )}
+                      </TableCell>
                       <TableCell className="text-muted-foreground">
                         {lead.email}
                       </TableCell>

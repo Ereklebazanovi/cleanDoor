@@ -8,6 +8,15 @@ import {
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 
+/**
+ * Where a lead came from.
+ *
+ * `early-access` — the landing form, from someone with no account.
+ * `building-request` — someone finished registering but their building was not
+ *   on the list, so they typed it in.
+ */
+export type LeadSource = "early-access" | "building-request";
+
 export interface Lead {
   name: string;
   email: string;
@@ -16,10 +25,17 @@ export interface Lead {
   address: string;
   /** ISO timestamp. */
   createdAt: string;
-  source: "early-access";
+  source: LeadSource;
+  /** Set only on `building-request`: the account waiting on this building. */
+  userId?: string;
 }
 
 export type LeadWithId = Lead & { id: string };
+
+export const LEAD_SOURCE_LABEL: Record<LeadSource, string> = {
+  "early-access": "ადრეული წვდომა",
+  "building-request": "კორპუსის მოთხოვნა",
+};
 
 /** Public: submit an Early Access lead (rules allow create-only). */
 export async function createLead(
@@ -32,6 +48,38 @@ export async function createLead(
     address: input.address.trim(),
     createdAt: new Date().toISOString(),
     source: "early-access",
+  };
+  await addDoc(collection(db, "leads"), lead);
+}
+
+/**
+ * A registrant whose building was not on the list.
+ *
+ * 🚨 This does NOT create a `buildings` document, and that is the whole design.
+ * If clients could write buildings directly, "ჭავჭავაძე 37", "ი. ჭავჭავაძის
+ * გამზირი 37" and "chavchavadze 37" would become three separate buildings,
+ * their residents would never be counted as neighbours, and that address would
+ * never reach the density threshold that opens it. So what the client types
+ * lands here, as a lead, and an ADMIN creates the one clean building record and
+ * links the account to it. Duplicates are cheap in `leads` and expensive in
+ * `buildings`; the admin is the gate between them. (Founders' decision #3.)
+ */
+export async function createBuildingRequestLead(input: {
+  userId: string;
+  name: string;
+  email: string;
+  phone: string;
+  /** Exactly what the user typed, untouched apart from trimming. */
+  address: string;
+}): Promise<void> {
+  const lead: Lead = {
+    name: input.name.trim(),
+    email: input.email.trim().toLowerCase(),
+    phone: input.phone.trim(),
+    address: input.address.trim(),
+    createdAt: new Date().toISOString(),
+    source: "building-request",
+    userId: input.userId,
   };
   await addDoc(collection(db, "leads"), lead);
 }

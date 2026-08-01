@@ -34,7 +34,7 @@ export default function LandingPage() {
               seam under the header. `--background` is now that near white, so
               header and hero are one surface. ─────────────────────────────── */}
         <section className="relative">
-          <div className="mx-auto w-full max-w-6xl px-6 pb-16 pt-12 md:pb-24 md:pt-20">
+          <div className="mx-auto w-full max-w-6xl px-6 pb-16 pt-10 md:pb-20 md:pt-14">
             {/* Words left, tower right, on one row.
                 The words used to sit in two columns above a full width picture,
                 which was right for the old artwork: that one was a 1.83:1 crop,
@@ -52,7 +52,14 @@ export default function LandingPage() {
                   {landing.hero.badge}
                 </span>
 
-                <h1 className="mt-5 font-heading text-[2.4rem] font-semibold leading-[1.1] tracking-[-0.02em] text-foreground md:mt-6 md:text-[3.4rem] lg:text-[4rem]">
+                {/* 4rem, not 5rem. It was pushed to 5rem to make the hero fill
+                    the fold, and that was the wrong trade: at 5rem the second
+                    line grows wide enough to reach the 19:42 marker, which
+                    then had to be moved down out of its way, so one change
+                    broke another. It also simply took over the screen. The
+                    fold is better filled by tightening space than by
+                    enlarging one element until it dominates. */}
+                <h1 className="mt-5 font-heading text-[2.05rem] font-semibold leading-[1.12] tracking-[-0.02em] text-foreground md:mt-6 md:text-[2.9rem] lg:text-[3.4rem]">
                   {landing.hero.titleLine2}
                 </h1>
 
@@ -87,14 +94,14 @@ export default function LandingPage() {
                 <div className="mt-8 flex flex-col items-stretch gap-3.5 sm:flex-row sm:items-center sm:gap-5">
                   <Link
                     href="/join"
-                    className="group inline-flex h-[3.25rem] items-center justify-center gap-3 rounded-full bg-foreground px-9 text-[0.82rem] font-medium text-background transition-opacity hover:opacity-85 sm:w-auto"
+                    className="group inline-flex h-13 items-center justify-center gap-3 rounded-full bg-foreground px-9 text-[0.82rem] font-medium text-background transition-opacity hover:opacity-85 sm:w-auto"
                   >
                     {landing.hero.ctaPrimary}
                     <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" />
                   </Link>
                   <Link
                     href="/how-it-works"
-                    className="inline-flex h-[3.25rem] items-center justify-center rounded-full border border-foreground/30 px-8 text-[0.82rem] font-medium text-foreground transition-colors hover:border-foreground hover:bg-foreground hover:text-background sm:w-auto"
+                    className="inline-flex h-13 items-center justify-center rounded-full border border-foreground/30 px-8 text-[0.82rem] font-medium text-foreground transition-colors hover:border-foreground hover:bg-foreground hover:text-background sm:w-auto"
                   >
                     {landing.hero.ctaSecondary}
                   </Link>
@@ -109,38 +116,34 @@ export default function LandingPage() {
                 </p>
               </div>
 
-              {/* The tower, standing on the page rather than hung on it.
+              {/* The tower, dissolving into the page rather than framed on it.
                   `/tower.png` is a render with its studio background keyed out
-                  (flood filled inward from the border, feathered ~2px) and
-                  then cropped to the subject plus a margin, 681x768. The
-                  source render lives at `public/_wip/burtal.png`, which is
-                  gitignored on purpose: candidates in `public/` are shipped on
-                  every deploy, and the eight that were tracked here once cost
-                  50MB of git history. Re-run the cutout from there if it ever
-                  needs regenerating at a different crop.
-                  The transparency is the whole point: it is what lets the disc
-                  sit behind the building and what makes the base dissolve into
-                  the page with no edge to hide.
+                  (flood filled inward from the border, feathered ~2px) then
+                  cropped to the subject plus a margin, 681x768. The
+                  transparency is what makes this work: it is what lets the
+                  disc sit behind the building and what lets the base dissolve
+                  with no edge to hide.
 
-                  In this crop the building spans x 11.5% to 88.4%, and its
-                  vertical corner, where the two visible faces meet, is at
-                  52.1%. The marker has to stay on one face or the other. */}
+                  In this crop the building spans x 11.5% to 88.4% and its
+                  vertical corner is at 52.1%. The marker stays on one face.
+
+                  ⚠️ A real dusk photograph was tried here and reverted. Its
+                  content was better in every way (lit apartments, real
+                  weathering, evening) but it could not be presented without
+                  either a hard rectangle or a blurred fake edge, and bleeding
+                  it off the screen made it swamp the fold. The source and the
+                  crop are kept in `_wip/` because the idea is right and only
+                  the framing failed; solving it needs a photograph with sky on
+                  more than one side. */}
               <div className="relative mt-14 md:col-span-5 md:mt-0">
-                {/* The pale disc, mostly hidden behind the building and
-                    showing as a crescent either side. It is the only geometry
-                    on the page, and it gives the dissolving base something to
-                    dissolve into so it reads as intentional. Kept inside the
-                    column: overflowing it to the right would put the page at
-                    risk of scrolling sideways at exactly 1152px. */}
+                {/* The pale disc, behind the building, showing as one arc over
+                    its shoulder. Kept inside the column: overflowing right
+                    would risk the page scrolling sideways at exactly 1152px. */}
                 <div
                   aria-hidden
-                  className="pointer-events-none absolute left-1/2 top-[-6%] aspect-square w-[98%] -translate-x-1/2 rounded-full bg-muted"
+                  className="pointer-events-none absolute left-[62%] top-[-3%] aspect-square w-[62%] -translate-x-1/2 rounded-full bg-muted"
                 />
 
-                {/* No frame, no radius, no shadow, and no brightness lift:
-                    with the background keyed out there is no longer a sky to
-                    match to the page. Sepia only, because the render is a
-                    cool grey and the page is warm. */}
                 <Image
                   src="/tower.png"
                   alt=""
@@ -159,6 +162,8 @@ export default function LandingPage() {
                       narrow for that to clear the screen edge, so the row
                       reverses and the card reads inward across the building
                       instead. */}
+                  {/* 34%, where the leader line runs in level with the
+                      balconies. */}
                   <div className="absolute left-[20%] top-[34%] flex -translate-y-1/2 flex-row-reverse items-center md:left-0 md:w-[24%] md:flex-row md:justify-end">
                     {/* Card and shadow both pulled right back. The old
                         rgba(0,0,0,0.4) was sized for a dark photograph; on a
@@ -196,10 +201,21 @@ export default function LandingPage() {
               of the things that separates a considered page from an assembled
               one. ── */}
         <section className="mx-auto w-full max-w-6xl px-6 py-20 md:py-28">
+          {/* 7/5, not 6/6. Measured: the card was 519px wide and "19:42" filled
+              40% of its inner width, so it read as a large empty box with a
+              number in the corner. Narrowing the card and enlarging the figure
+              inside it (see ProofCard) closes that from both directions, and
+              the prose column gains the space. */}
           <div className="grid gap-12 md:grid-cols-12 md:gap-12">
-            <div className="md:col-span-6">
+            <div className="md:col-span-7">
               <SectionLabel>{landing.manifesto.kicker}</SectionLabel>
-              <h2 className="mt-6 max-w-[18ch] font-heading text-[1.7rem] font-bold leading-tight tracking-[-0.015em] md:text-[2.4rem]">
+              {/* No max-width at all. `ch` is measured from the "0" glyph and
+                  Georgian letters are considerably wider, so 18ch and then
+                  24ch both still wrapped the first line and left "არის," alone
+                  on a line of its own. The column is already six of twelve;
+                  that is the constraint, and the explicit <br /> sets the one
+                  break that is actually meant. */}
+              <h2 className="mt-6 font-heading text-[1.7rem] font-bold leading-tight tracking-[-0.015em] md:text-[2.4rem]">
                 {landing.manifesto.titleLine1}
                 <br />
                 <span className="text-muted-foreground">
@@ -210,7 +226,7 @@ export default function LandingPage() {
                 {landing.manifesto.body}
               </p>
             </div>
-            <div className="md:col-span-6 md:pl-4">
+            <div className="md:col-span-5">
               <ProofCard />
             </div>
           </div>
@@ -233,8 +249,23 @@ export default function LandingPage() {
                 {/* No rule above these, deliberately. The timeline directly
                     overhead opens every column with one, and repeating it
                     here would make two adjacent sections read as one. The
-                    scale of the figure is the whole device. */}
-                <PlateNumber className="block text-[2.6rem] md:text-[3.4rem]">
+                    scale of the figure is the whole device.
+
+                    Size varies with length, which is optical sizing rather
+                    than a trick: two of these are figures ("7/7", "100%") and
+                    one is a phrase ("ზუსტი დრო"). Set at one size the phrase
+                    runs three times as wide as its neighbours and swamps the
+                    row. A phrase at numeral scale is not a statistic, it is a
+                    headline, so it is set a step down. ⚠️ The real fix is in
+                    the copy: a word in a row of figures is the odd one out
+                    however it is set. */}
+                <PlateNumber
+                  className={`block ${
+                    s.big.length > 6
+                      ? "text-[2rem] md:text-[2.5rem]"
+                      : "text-[2.6rem] md:text-[3.4rem]"
+                  }`}
+                >
                   {s.big}
                 </PlateNumber>
                 <p className="mt-5 max-w-[24ch] text-sm leading-[1.75] text-muted-foreground">

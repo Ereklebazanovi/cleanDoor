@@ -3,7 +3,6 @@ import {
   collection,
   doc,
   onSnapshot,
-  runTransaction,
   setDoc,
   increment,
 } from "firebase/firestore";
@@ -50,19 +49,12 @@ export async function adjustBags(uid: string, delta: number): Promise<void> {
 }
 
 /**
- * Courier: consume one bag on pickup completion. Clamped at 0 via a
- * transaction; silently does nothing if the user has no inventory doc yet
- * (inventory not tracked for them).
+ * ⚠️ `decrementBag` was removed on 2026-08-01. It ran on every completed
+ * pickup, which is exactly the exact-counting model the founders cancelled on
+ * 2026-07-19: the balance drifted from reality the moment a bag tore or two
+ * were used at once, and a wrong number is worse than no number.
+ *
+ * The balance that remains here is admin-maintained only (`adjustBags`, used
+ * when a roll is actually delivered). Clients no longer see a countdown; they
+ * press "პაკეტების მოთხოვნა" instead - see `lib/bagRequests.ts`.
  */
-export async function decrementBag(uid: string): Promise<void> {
-  const ref = doc(db, "inventory", uid);
-  await runTransaction(db, async (tx) => {
-    const snap = await tx.get(ref);
-    if (!snap.exists()) return;
-    const current = (snap.data() as Inventory).bags ?? 0;
-    tx.update(ref, {
-      bags: Math.max(0, current - 1),
-      updatedAt: new Date().toISOString(),
-    });
-  });
-}

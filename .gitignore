@@ -48,6 +48,14 @@ serviceAccountKey.json
 # is the one actually being used.
 /public/_wip/
 
+# Firebase emulator logs and local state (from `npm run emulators`)
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+database-debug.log
+pubsub-debug.log
+.firebase/
+
 # vercel
 .vercel
 

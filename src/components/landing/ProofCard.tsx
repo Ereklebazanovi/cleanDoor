@@ -36,9 +36,12 @@ export function ProofCard() {
         {m.statusLabel}
       </figcaption>
 
-      {/* the time: the thing the customer actually buys */}
+      {/* The time: the thing the customer actually buys, and the reason this
+          card exists, so it should fill the card rather than sit in a corner
+          of it. At 4.75rem in the old 6-column slot it covered 40% of the
+          inner width; at 5.5rem in a 5-column slot it covers about 70%. */}
       <div className="mt-4 border-b border-border pb-6">
-        <span className="font-num text-[4rem] font-semibold leading-none tracking-[-0.035em] text-foreground tabular-nums md:text-[4.75rem]">
+        <span className="font-num text-[4.25rem] font-semibold leading-none tracking-[-0.04em] text-foreground tabular-nums md:text-[5.5rem]">
           {m.time}
         </span>
       </div>

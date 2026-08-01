@@ -1,0 +1,102 @@
+/**
+ * Bag requests — "პაკეტების მოთხოვნა".
+ *
+ * Replaces exact bag counting, which the founders cancelled on 2026-07-19: the
+ * balance drifted from reality the moment a bag tore or two got used at once,
+ * and a number that is wrong is worse than no number. A client now gets 10
+ * bags at registration and presses a button when they are running out.
+ *
+ * Deliberately its own collection rather than a `leads` row: the `leads` rule
+ * pins `source == 'early-access'` and an exact six-key shape, so anything else
+ * written there is rejected outright.
+ *
+ * ⚠️ Re-ordering is PAID (founders' decision). This records the intent only;
+ * charging for it belongs with the billing work, not here.
+ */
+import {
+  addDoc,
+  collection,
+  doc,
+  onSnapshot,
+  orderBy,
+  query,
+  updateDoc,
+  where,
+} from "firebase/firestore";
+import { db } from "@/lib/firebase";
+
+export type BagRequestStatus = "open" | "fulfilled";
+
+export interface BagRequest {
+  userId: string;
+  /** Denormalised so the admin list needs no extra reads to plan a drop-off. */
+  buildingId: string;
+  addressSnapshot: string;
+  status: BagRequestStatus;
+  /** ISO timestamp. */
+  createdAt: string;
+  fulfilledAt?: string;
+}
+
+export type BagRequestWithId = BagRequest & { id: string };
+
+/** Client: ask for a new roll of bags. */
+export async function createBagRequest(input: {
+  userId: string;
+  buildingId: string;
+  addressSnapshot: string;
+}): Promise<void> {
+  const request: BagRequest = {
+    userId: input.userId,
+    buildingId: input.buildingId,
+    addressSnapshot: input.addressSnapshot,
+    status: "open",
+    createdAt: new Date().toISOString(),
+  };
+  await addDoc(collection(db, "bagRequests"), request);
+}
+
+/** Client: their own open requests, so the portal can show "already asked". */
+export function subscribeMyBagRequests(
+  uid: string,
+  onChange: (items: BagRequestWithId[]) => void,
+  onError?: (error: Error) => void,
+): () => void {
+  const q = query(collection(db, "bagRequests"), where("userId", "==", uid));
+  return onSnapshot(
+    q,
+    (snap) =>
+      onChange(
+        snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as BagRequest) }))
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+      ),
+    (error) => onError?.(error),
+  );
+}
+
+/** Admin: every open request, oldest first (that is the order to serve them). */
+export function subscribeOpenBagRequests(
+  onChange: (items: BagRequestWithId[]) => void,
+  onError?: (error: Error) => void,
+): () => void {
+  const q = query(
+    collection(db, "bagRequests"),
+    where("status", "==", "open"),
+    orderBy("createdAt"),
+  );
+  return onSnapshot(
+    q,
+    (snap) =>
+      onChange(snap.docs.map((d) => ({ id: d.id, ...(d.data() as BagRequest) }))),
+    (error) => onError?.(error),
+  );
+}
+
+/** Admin/courier: mark a request as delivered. */
+export async function fulfilBagRequest(id: string): Promise<void> {
+  await updateDoc(doc(db, "bagRequests", id), {
+    status: "fulfilled",
+    fulfilledAt: new Date().toISOString(),
+  });
+}

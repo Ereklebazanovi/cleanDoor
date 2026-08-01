@@ -50,6 +50,20 @@ export async function POST(request: Request) {
     .where("status", "==", "active")
     .get();
 
+  // Which buildings are actually open. An active subscription is not enough on
+  // its own: a subscriber can sit in a `forming` building, or - since users may
+  // now register against a building that does not exist yet - in no building at
+  // all. Either way the courier must not be sent there.
+  //
+  // Legacy docs saved before `status` existed are treated as live, matching
+  // `isBuildingLive` on the client.
+  const buildingsSnap = await admin.db.collection("buildings").get();
+  const liveBuildings = new Set(
+    buildingsSnap.docs
+      .filter((b) => (b.data().status ?? "live") === "live")
+      .map((b) => b.id),
+  );
+
   let created = 0;
   let skipped = 0;
   const batch = admin.db.batch();
@@ -69,13 +83,17 @@ export async function POST(request: Request) {
     }
 
     const u = userSnap.data() as User;
+    if (!u.buildingId || !liveBuildings.has(u.buildingId)) {
+      skipped++;
+      continue;
+    }
+
     const pickup: Pickup = {
       userId,
-      buildingId: u.buildingId ?? "",
+      buildingId: u.buildingId,
       addressSnapshot: u.address ?? "",
       date: dateISO,
       status: "pending",
-      photoUrl: "",
     };
     batch.set(pickupRef, pickup);
     created++;

@@ -6,7 +6,6 @@ import { toast } from "sonner";
 import {
   ArrowRight,
   CalendarClock,
-  Camera,
   CheckCircle2,
   Clock,
   History,
@@ -33,9 +32,12 @@ import {
   FAIL_REASON_LABEL,
   type PickupWithId,
 } from "@/lib/pickups";
-import { subscribeInventory } from "@/lib/inventory";
+import {
+  createBagRequest,
+  subscribeMyBagRequests,
+} from "@/lib/bagRequests";
 import { getNeighborCount } from "@/lib/waitlist";
-import type { Inventory, Subscription, SubscriptionStatus } from "@/types";
+import type { Subscription, SubscriptionStatus } from "@/types";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -100,11 +102,12 @@ function Portal() {
   const [loadingSub, setLoadingSub] = useState(true);
   const [pickups, setPickups] = useState<PickupWithId[]>([]);
   const [loadingPickups, setLoadingPickups] = useState(true);
-  const [inventory, setInventory] = useState<Inventory | null>(null);
   const [building, setBuilding] = useState<BuildingWithId | null>(null);
   const [neighbors, setNeighbors] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [bagRequestOpen, setBagRequestOpen] = useState(false);
+  const [requestingBags, setRequestingBags] = useState(false);
 
   useEffect(() => {
     if (!firebaseUser) return;
@@ -125,7 +128,9 @@ function Portal() {
         },
         () => setLoadingPickups(false),
       ),
-      subscribeInventory(firebaseUser.uid, setInventory),
+      subscribeMyBagRequests(firebaseUser.uid, (list) =>
+        setBagRequestOpen(list.some((r) => r.status === "open")),
+      ),
     ];
     return () => unsubs.forEach((u) => u());
   }, [firebaseUser]);
@@ -175,6 +180,28 @@ function Portal() {
     ).length;
   }, [pickups]);
 
+  /**
+   * File a bag request. The address is snapshotted onto the request so the
+   * admin list can plan a drop-off without a second read, and so a later
+   * profile edit does not rewrite what was asked for.
+   */
+  async function onRequestBags() {
+    if (!firebaseUser || !profile) return;
+    setRequestingBags(true);
+    try {
+      await createBagRequest({
+        userId: firebaseUser.uid,
+        buildingId: profile.buildingId ?? "",
+        addressSnapshot: profile.address ?? "",
+      });
+      toast.success("მოთხოვნა მიღებულია. პაკეტებს უახლოეს ვიზიტზე მოგიტანთ.");
+    } catch {
+      toast.error("ვერ გაიგზავნა. სცადეთ თავიდან.");
+    } finally {
+      setRequestingBags(false);
+    }
+  }
+
   async function act(action: SubscriptionAction) {
     setBusy(true);
     setError(null);
@@ -203,7 +230,22 @@ function Portal() {
 
   // Waitlist: building not yet opened and no active subscription. Default to
   // "live" while the building is still loading, so live users see no flicker.
-  const buildingLive = building ? isBuildingLive(building) : true;
+  /**
+   * A user with no `buildingId` at all asked for a building that does not
+   * exist yet; an admin still has to create it. That is emphatically NOT a
+   * live building, and treating it as one is what the old `: true` fallback
+   * did - it showed the full service UI to someone we cannot serve.
+   *
+   * The `: true` only ever existed for legacy docs saved before `status` was
+   * introduced, which do have a `buildingId`. So: no id means pending, an id
+   * we could not resolve means assume live, as before.
+   */
+  const pendingBuilding = !!profile && !profile.buildingId;
+  const buildingLive = pendingBuilding
+    ? false
+    : building
+      ? isBuildingLive(building)
+      : true;
   const waitlisted = !buildingLive && !(sub && sub.status === "active");
 
   // Social proof: once we know the user is on a waitlist, fetch how many
@@ -245,29 +287,15 @@ function Portal() {
               <CheckCircle2 className="size-4 text-brass-ink" />
               ვიზიტი შესრულებულია
             </p>
-            <div className="mt-2 flex items-end justify-between gap-4">
+            {/* The time is the whole proof now. Photo proof was killed on
+                2026-07-30, so there is no thumbnail to sit beside it. */}
+            <div className="mt-2">
               <span className="font-heading text-5xl text-brass-ink tabular-nums">
                 {timeOf(todayPickup.completedAt) ?? "✓"}
               </span>
-              {todayPickup.photoUrl && (
-                <a
-                  href={todayPickup.photoUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  aria-label="დასტურის ფოტო"
-                  className="shrink-0"
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={todayPickup.photoUrl}
-                    alt="დასტურის ფოტო"
-                    className="size-16 rounded-xl border-2 border-background/20 object-cover transition-transform hover:scale-105"
-                  />
-                </a>
-              )}
             </div>
             <p className="mt-3 text-sm text-background/70">
-              სივრცე მოწესრიგებულია, ფოტო-დასტური ატვირთულია.
+              სივრცე მოწესრიგებულია.
             </p>
           </div>
         ) : todayPickup?.status === "failed" ? (
@@ -306,7 +334,7 @@ function Portal() {
             </p>
             <p className="mt-2 text-sm text-muted-foreground">
               ასისტენტი მალე მოგემსახურებათ. ვიზიტის დასრულებისთანავე,
-              აქ აისახება ზუსტი დრო და ფოტო-დასტური.
+              აქ აისახება ზუსტი დრო.
             </p>
           </div>
         ) : sub?.status === "paused" ? (
@@ -330,15 +358,17 @@ function Portal() {
               მოლოდინის სია
             </p>
             <p className="mt-3 font-heading text-2xl tracking-tight">
-              მოლოდინის რეჟიმი
+              {pendingBuilding ? "მისამართი მოწმდება" : "მოლოდინის რეჟიმი"}
             </p>
             <p className="mt-2 text-sm text-muted-foreground">
-              თქვენი მოთხოვნა დაფიქსირებულია. სერვისის გააქტიურებისთანავე
-              მიიღებთ შეტყობინებას.
+              {pendingBuilding
+                ? "თქვენი კორპუსი სიაში არ იყო. მისამართს ვამოწმებთ და დამატებისთანავე მიიღებთ შეტყობინებას."
+                : "თქვენი მოთხოვნა დაფიქსირებულია. სერვისის გააქტიურებისთანავე მიიღებთ შეტყობინებას."}
             </p>
             {/* Social proof: neighbour count (server-computed). Shown only when
-                there is at least one OTHER registrant (count includes self). */}
-            {neighbors !== null && neighbors >= 2 && (
+                there is at least one OTHER registrant (count includes self).
+                Meaningless before the building exists, so it waits. */}
+            {!pendingBuilding && neighbors !== null && neighbors >= 2 && (
               <div className="mt-4 rounded-xl bg-primary/10 px-4 py-3 text-sm text-muted-foreground">
                 <span className="font-heading text-4xl tracking-tight text-primary tabular-nums">
                   {neighbors}
@@ -410,16 +440,26 @@ function Portal() {
                 <span className="text-sm text-muted-foreground">
                   გადახდილი: {sub.paidMonths} თვე
                 </span>
-                {inventory && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
-                    🛍 პაკეტები: {inventory.bags}
-                  </span>
-                )}
               </div>
-              {inventory && inventory.bags <= 5 && (
-                <p className="rounded-md bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-400">
-                  პაკეტების მარაგი იწურება. ახალ შეკვრას უახლოეს ვიზიტზე უზრუნველვყოფთ.
+
+              {/* Bags: a button, not a balance.
+                  Exact counting was cancelled on 2026-07-19 because the number
+                  drifted from reality as soon as a bag tore or two were used at
+                  once, and a wrong number is worse than none. The client asks
+                  when they are running out. */}
+              {bagRequestOpen ? (
+                <p className="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
+                  პაკეტების მოთხოვნა მიღებულია. ასისტენტი უახლოეს ვიზიტზე
+                  მოგიტანთ.
                 </p>
+              ) : (
+                <Button
+                  variant="outline"
+                  disabled={requestingBags}
+                  onClick={onRequestBags}
+                >
+                  {requestingBags ? "…" : "პაკეტების მოთხოვნა"}
+                </Button>
               )}
               {sub.status === "active" && (
                 <Button variant="outline" disabled={busy} onClick={() => act("pause")}>
@@ -521,17 +561,6 @@ function Portal() {
                             : "ვერ შესრულდა")
                         : "არ შესრულებულა"}
                   </span>
-                  {p.status === "done" && p.photoUrl && (
-                    <a
-                      href={p.photoUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-muted-foreground transition-colors hover:text-foreground"
-                      aria-label="ფოტო"
-                    >
-                      <Camera className="size-4" />
-                    </a>
-                  )}
                 </li>
               ))}
             </ul>

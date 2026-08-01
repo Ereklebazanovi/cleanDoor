@@ -55,7 +55,30 @@ export async function POST(request: Request) {
     const current = snap.exists ? (snap.data() as Subscription) : null;
 
     switch (body.action) {
-      case "subscribe":
+      case "subscribe": {
+        // The waitlist gate, enforced server-side. The portal already hides
+        // the CTA for a building that is `forming` or not yet created, but
+        // that is a UI courtesy: this endpoint is reachable directly, and
+        // billing state must never depend on the client having behaved.
+        const userSnap = await admin.db.collection("users").doc(uid).get();
+        const buildingId = userSnap.exists
+          ? ((userSnap.data() as { buildingId?: string }).buildingId ?? "")
+          : "";
+        if (!buildingId) {
+          return NextResponse.json({ error: "building_pending" }, { status: 409 });
+        }
+        const buildingSnap = await admin.db
+          .collection("buildings")
+          .doc(buildingId)
+          .get();
+        // Legacy docs without `status` count as live, as everywhere else.
+        const status = buildingSnap.exists
+          ? ((buildingSnap.data() as { status?: string }).status ?? "live")
+          : null;
+        if (status !== "live") {
+          return NextResponse.json({ error: "building_forming" }, { status: 409 });
+        }
+
         // MOCK: real creation comes from the TBC webhook.
         next = {
           status: "active",
@@ -64,6 +87,7 @@ export async function POST(request: Request) {
           paidMonths: current?.paidMonths ?? 0,
         };
         break;
+      }
       case "pause":
         if (!current) {
           return NextResponse.json({ error: "no_subscription" }, { status: 409 });

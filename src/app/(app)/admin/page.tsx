@@ -23,6 +23,11 @@ import {
   type PickupWithId,
 } from "@/lib/pickups";
 import { subscribeAllInventory, type InventoryWithId } from "@/lib/inventory";
+import {
+  fulfilBagRequest,
+  subscribeOpenBagRequests,
+  type BagRequestWithId,
+} from "@/lib/bagRequests";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -90,6 +95,18 @@ function Dashboard() {
   useEffect(() => subscribeTodayPickups(setTodayPickups), []);
   const [inventories, setInventories] = useState<InventoryWithId[]>([]);
   useEffect(() => subscribeAllInventory(setInventories), []);
+
+  const [bagRequests, setBagRequests] = useState<BagRequestWithId[]>([]);
+  useEffect(() => subscribeOpenBagRequests(setBagRequests), []);
+
+  async function onFulfilBags(id: string) {
+    try {
+      await fulfilBagRequest(id);
+      toast.success("მონიშნულია მიწოდებულად.");
+    } catch {
+      toast.error("ვერ შესრულდა. სცადეთ თავიდან.");
+    }
+  }
 
   const done = todayPickups.filter((p) => p.status === "done").length;
   const failedToday = todayPickups.filter((p) => p.status === "failed");
@@ -164,7 +181,54 @@ function Dashboard() {
         </Card>
       )}
 
-      {/* 🛍 Low bag stock: plan deliveries with tomorrow's route. */}
+      {/* 🛍 Bag requests: clients who pressed the button and are waiting.
+          This is the queue that replaced the automatic low-stock alert below,
+          which was driven by a per-pickup countdown the founders cancelled.
+          A request is an explicit ask, so it is the reliable signal. */}
+      {bagRequests.length > 0 && (
+        <Card className="mt-6 border-amber-500/30">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-lg">
+              <ShoppingBag className="size-4 text-amber-500" />
+              პაკეტების მოთხოვნა ({bagRequests.length})
+            </CardTitle>
+            <CardDescription>
+              მიაწოდეთ ახალი შეკვრა უახლოეს ვიზიტთან ერთად, შემდეგ მონიშნეთ
+              შესრულებულად.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-2">
+            {bagRequests.map((r) => (
+              <div
+                key={r.id}
+                className="flex items-center justify-between gap-3 rounded-md border border-amber-500/20 bg-amber-500/5 px-3 py-2 text-sm"
+              >
+                <Link
+                  href={`/admin/users/${r.userId}`}
+                  className="min-w-0 flex-1 truncate font-medium hover:underline"
+                >
+                  {userNames[r.userId] ?? "უცნობი"}
+                  <span className="ml-2 font-normal text-muted-foreground">
+                    {r.addressSnapshot || "-"}
+                  </span>
+                </Link>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => onFulfilBags(r.id)}
+                >
+                  მიწოდებულია
+                </Button>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* 🛍 Low bag stock: plan deliveries with tomorrow's route.
+          ⚠️ Legacy. Balances are now only what an admin last set by hand, so
+          this list only fires for users topped up from the CRM. The request
+          queue above is the live signal. */}
       {lowStock.length > 0 && (
         <Card className="mt-6 border-amber-500/30">
           <CardHeader>

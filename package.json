@@ -7,7 +7,10 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "seed": "node scripts/seed.mjs"
+    "seed": "node scripts/seed.mjs",
+    "emulators": "firebase emulators:start --only auth,firestore --project cleandoor-9d21e",
+    "sim:serve": "node scripts/sim-serve.mjs",
+    "sim": "node scripts/simulate-e2e.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.6.0",

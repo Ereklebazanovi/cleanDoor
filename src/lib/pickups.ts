@@ -1,4 +1,4 @@
-/** Pickups — courier-facing queue, proof upload, and admin generation trigger. */
+/** Pickups — courier-facing queue and the admin generation trigger. */
 import {
   collection,
   query,
@@ -8,10 +8,8 @@ import {
   doc,
   updateDoc,
 } from "firebase/firestore";
-import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
-import { auth, db, storage } from "@/lib/firebase";
+import { auth, db } from "@/lib/firebase";
 import { notify } from "@/lib/notifications";
-import { decrementBag } from "@/lib/inventory";
 import type { Pickup, PickupFailReason } from "@/types";
 
 export type PickupWithId = Pickup & { id: string };
@@ -90,22 +88,22 @@ export function subscribeMyPickups(
 }
 
 /**
- * Proof of Work: upload the photo to Storage, then flip the pickup to `done`
- * with its `photoUrl` + `completedAt`, and notify the user. Couriers may
- * update pickups directly (Security Rules).
+ * Complete a visit: flip the pickup to `done` with its `completedAt`, and
+ * notify the user.
+ *
+ * ⚠️ This used to require a photo. The founders killed photo proof on
+ * 2026-07-30 - photographing every door was friction the courier did not need
+ * and the customer had not asked for - so a visit is now closed by its status
+ * and its time alone, which is what the brand sells anyway.
+ *
+ * ⚠️ It also used to decrement a bag balance. Exact bag counting was cancelled
+ * in the same round: a number that drifts from reality is worse than no
+ * number. Clients get 10 bags at registration and ask for more with a button.
  */
-export async function markPickupDone(
-  pickup: PickupWithId,
-  file: File,
-): Promise<void> {
-  const ext = file.name.split(".").pop()?.toLowerCase() || "jpg";
-  const storageRef = ref(storage, `proofs/${pickup.id}.${ext}`);
-  await uploadBytes(storageRef, file, { contentType: file.type });
-  const photoUrl = await getDownloadURL(storageRef);
+export async function markPickupDone(pickup: PickupWithId): Promise<void> {
   const completedAt = new Date().toISOString();
   await updateDoc(doc(db, "pickups", pickup.id), {
     status: "done",
-    photoUrl,
     completedAt,
   });
 
@@ -116,10 +114,8 @@ export async function markPickupDone(
   void notify(
     pickup.userId,
     "pickup_done",
-    `ვიზიტი შესრულებულია ${time}-ზე ✅`,
+    `ვიზიტი შესრულებულია ${time}-ზე`,
   );
-  // One bag consumed per completed pickup (best-effort, never blocks).
-  void decrementBag(pickup.userId).catch(() => {});
 }
 
 /**

@@ -18,6 +18,12 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 
+/**
+ * Select value meaning "not on the list". Prefixed so it can never collide
+ * with a Firestore document id.
+ */
+const OTHER = "__other__";
+
 export default function RegisterPage() {
   const router = useRouter();
   const { firebaseUser, loading } = useAuth();
@@ -28,6 +34,12 @@ export default function RegisterPage() {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [buildingId, setBuildingId] = useState("");
+  /**
+   * Sentinel for "my building is not on the list". Not a building id, and it
+   * never becomes one: picking it swaps the select for a free-text field whose
+   * contents go to the admin as a lead.
+   */
+  const [requestedBuilding, setRequestedBuilding] = useState("");
   const [address, setAddress] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -51,7 +63,17 @@ export default function RegisterPage() {
     setError(null);
     setSubmitting(true);
     try {
-      await registerWithProfile({ email, password, name, phone, buildingId, address });
+      await registerWithProfile({
+        email,
+        password,
+        name,
+        phone,
+        // A requested building leaves `buildingId` empty until an admin
+        // creates the real record and links this account to it.
+        buildingId: requesting ? "" : buildingId,
+        address,
+        requestedBuilding: requesting ? requestedBuilding : undefined,
+      });
       // New accounts are always plain users → straight to the portal.
       router.replace("/portal");
     } catch (err) {
@@ -62,6 +84,7 @@ export default function RegisterPage() {
   }
 
   const noBuildings = !loadingBuildings && buildings.length === 0;
+  const requesting = buildingId === OTHER;
   const selectedBuilding = buildings.find((b) => b.id === buildingId);
   const selectedForming = !!selectedBuilding && !isBuildingLive(selectedBuilding);
 
@@ -97,7 +120,7 @@ export default function RegisterPage() {
               required
               value={buildingId}
               onChange={(e) => setBuildingId(e.target.value)}
-              disabled={loadingBuildings || noBuildings}
+              disabled={loadingBuildings}
               className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <option value="" disabled>
@@ -109,11 +132,29 @@ export default function RegisterPage() {
                   {isBuildingLive(b) ? "" : " · მოლოდინის რეჟიმი"}
                 </option>
               ))}
+              <option value={OTHER}>ჩემი კორპუსი სიაში არ არის</option>
             </select>
             {noBuildings && (
               <p className="text-xs text-muted-foreground">
-                ჯერ კორპუსები არ არის დამატებული. მიმართეთ ადმინისტრატორს.
+                ჯერ კორპუსები არ არის დამატებული, მაგრამ მისამართის დატოვება
+                მაინც შეგიძლიათ.
               </p>
+            )}
+            {requesting && (
+              <div className="grid gap-2">
+                <Label htmlFor="requested">თქვენი კორპუსის მისამართი</Label>
+                <Input
+                  id="requested"
+                  required
+                  placeholder="მაგ. ჭავჭავაძის გამზირი 37"
+                  value={requestedBuilding}
+                  onChange={(e) => setRequestedBuilding(e.target.value)}
+                />
+                <p className="rounded-md bg-primary/10 px-3 py-2 text-xs text-foreground">
+                  მისამართს ვამოწმებთ და კორპუსს ხელით ვამატებთ, რომ სიაში
+                  დუბლიკატები არ გაჩნდეს. დამატებისთანავე მიიღებთ შეტყობინებას.
+                </p>
+              </div>
             )}
             {selectedForming && (
               <p className="rounded-md bg-primary/10 px-3 py-2 text-xs text-foreground">
@@ -158,12 +199,14 @@ export default function RegisterPage() {
           {error && <p className="text-sm text-destructive">{error}</p>}
         </CardContent>
         <CardFooter className="mt-6 flex-col gap-3">
-          <Button type="submit" className="w-full" disabled={submitting || noBuildings}>
+          <Button type="submit" className="w-full" disabled={submitting}>
             {submitting
               ? "მუშავდება…"
-              : selectedForming
-                ? "მოლოდინის სიაში შეერთება"
-                : "რეგისტრაცია"}
+              : requesting
+                ? "მისამართის გაგზავნა"
+                : selectedForming
+                  ? "მოლოდინის სიაში შეერთება"
+                  : "რეგისტრაცია"}
           </Button>
           <p className="text-sm text-muted-foreground">
             უკვე გაქვთ ანგარიში?{" "}

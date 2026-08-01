@@ -4,7 +4,6 @@ import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
   AlertTriangle,
-  Camera,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -139,17 +138,21 @@ function Staff() {
   const done = pickups.filter((p) => p.status === "done").length;
   const failed = pickups.filter((p) => p.status === "failed").length;
 
-  async function onPhoto(pickup: PickupWithId, file: File | undefined) {
-    if (!file) return;
+  /**
+   * Close a visit. One tap now: photo proof was killed on 2026-07-30, so the
+   * courier no longer has to open a camera, frame a door and wait on an
+   * upload at every single stop.
+   */
+  async function onComplete(pickup: PickupWithId) {
     setUploadingId(pickup.id);
     setError(null);
     try {
-      await markPickupDone(pickup, file);
+      await markPickupDone(pickup);
       if (problemId === pickup.id) setProblemId(null);
-      toast.success("დასტური აიტვირთა ✓ აბონენტი უკვე ხედავს.");
+      toast.success("ვიზიტი შესრულდა. აბონენტი უკვე ხედავს.");
     } catch (e) {
       toast.error(
-        e instanceof Error ? e.message : "ატვირთვა ვერ მოხერხდა. სცადეთ თავიდან.",
+        e instanceof Error ? e.message : "შენახვა ვერ მოხერხდა. სცადეთ თავიდან.",
       );
     } finally {
       setUploadingId(null);
@@ -339,37 +342,23 @@ function Staff() {
                       </span>
 
                       {p.status === "done" ? (
-                        <a
-                          href={p.photoUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="whitespace-nowrap text-sm font-medium text-emerald-600 dark:text-emerald-400"
-                        >
-                          ✓ ფოტო
-                        </a>
+                        <span className="whitespace-nowrap text-sm font-medium text-emerald-600 dark:text-emerald-400">
+                          ✓ შესრულდა
+                        </span>
                       ) : isToday ? (
                         <span className="flex shrink-0 items-center gap-1.5">
-                          <label
-                            className={`inline-flex h-8 cursor-pointer items-center whitespace-nowrap rounded-md bg-primary px-2.5 text-xs font-medium text-primary-foreground hover:opacity-90 ${
-                              uploadingId === p.id
-                                ? "pointer-events-none opacity-50"
-                                : ""
-                            }`}
+                          <Button
+                            size="sm"
+                            className="h-8 whitespace-nowrap px-2.5 text-xs"
+                            disabled={uploadingId === p.id}
+                            onClick={() => onComplete(p)}
                           >
-                            {uploadingId === p.id ? "…" : (
-                              <>
-                                <Camera className="mr-1 size-3.5" />
-                                {p.status === "failed" ? "ხელახლა" : "ფოტოს გადაღება"}
-                              </>
-                            )}
-                            <input
-                              type="file"
-                              accept="image/*"
-                              capture="environment"
-                              className="hidden"
-                              onChange={(e) => onPhoto(p, e.target.files?.[0])}
-                            />
-                          </label>
+                            {uploadingId === p.id
+                              ? "…"
+                              : p.status === "failed"
+                                ? "ხელახლა"
+                                : "შესრულდა"}
+                          </Button>
                           {p.status === "pending" && (
                             <Button
                               variant="outline"

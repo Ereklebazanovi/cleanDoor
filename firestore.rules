@@ -51,9 +51,44 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
-    // leads/{autoId} — Early Access signups. Anyone may submit (create-only,
-    // validated shape); only admins may read. No client updates/deletes.
+    // leads/{autoId} — two kinds, both create-only and admin-read.
+    //
+    //   early-access     the landing form, from someone with no account.
+    //   building-request a registrant whose building was not on the list, so
+    //                    they typed it. Carries `userId` so an admin can link
+    //                    the waiting account once the real building exists.
+    //
+    // 🚨 Neither kind may write `buildings`. That is deliberate: free-text
+    // addresses from clients would fragment one building into several and its
+    // residents would never count as neighbours for the density threshold.
+    // The admin is the gate between a lead and a building.
+    function leadFieldsValid() {
+      return request.resource.data.name is string
+             && request.resource.data.name.size() > 0
+             && request.resource.data.name.size() <= 100
+             && request.resource.data.email is string
+             && request.resource.data.email.matches('.+@.+\\..+')
+             && request.resource.data.email.size() <= 200
+             && request.resource.data.phone is string
+             && request.resource.data.phone.size() <= 30
+             && request.resource.data.address is string
+             && request.resource.data.address.size() > 0
+             && request.resource.data.address.size() <= 300
+             && request.resource.data.createdAt is string;
+    }
+
     match /leads/{leadId} {
+      // A registrant asking for their building. Signed in, and may only file
+      // it under their own uid.
+      allow create: if isSignedIn()
+                    && request.resource.data.keys().hasOnly(
+                         ['name', 'email', 'phone', 'address', 'createdAt', 'source', 'userId']
+                       )
+                    && request.resource.data.source == 'building-request'
+                    && request.resource.data.userId == request.auth.uid
+                    && leadFieldsValid();
+
+      // The public landing form.
       allow create: if request.resource.data.keys().hasOnly(
                       ['name', 'email', 'phone', 'address', 'createdAt', 'source']
                     )
@@ -85,6 +120,27 @@ service cloud.firestore {
     match /inventory/{uid} {
       allow read: if isSignedIn() && (request.auth.uid == uid || isCourier() || isAdmin());
       allow write: if isCourier() || isAdmin();
+    }
+
+    // bagRequests/{autoId} — "პაკეტების მოთხოვნა". Replaced exact bag counting
+    // (cancelled 2026-07-19). A user may file requests for THEMSELVES only and
+    // may not edit or withdraw one; couriers/admins read the queue and close
+    // requests once a roll has been delivered.
+    //
+    // Not folded into `leads`: that rule pins source == 'early-access' and an
+    // exact six-key shape, so a bag request written there would be rejected.
+    match /bagRequests/{requestId} {
+      allow create: if isSignedIn()
+                    && request.resource.data.userId == request.auth.uid
+                    && request.resource.data.status == 'open'
+                    && request.resource.data.buildingId is string
+                    && request.resource.data.addressSnapshot is string
+                    && request.resource.data.addressSnapshot.size() <= 300
+                    && request.resource.data.createdAt is string;
+      allow read: if isSignedIn()
+                  && (resource.data.userId == request.auth.uid || isCourier() || isAdmin());
+      allow update: if isCourier() || isAdmin();
+      allow delete: if isAdmin();
     }
 
     // notifications/{autoId} — in-app notifications. Couriers/admins create

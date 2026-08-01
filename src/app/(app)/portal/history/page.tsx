@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Camera, CheckCircle2, Clock, XCircle } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Clock, XCircle } from "lucide-react";
 import { AuthGate } from "@/components/AuthGate";
 import { useAuth } from "@/context/AuthContext";
 import {
@@ -126,8 +126,8 @@ function FullHistory() {
 
       <h1 className="font-heading text-2xl tracking-tight">ვიზიტების ისტორია</h1>
       <p className="mt-1 max-w-md text-sm text-muted-foreground">
-        თქვენი სერვისის სრული ისტორია. თითოეული ვიზიტი დასტურდება
-        ფოტოთი და ინახება პირად არქივში.
+        თქვენი სერვისის სრული ისტორია. თითოეული ვიზიტი ინახება
+        ზუსტი დროით თქვენს პირად არქივში.
       </p>
 
       {/* ── ჰერო: მთავარი რიცხვი, ბრენდის მელნის ბარათი ── */}
@@ -254,22 +254,6 @@ function FullHistory() {
                           </p>
                         )}
                       </div>
-                      {p.status === "done" && p.photoUrl && (
-                        <a
-                          href={p.photoUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          aria-label="დასტურის ფოტო"
-                          className="shrink-0"
-                        >
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={p.photoUrl}
-                            alt="დასტურის ფოტო"
-                            className="size-11 rounded-lg border object-cover transition-transform hover:scale-105"
-                          />
-                        </a>
-                      )}
                     </li>
                   ))}
                 </ul>

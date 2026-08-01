@@ -14,6 +14,7 @@ import {
 import { doc, setDoc } from "firebase/firestore";
 import { FirebaseError } from "firebase/app";
 import { auth, db } from "@/lib/firebase";
+import { createBuildingRequestLead } from "@/lib/leads";
 import type { User } from "@/types";
 
 export interface RegisterInput {
@@ -21,9 +22,15 @@ export interface RegisterInput {
   password: string;
   name: string;
   phone: string;
+  /** Empty when the user's building was not on the list. */
   buildingId: string;
   /** Unit detail (flat, entrance, floor). */
   address: string;
+  /**
+   * Set instead of `buildingId` when the building is missing from the list:
+   * the building/street exactly as the user typed it.
+   */
+  requestedBuilding?: string;
 }
 
 export async function registerWithProfile(input: RegisterInput): Promise<void> {
@@ -45,6 +52,22 @@ export async function registerWithProfile(input: RegisterInput): Promise<void> {
   };
 
   await setDoc(doc(db, "users", cred.user.uid), profile);
+
+  // Building missing from the list: the account exists with an empty
+  // `buildingId` and the typed address goes to the admin as a lead. It is
+  // never written to `buildings` from here - see `createBuildingRequestLead`
+  // for why that gate matters. The portal shows a pending state until an
+  // admin creates the building and links the account.
+  const requested = input.requestedBuilding?.trim();
+  if (requested) {
+    await createBuildingRequestLead({
+      userId: cred.user.uid,
+      name: input.name,
+      email: input.email,
+      phone: input.phone,
+      address: `${requested} · ${input.address}`,
+    });
+  }
 }
 
 export function login(
