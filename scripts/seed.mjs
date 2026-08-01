@@ -177,14 +177,19 @@ function eveningISO(dayYmd) {
   return `${dayYmd}T${pad2(rand(15, 17))}:${pad2(rand(0, 59))}:00.000Z`;
 }
 
-/** One historical/today pickup. `today=true` biases toward pending. */
+/**
+ * One historical/today pickup. `today=true` biases toward pending.
+ *
+ * ⚠️ No `photoUrl`. The founders killed photo proof on 2026-07-30 and nothing
+ * reads the field any more; seeding it put a picsum URL on every visit and made
+ * the demo database look like the feature still existed.
+ */
 function pickupDoc(user, dayYmd, { today = false, forceDone = false } = {}) {
   const base = {
     userId: user.uid,
     buildingId: user.buildingId,
     addressSnapshot: user.address,
     date: `${dayYmd}T12:00:00.000Z`,
-    photoUrl: "",
     _seed: true,
   };
   let status;
@@ -193,12 +198,7 @@ function pickupDoc(user, dayYmd, { today = false, forceDone = false } = {}) {
   else status = chance(0.1) ? "failed" : "done";
 
   if (status === "done") {
-    return {
-      ...base,
-      status,
-      photoUrl: `https://picsum.photos/seed/${user.uid}${dayYmd}/400/300`,
-      completedAt: eveningISO(dayYmd),
-    };
+    return { ...base, status, completedAt: eveningISO(dayYmd) };
   }
   if (status === "failed") {
     const note = pick(FAIL_NOTES);
@@ -213,48 +213,74 @@ function pickupDoc(user, dayYmd, { today = false, forceDone = false } = {}) {
   return { ...base, status: "pending" };
 }
 
-async function seedPickups(writer, user, mode, { forceTodayDone = false } = {}) {
-  // History: active users → last 28 days; paused users → older window only.
-  for (let i = 28; i >= 1; i--) {
-    if (mode === "paused" && i < 10) continue; // paused stopped ~10 days ago
+/**
+ * How much lived-in history a client gets.
+ *
+ * The named accounts get four months, because that is where the history screen,
+ * the month groupings and the streak counters are actually inspected. The
+ * synthetic crowd gets five weeks: they exist to make the route, the density
+ * page and the admin lists realistic, and giving 60 of them four months each
+ * would quadruple the write volume for data nobody scrolls to.
+ */
+const HISTORY_DAYS_NAMED = 120;
+const HISTORY_DAYS_CROWD = 35;
+
+/**
+ * Fill in a client's past visits.
+ *
+ * `stopDaysAgo` is when service ended for this client (they paused, or their
+ * month lapsed): no visit is written more recently than that, because a courier
+ * does not call on somebody who is not being served. That is what makes a
+ * paused or expired account look truthful rather than merely flagged.
+ */
+async function seedPickups(
+  writer,
+  user,
+  { days = HISTORY_DAYS_CROWD, stopDaysAgo = 0, today = "none" } = {},
+) {
+  for (let i = days; i >= 1; i--) {
+    if (i < stopDaysAgo) continue;
     if (chance(0.06)) continue; // occasional gap day
     const day = ymd(i);
     await writer.set(db.collection("pickups").doc(`${user.uid}_${day}`), pickupDoc(user, day));
   }
-  if (mode === "active") {
+  if (today !== "none") {
     const day = ymd(0);
     await writer.set(
       db.collection("pickups").doc(`${user.uid}_${day}`),
-      pickupDoc(user, day, { today: true, forceDone: forceTodayDone }),
+      pickupDoc(user, day, { today: true, forceDone: today === "done" }),
     );
   }
 }
 
+const iso = (daysFromNow) =>
+  new Date(Date.now() + daysFromNow * 86_400_000).toISOString();
+
 /**
- * A subscription mid-month.
+ * A subscription.
  *
  * `paidUntil` is not decoration: a document without it counts as unpaid, so the
  * daily generator would flip every seeded client to `past_due` and the demo
- * database would show no service at all. Dates are spread from "expires
- * tomorrow" to "just paid" so the portal's renewal warning and the admin's
- * expiry column have something real to render.
+ * database would show no service at all.
+ *
+ * `daysLeft` is explicit rather than random for the named accounts, because the
+ * states worth testing (a month ending in two days, a month that lapsed last
+ * week) cannot be reached any other way without waiting a real month. The
+ * synthetic crowd still gets a random spread so the admin lists look alive.
  */
-function subscriptionDoc(status) {
-  const daysRemaining = rand(1, 30);
-  const paidUntil = new Date(
-    Date.now() + daysRemaining * 86_400_000,
-  ).toISOString();
+function subscriptionDoc(
+  status,
+  { daysLeft = rand(1, 30), pausedDaysAgo = null, months = null } = {},
+) {
   return {
     status,
     tbcRecurringId: "seed_mock",
     planId: "daily",
-    paidMonths: rand(1, 6),
-    paidUntil,
-    lastPaymentAt: new Date(
-      Date.now() - (30 - daysRemaining) * 86_400_000,
-    ).toISOString(),
+    paidMonths: months ?? rand(1, 6),
+    paidUntil: iso(daysLeft),
+    lastPaymentAt: iso(daysLeft - 30),
     ...(status === "paused"
-      ? { pausedAt: new Date(Date.now() - rand(1, 5) * 86_400_000).toISOString() }
+      ? { pausedAt: iso(-(pausedDaysAgo ?? rand(1, 5))) }
       : {}),
     _seed: true,
   };
@@ -286,7 +312,7 @@ async function main() {
   console.log(`\n▶ Seeding project "${sa.project_id}" …\n`);
 
   console.log("· clearing previous seed data …");
-  for (const col of ["pickups", "notifications", "subscriptions", "inventory", "users", "buildings", "leads"]) {
+  for (const col of ["pickups", "notifications", "subscriptions", "inventory", "bagRequests", "users", "buildings", "leads"]) {
     const n = await deleteSeeded(col);
     if (n) console.log(`  - ${col}: removed ${n}`);
   }
@@ -309,41 +335,128 @@ async function main() {
   }
   await writer.flush();
 
-  // Fixed accounts. user@test.com lives in the first (healthy, live) building.
-  console.log("· creating fixed test accounts …");
+  // ── Named test accounts ───────────────────────────────────────────────────
+  //
+  // One per state a tester needs to SEE. Billing states in particular cannot be
+  // reached by clicking: a month that ends in two days, or one that lapsed last
+  // week, would otherwise take a real month of waiting. So they are seeded
+  // directly, and every one of them is a real login.
+  console.log("· creating named test accounts …");
   const homeBuilding = BUILDINGS[0];
   const homeBuildingId = buildingIds[0];
-  await ensureAccount("admin@test.com", "password123", {
-    role: "admin", name: "ადმინი ტესტი", phone: "555000001", buildingId: "", address: "-",
-  });
-  await ensureAccount("courier@test.com", "password123", {
-    role: "courier", name: "კურიერი ტესტი", phone: "555000002", buildingId: "", address: "-",
-  });
-  const testUid = await ensureAccount("user@test.com", "password123", {
-    role: "user", name: "გიორგი მომხმარებელი", phone: "555000003",
-    buildingId: homeBuildingId,
-    address: `${homeBuilding.address}, სად. 2, ბ. 15`,
-  });
-  const testUser = {
-    uid: testUid,
-    buildingId: homeBuildingId,
-    address: `${homeBuilding.address}, სად. 2, ბ. 15`,
-  };
-  // A loggable waitlist account: lives in a `forming` building with NO
-  // subscription, so /portal shows the waitlist state + neighbour count.
+  const secondBuilding = BUILDINGS[1];
+  const secondBuildingId = buildingIds[1];
   const waitlistIdx = BUILDINGS.findIndex((b) => b.name === "ვაჟა-ფშაველას 71");
   const waitlistBuilding = BUILDINGS[waitlistIdx];
   const waitlistBuildingId = buildingIds[waitlistIdx];
-  await ensureAccount("waitlist@test.com", "password123", {
-    role: "user", name: "ნინო მოლოდინი", phone: "555000004",
-    buildingId: waitlistBuildingId,
-    address: `${waitlistBuilding.address}, სად. 1, ბ. 8`,
-  });
-  // Give user@test.com an active subscription, inventory, full history + today done.
-  await writer.set(db.collection("subscriptions").doc(testUid), subscriptionDoc("active"));
-  await writer.set(db.collection("inventory").doc(testUid), { bags: 12, updatedAt: new Date().toISOString(), _seed: true });
-  await seedPickups(writer, testUser, "active", { forceTodayDone: true });
-  // A couple of notifications so the bell has content.
+
+  const STAFF = [
+    { email: "admin@test.com", role: "admin", name: "ადმინი ტესტი", phone: "555000001" },
+    { email: "courier@test.com", role: "courier", name: "ლევანი კურიერი", phone: "555000002" },
+    { email: "courier2@test.com", role: "courier", name: "ბექა კურიერი", phone: "555000012" },
+    { email: "courier3@test.com", role: "courier", name: "ანა კურიერი", phone: "555000013" },
+  ];
+  for (const s of STAFF) {
+    await ensureAccount(s.email, "password123", {
+      role: s.role, name: s.name, phone: s.phone, buildingId: "", address: "-",
+    });
+  }
+
+  /**
+   * `sub: null` means no subscription document at all, which is a different
+   * state from an expired one and drives a different screen.
+   * `stopDaysAgo` keeps the visit history honest: service stops when the money
+   * or the pause says it stops.
+   */
+  const CLIENTS = [
+    {
+      email: "user@test.com", name: "გიორგი მომხმარებელი", phone: "555000003",
+      buildingId: homeBuildingId, address: `${homeBuilding.address}, სად. 2, ბ. 15`,
+      bags: 12, today: "done",
+      sub: { status: "active", daysLeft: 18, months: 4 },
+      note: "ჯანსაღი აქტიური, 4 თვე ისტორია",
+    },
+    {
+      email: "user2@test.com", name: "თამარი ვადიანი", phone: "555000005",
+      buildingId: homeBuildingId, address: `${homeBuilding.address}, სად. 1, ბ. 42`,
+      bags: 4, today: "pending",
+      sub: { status: "active", daysLeft: 2, months: 3 },
+      note: "ვადა 2 დღეში იწურება → შეხსენების UI",
+    },
+    {
+      email: "user3@test.com", name: "ირაკლი ვადაგასული", phone: "555000006",
+      buildingId: secondBuildingId, address: `${secondBuilding.address}, სად. 3, ბ. 7`,
+      bags: 2, today: "none", stopDaysAgo: 4,
+      // Stored as `active` with a date in the past, ON PURPOSE. That is exactly
+      // what a real lapse looks like the morning after: nothing runs at the
+      // moment a month ends, so the document still says active until the daily
+      // generator repairs it. The portal already shows the truth (status is
+      // derived from the date), and the first generation run flips the stored
+      // one and reports it. Seeding it as `past_due` would hide that whole
+      // mechanism from the tester.
+      sub: { status: "active", daysLeft: -4, months: 2 },
+      note: "ვადა 4 დღის წინ ამოიწურა → განახლების ღილაკი",
+    },
+    {
+      email: "paused@test.com", name: "ელენე პაუზაზე", phone: "555000007",
+      buildingId: homeBuildingId, address: `${homeBuilding.address}, სად. 4, ბ. 3`,
+      bags: 9, today: "none", stopDaysAgo: 6,
+      sub: { status: "paused", daysLeft: 11, pausedDaysAgo: 6, months: 5 },
+      note: "6 დღეა პაუზაზე → resume პაუზის დღეებს დაუმატებს",
+    },
+    {
+      email: "new@test.com", name: "სანდრო ახალი", phone: "555000008",
+      buildingId: homeBuildingId, address: `${homeBuilding.address}, სად. 2, ბ. 61`,
+      bags: 10, today: "none", history: 0, sub: null,
+      note: "ცოცხალ კორპუსში, გამოწერის გარეშე → „გამოწერის დაწყება\"",
+    },
+    {
+      email: "waitlist@test.com", name: "ნინო მოლოდინი", phone: "555000004",
+      buildingId: waitlistBuildingId, address: `${waitlistBuilding.address}, სად. 1, ბ. 8`,
+      bags: 0, today: "none", history: 0, sub: null,
+      note: "forming კორპუსი → მოლოდინის სია + მეზობლების რაოდენობა",
+    },
+    {
+      // buildingId "" is its own state: this person's building was not on the
+      // list, so they typed it and an admin still has to create it. The portal
+      // must show "address being checked", never the full service UI.
+      email: "pending@test.com", name: "ლაშა მისამართი", phone: "555000009",
+      buildingId: "", address: "ბ. 22",
+      bags: 0, today: "none", history: 0, sub: null,
+      note: "კორპუსის გარეშე → „მისამართი მოწმდება\" + ლიდი ადმინთან",
+    },
+  ];
+
+  const named = [];
+  for (const c of CLIENTS) {
+    const uid = await ensureAccount(c.email, "password123", {
+      role: "user", name: c.name, phone: c.phone,
+      buildingId: c.buildingId, address: c.address,
+    });
+    const user = { uid, buildingId: c.buildingId, address: c.address };
+    named.push({ ...c, uid });
+
+    if (c.sub) {
+      await writer.set(
+        db.collection("subscriptions").doc(uid),
+        subscriptionDoc(c.sub.status, c.sub),
+      );
+    }
+    if (c.bags > 0) {
+      await writer.set(db.collection("inventory").doc(uid), {
+        bags: c.bags, updatedAt: new Date().toISOString(), _seed: true,
+      });
+    }
+    await seedPickups(writer, user, {
+      days: c.history ?? HISTORY_DAYS_NAMED,
+      stopDaysAgo: c.stopDaysAgo ?? 0,
+      today: c.today,
+    });
+  }
+
+  const testUid = named[0].uid;
+  // Notifications so the bell has content on the main account, plus the
+  // renewal warning on the account whose month is about to end.
   for (let i = 0; i < 3; i++) {
     await writer.set(db.collection("notifications").doc(), {
       userId: testUid,
@@ -351,6 +464,35 @@ async function main() {
       body: `ვიზიტი შესრულებულია ${pad2(rand(19, 21))}:${pad2(rand(0, 59))}-ზე ✅`,
       createdAt: new Date(Date.now() - i * 86_400_000).toISOString(),
       read: i > 0,
+      _seed: true,
+    });
+  }
+  await writer.set(db.collection("notifications").doc(), {
+    userId: named[1].uid,
+    type: "subscription",
+    body: "გამოწერის ვადა იწურება. განაახლეთ, რომ საღამოს სიმშვიდე არ შეწყდეს.",
+    createdAt: new Date().toISOString(),
+    read: false,
+    _seed: true,
+  });
+  await writer.set(db.collection("notifications").doc(), {
+    userId: named[2].uid,
+    type: "subscription",
+    body: "გამოწერის ვადა ამოიწურა. ვიზიტები დროებით შეჩერებულია, განახლება ერთი ღილაკითაა შესაძლებელი.",
+    createdAt: iso(-4),
+    read: false,
+    _seed: true,
+  });
+
+  // Open bag requests, so the admin dashboard queue is not empty. This is the
+  // signal that replaced automatic bag counting, so it needs to be exercised.
+  for (const c of named.slice(1, 3)) {
+    await writer.set(db.collection("bagRequests").doc(), {
+      userId: c.uid,
+      buildingId: c.buildingId,
+      addressSnapshot: c.address,
+      status: "open",
+      createdAt: iso(-rand(0, 2)),
       _seed: true,
     });
   }
@@ -367,15 +509,21 @@ async function main() {
       await writer.set(db.collection("users").doc(u.uid), u);
       await writer.set(db.collection("subscriptions").doc(u.uid), subscriptionDoc("active"));
       await writer.set(db.collection("inventory").doc(u.uid), inventoryDoc());
-      await seedPickups(writer, u, "active");
+      // Every active crowd client gets today's visit, so /staff opens on a full
+      // evening route rather than a handful of rows.
+      await seedPickups(writer, u, { today: "auto" });
       counts.active++;
     }
     for (let i = 0; i < b.paused; i++) {
       const u = newUser(buildingId, b.address);
       await writer.set(db.collection("users").doc(u.uid), u);
-      await writer.set(db.collection("subscriptions").doc(u.uid), subscriptionDoc("paused"));
+      const pausedDaysAgo = rand(3, 10);
+      await writer.set(
+        db.collection("subscriptions").doc(u.uid),
+        subscriptionDoc("paused", { pausedDaysAgo }),
+      );
       await writer.set(db.collection("inventory").doc(u.uid), inventoryDoc());
-      await seedPickups(writer, u, "paused");
+      await seedPickups(writer, u, { stopDaysAgo: pausedDaysAgo });
       counts.paused++;
     }
     for (let i = 0; i < b.waitlist; i++) {
@@ -408,16 +556,40 @@ async function main() {
       _seed: true,
     });
   }
+
+  // A `building-request` lead: someone whose building was not on the list and
+  // typed it in. Deliberately NOT a building, so the admin gate is testable:
+  // the free text stays a lead until an admin creates the real building.
+  await writer.set(db.collection("leads").doc(), {
+    name: named[6].name,
+    email: named[6].email,
+    phone: named[6].phone,
+    address: "თევდორე მღვდლის ქ. 14 · ბ. 22",
+    createdAt: iso(-2),
+    source: "building-request",
+    userId: named[6].uid,
+    _seed: true,
+  });
   await writer.flush();
 
   console.log(`\n✓ Done. Wrote ~${writer.total} documents.\n`);
-  console.log("  Accounts (password123):");
-  console.log("    • admin@test.com    → /admin");
-  console.log("    • courier@test.com  → /staff");
-  console.log(`    • user@test.com     → /portal  (home: ${homeBuilding.name})`);
-  console.log(`    • waitlist@test.com → /portal  (waitlist: ${waitlistBuilding.name})`);
-  console.log(`\n  Buildings: ${BUILDINGS.length}  |  users → active ${counts.active}, paused ${counts.paused}, waitlist ${counts.waitlist}`);
-  console.log("  Density states covered: healthy, loss, ready-to-open, forming, empty.\n");
+  console.log("  ყველა პაროლი: password123\n");
+  console.log("  ადმინი / კურიერები:");
+  for (const s of STAFF) {
+    console.log(`    • ${s.email.padEnd(20)} ${s.role === "admin" ? "→ /admin" : "→ /staff"}`);
+  }
+  console.log("\n  აბონენტები (→ /portal):");
+  for (const c of CLIENTS) {
+    console.log(`    • ${c.email.padEnd(20)} ${c.note}`);
+  }
+  console.log(
+    `\n  კორპუსი: ${BUILDINGS.length}  |  აბონენტი → აქტიური ${counts.active}, პაუზაზე ${counts.paused}, მოლოდინში ${counts.waitlist}`,
+  );
+  console.log(
+    `  ისტორია: ${HISTORY_DAYS_NAMED} დღე დასახელებულ ექაუნთებზე, ${HISTORY_DAYS_CROWD} დღე დანარჩენებზე.`,
+  );
+  console.log("  სიმჭიდროვის მდგომარეობები: healthy, loss, ready-to-open, forming, empty.");
+  console.log("\n  სატესტო სცენარი: იხ. TESTING.md\n");
 }
 
 main()
