@@ -9,7 +9,6 @@
 import { initializeApp, getApp, getApps, type FirebaseApp } from "firebase/app";
 import { getAuth, type Auth } from "firebase/auth";
 import { getFirestore, type Firestore } from "firebase/firestore";
-import { getStorage, type FirebaseStorage } from "firebase/storage";
 
 const firebaseConfig = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
@@ -24,5 +23,14 @@ const app: FirebaseApp = getApps().length ? getApp() : initializeApp(firebaseCon
 
 export const auth: Auth = getAuth(app);
 export const db: Firestore = getFirestore(app);
-export const storage: FirebaseStorage = getStorage(app);
 export default app;
+
+/**
+ * ⚠️ `storage` was removed on 2026-08-02. Photo proof was killed on 2026-07-30
+ * and nothing has touched Storage since; the bucket was verified empty and its
+ * rules now deny everything (see `storage.rules`). Keeping `getStorage(app)`
+ * only shipped the Storage SDK to every visitor's browser for nothing.
+ *
+ * `storageBucket` stays in the config above: it is part of the standard Firebase
+ * config object and costs nothing.
+ */

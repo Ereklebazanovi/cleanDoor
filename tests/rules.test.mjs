@@ -1,0 +1,819 @@
+/**
+ * Clean Door — Firestore Security Rules tests.
+ *
+ * Why this file exists: `scripts/simulate-e2e.mjs` proves the product works,
+ * but it drives the Admin SDK, which bypasses rules entirely. Nothing in the
+ * repo had ever exercised `firestore.rules` from a browser's point of view,
+ * and this app is almost all client SDK — only three API routes exist, so the
+ * rules are not a second line of defence, they are the only one.
+ *
+ * Run with:
+ *   npm run emulators      (terminal 1)
+ *   npm run test:rules     (terminal 2)
+ *
+ * The rules text is read straight off disk, so what is tested here is exactly
+ * what `firebase deploy --only firestore:rules` would upload.
+ */
+import { readFileSync } from "node:fs";
+import { after, before, beforeEach, describe, test } from "node:test";
+import {
+  assertFails,
+  assertSucceeds,
+  initializeTestEnvironment,
+} from "@firebase/rules-unit-testing";
+import {
+  addDoc,
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  orderBy,
+  query,
+  setDoc,
+  updateDoc,
+  where,
+} from "firebase/firestore";
+
+// Must match `npm run emulators` (firebase.json → emulators.firestore.port) and
+// the project id it is started with, because firebase.json sets
+// singleProjectMode.
+const PROJECT_ID = "cleandoor-9d21e";
+const HOST = "127.0.0.1";
+const PORT = 8080;
+
+/** @type {import("@firebase/rules-unit-testing").RulesTestEnvironment} */
+let env;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Fixtures
+// ─────────────────────────────────────────────────────────────────────────────
+
+const ALICE = "u_alice"; // ordinary subscriber — the attacker in most tests
+const BOB = "u_bob"; // an unrelated subscriber — the victim
+const COURIER = "u_courier";
+const ADMIN = "u_admin";
+const GHOST = "u_ghost"; // signed in, but has no users/{uid} document yet
+
+const NOW = new Date("2026-08-02T18:00:00.000Z");
+const TODAY = NOW.toISOString();
+const FAR_FUTURE = "2030-01-01T00:00:00.000Z";
+
+/** UTC day bounds, copied from src/lib/pickups.ts so the query shape matches. */
+function dayBoundsUTC(day) {
+  const start = new Date(
+    Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate()),
+  );
+  const end = new Date(start);
+  end.setUTCDate(end.getUTCDate() + 1);
+  return { startISO: start.toISOString(), endISO: end.toISOString() };
+}
+
+function userDoc(role, buildingId = "b_live") {
+  return {
+    role,
+    name: "სატესტო მომხმარებელი",
+    phone: "+995555000000",
+    email: "test@example.com",
+    buildingId,
+    address: "ბინა 12",
+  };
+}
+
+/** Seeds a known world with rules switched off (the Admin SDK's view). */
+async function seed() {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+
+    await setDoc(doc(db, "users", ALICE), userDoc("user"));
+    await setDoc(doc(db, "users", BOB), userDoc("user"));
+    await setDoc(doc(db, "users", COURIER), userDoc("courier"));
+    await setDoc(doc(db, "users", ADMIN), userDoc("admin"));
+
+    await setDoc(doc(db, "buildings", "b_live"), {
+      name: "ჭავჭავაძის 37",
+      address: "ჭავჭავაძის 37, თბილისი",
+      geo: { lat: 41.71, lng: 44.77 },
+      status: "live",
+    });
+    await setDoc(doc(db, "buildings", "b_forming"), {
+      name: "აბაშიძის 12",
+      address: "აბაშიძის 12, თბილისი",
+      geo: { lat: 41.71, lng: 44.76 },
+      status: "forming",
+    });
+
+    for (const uid of [ALICE, BOB]) {
+      await setDoc(doc(db, "subscriptions", uid), {
+        status: "active",
+        tbcRecurringId: "",
+        planId: "standard",
+        paidMonths: 1,
+        paidUntil: FAR_FUTURE,
+      });
+      await setDoc(doc(db, "inventory", uid), { bags: 10, updatedAt: TODAY });
+      await setDoc(doc(db, "pickups", `p_${uid}`), {
+        userId: uid,
+        buildingId: "b_live",
+        addressSnapshot: "ჭავჭავაძის 37, ბინა 12",
+        date: TODAY,
+        status: "pending",
+      });
+      await setDoc(doc(db, "notifications", `n_${uid}`), {
+        userId: uid,
+        type: "pickup_done",
+        body: "ვიზიტი შესრულებულია",
+        createdAt: TODAY,
+        read: false,
+      });
+      await setDoc(doc(db, "bagRequests", `r_${uid}`), {
+        userId: uid,
+        buildingId: "b_live",
+        addressSnapshot: "ჭავჭავაძის 37, ბინა 12",
+        status: "open",
+        createdAt: TODAY,
+      });
+    }
+
+    await setDoc(doc(db, "leads", "l_public"), {
+      name: "ლიდი",
+      email: "lead@example.com",
+      phone: "+995555111111",
+      address: "ვაკე",
+      createdAt: TODAY,
+      source: "early-access",
+    });
+  });
+}
+
+/** Firestore as a signed-in user. */
+const as = (uid) => env.authenticatedContext(uid).firestore();
+/** Firestore as an anonymous visitor (the landing page). */
+const anon = () => env.unauthenticatedContext().firestore();
+
+before(async () => {
+  env = await initializeTestEnvironment({
+    projectId: PROJECT_ID,
+    firestore: {
+      host: HOST,
+      port: PORT,
+      rules: readFileSync("firestore.rules", "utf8"),
+    },
+  });
+});
+
+after(async () => {
+  await env?.cleanup();
+});
+
+beforeEach(async () => {
+  await env.clearFirestore();
+  await seed();
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 1. Billing — the money. subscriptions/{uid} is the single source of truth for
+//    whether a client has paid; src/lib/billing.ts rests entirely on paidUntil.
+//    If a browser can write it, the product is free.
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe("billing: subscriptions are never client-writable", () => {
+  test("a user cannot grant themselves paid time", async () => {
+    await assertFails(
+      updateDoc(doc(as(ALICE), "subscriptions", ALICE), {
+        paidUntil: FAR_FUTURE,
+      }),
+    );
+  });
+
+  test("a user cannot create a subscription from scratch", async () => {
+    await assertFails(
+      setDoc(doc(as(GHOST), "subscriptions", GHOST), {
+        status: "active",
+        tbcRecurringId: "",
+        planId: "standard",
+        paidMonths: 99,
+        paidUntil: FAR_FUTURE,
+      }),
+    );
+  });
+
+  test("a user cannot flip their own status to active", async () => {
+    await assertFails(
+      updateDoc(doc(as(ALICE), "subscriptions", ALICE), { status: "active" }),
+    );
+  });
+
+  test("even an admin cannot write subscriptions from the browser", async () => {
+    // Deliberate: every mutation goes through /api/subscription (Admin SDK) so
+    // the billing arithmetic lives in one place and is auditable.
+    await assertFails(
+      updateDoc(doc(as(ADMIN), "subscriptions", ALICE), {
+        paidUntil: FAR_FUTURE,
+      }),
+    );
+  });
+
+  test("a user reads their own subscription", async () => {
+    await assertSucceeds(getDoc(doc(as(ALICE), "subscriptions", ALICE)));
+  });
+
+  test("a user cannot read a neighbour's subscription", async () => {
+    await assertFails(getDoc(doc(as(ALICE), "subscriptions", BOB)));
+  });
+
+  test("an admin lists every subscription (admin billing screen)", async () => {
+    await assertSucceeds(getDocs(collection(as(ADMIN), "subscriptions")));
+  });
+
+  test("a user cannot list every subscription", async () => {
+    await assertFails(getDocs(collection(as(ALICE), "subscriptions")));
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 2. Privilege escalation — can a client make itself staff?
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe("roles: a client cannot promote itself", () => {
+  test("registration as role 'user' is allowed", async () => {
+    await assertSucceeds(
+      setDoc(doc(as(GHOST), "users", GHOST), userDoc("user")),
+    );
+  });
+
+  test("registering straight as 'admin' is rejected", async () => {
+    await assertFails(
+      setDoc(doc(as(GHOST), "users", GHOST), userDoc("admin")),
+    );
+  });
+
+  test("registering straight as 'courier' is rejected", async () => {
+    await assertFails(
+      setDoc(doc(as(GHOST), "users", GHOST), userDoc("courier")),
+    );
+  });
+
+  test("a user cannot create somebody else's profile", async () => {
+    await assertFails(setDoc(doc(as(ALICE), "users", GHOST), userDoc("user")));
+  });
+
+  test("a user cannot raise their own role", async () => {
+    await assertFails(
+      updateDoc(doc(as(ALICE), "users", ALICE), { role: "admin" }),
+    );
+  });
+
+  test("a courier cannot raise their own role", async () => {
+    await assertFails(
+      updateDoc(doc(as(COURIER), "users", COURIER), { role: "admin" }),
+    );
+  });
+
+  test("a user edits their own name, phone and address", async () => {
+    await assertSucceeds(
+      updateDoc(doc(as(ALICE), "users", ALICE), {
+        name: "ახალი სახელი",
+        phone: "+995555999999",
+        address: "ბინა 14",
+      }),
+    );
+  });
+
+  test("an admin changes somebody's role", async () => {
+    await assertSucceeds(
+      updateDoc(doc(as(ADMIN), "users", ALICE), { role: "courier" }),
+    );
+  });
+
+  test("a user cannot delete their own profile", async () => {
+    await assertFails(deleteDoc(doc(as(ALICE), "users", ALICE)));
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 3. Tenant isolation — can a client read a neighbour's data?
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe("isolation: one client cannot see another", () => {
+  test("a user reads their own profile", async () => {
+    await assertSucceeds(getDoc(doc(as(ALICE), "users", ALICE)));
+  });
+
+  test("a user cannot read a neighbour's profile", async () => {
+    await assertFails(getDoc(doc(as(ALICE), "users", BOB)));
+  });
+
+  test("an anonymous visitor cannot read any profile", async () => {
+    await assertFails(getDoc(doc(anon(), "users", ALICE)));
+  });
+
+  test("a user cannot list the whole client base", async () => {
+    await assertFails(
+      getDocs(query(collection(as(ALICE), "users"), orderBy("name"))),
+    );
+  });
+
+  test("an admin lists the whole client base", async () => {
+    await assertSucceeds(
+      getDocs(query(collection(as(ADMIN), "users"), orderBy("name"))),
+    );
+  });
+
+  test("an admin reads one client's profile (CRM detail view)", async () => {
+    await assertSucceeds(getDoc(doc(as(ADMIN), "users", BOB)));
+  });
+
+  test("a courier can read every client profile (current design)", async () => {
+    // Not a bug, but a decision worth revisiting: a courier needs today's
+    // route, not the name, phone and address of every client in the city.
+    await assertSucceeds(getDoc(doc(as(COURIER), "users", BOB)));
+  });
+
+  test("a signed-in user with no profile document is refused", async () => {
+    // roleOf() does a get() on users/{uid}; a missing document must deny,
+    // not crash into an allow.
+    await assertFails(getDoc(doc(as(GHOST), "users", ALICE)));
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 4. Bag balance — inventory is the one number a client would want to inflate.
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe("inventory: only staff move the bag balance", () => {
+  test("a user cannot top up their own bags", async () => {
+    await assertFails(
+      updateDoc(doc(as(ALICE), "inventory", ALICE), {
+        bags: 999,
+        updatedAt: TODAY,
+      }),
+    );
+  });
+
+  test("a user reads their own balance", async () => {
+    await assertSucceeds(getDoc(doc(as(ALICE), "inventory", ALICE)));
+  });
+
+  test("a user cannot read a neighbour's balance", async () => {
+    await assertFails(getDoc(doc(as(ALICE), "inventory", BOB)));
+  });
+
+  test("a courier updates a client's balance", async () => {
+    await assertSucceeds(
+      updateDoc(doc(as(COURIER), "inventory", ALICE), {
+        bags: 20,
+        updatedAt: TODAY,
+      }),
+    );
+  });
+
+  test("an admin tops up a client who has no balance document yet", async () => {
+    // adjustBags() uses setDoc(..., { merge: true }), which is a CREATE when
+    // the document is missing — a different rule verb from the update above.
+    await assertSucceeds(
+      setDoc(
+        doc(as(ADMIN), "inventory", GHOST),
+        { bags: 10, updatedAt: TODAY },
+        { merge: true },
+      ),
+    );
+  });
+
+  test("an admin lists every balance", async () => {
+    await assertSucceeds(getDocs(collection(as(ADMIN), "inventory")));
+  });
+
+  test("a user cannot list every balance", async () => {
+    await assertFails(getDocs(collection(as(ALICE), "inventory")));
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 5. Pickups — a client must not be able to mark their own visit done, and the
+//    courier's day queue must actually be readable by a courier.
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe("pickups: clients read, staff write", () => {
+  test("a user reads their own visit", async () => {
+    await assertSucceeds(getDoc(doc(as(ALICE), "pickups", `p_${ALICE}`)));
+  });
+
+  test("a user cannot read a neighbour's visit", async () => {
+    await assertFails(getDoc(doc(as(ALICE), "pickups", `p_${BOB}`)));
+  });
+
+  test("a user lists their own history (subscribeMyPickups)", async () => {
+    await assertSucceeds(
+      getDocs(
+        query(collection(as(ALICE), "pickups"), where("userId", "==", ALICE)),
+      ),
+    );
+  });
+
+  test("a user cannot query the whole day (rules are not filters)", async () => {
+    const { startISO, endISO } = dayBoundsUTC(NOW);
+    await assertFails(
+      getDocs(
+        query(
+          collection(as(ALICE), "pickups"),
+          where("date", ">=", startISO),
+          where("date", "<", endISO),
+          orderBy("date"),
+        ),
+      ),
+    );
+  });
+
+  test("a courier reads the day queue (subscribeDayPickups)", async () => {
+    const { startISO, endISO } = dayBoundsUTC(NOW);
+    await assertSucceeds(
+      getDocs(
+        query(
+          collection(as(COURIER), "pickups"),
+          where("date", ">=", startISO),
+          where("date", "<", endISO),
+          orderBy("date"),
+        ),
+      ),
+    );
+  });
+
+  test("a user cannot mark their own visit done", async () => {
+    await assertFails(
+      updateDoc(doc(as(ALICE), "pickups", `p_${ALICE}`), {
+        status: "done",
+        completedAt: TODAY,
+      }),
+    );
+  });
+
+  test("a courier marks a visit done", async () => {
+    await assertSucceeds(
+      updateDoc(doc(as(COURIER), "pickups", `p_${ALICE}`), {
+        status: "done",
+        completedAt: TODAY,
+      }),
+    );
+  });
+
+  test("a user cannot invent a visit", async () => {
+    await assertFails(
+      addDoc(collection(as(ALICE), "pickups"), {
+        userId: ALICE,
+        buildingId: "b_live",
+        addressSnapshot: "ჭავჭავაძის 37",
+        date: TODAY,
+        status: "done",
+      }),
+    );
+  });
+
+  test("a courier cannot invent a visit either (admin creates them)", async () => {
+    await assertFails(
+      addDoc(collection(as(COURIER), "pickups"), {
+        userId: ALICE,
+        buildingId: "b_live",
+        addressSnapshot: "ჭავჭავაძის 37",
+        date: TODAY,
+        status: "pending",
+      }),
+    );
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 6. Notifications — readable only by their owner, and the owner may only flip
+//    the `read` flag, never rewrite the text.
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe("notifications: own mailbox only", () => {
+  test("a user reads their own notification", async () => {
+    await assertSucceeds(
+      getDoc(doc(as(ALICE), "notifications", `n_${ALICE}`)),
+    );
+  });
+
+  test("a user cannot read a neighbour's notification", async () => {
+    await assertFails(getDoc(doc(as(ALICE), "notifications", `n_${BOB}`)));
+  });
+
+  test("a user lists their own mailbox", async () => {
+    await assertSucceeds(
+      getDocs(
+        query(
+          collection(as(ALICE), "notifications"),
+          where("userId", "==", ALICE),
+        ),
+      ),
+    );
+  });
+
+  test("a user marks their own notification read", async () => {
+    await assertSucceeds(
+      updateDoc(doc(as(ALICE), "notifications", `n_${ALICE}`), { read: true }),
+    );
+  });
+
+  test("a user cannot rewrite the text of their notification", async () => {
+    await assertFails(
+      updateDoc(doc(as(ALICE), "notifications", `n_${ALICE}`), {
+        body: "ყალბი ტექსტი",
+      }),
+    );
+  });
+
+  test("a user cannot mark a neighbour's notification read", async () => {
+    await assertFails(
+      updateDoc(doc(as(ALICE), "notifications", `n_${BOB}`), { read: true }),
+    );
+  });
+
+  test("a user cannot post a notification to themselves", async () => {
+    await assertFails(
+      addDoc(collection(as(ALICE), "notifications"), {
+        userId: ALICE,
+        type: "subscription",
+        body: "თქვენი თვე გაგრძელდა",
+        createdAt: TODAY,
+        read: false,
+      }),
+    );
+  });
+
+  test("a courier posts a notification (markPickupDone)", async () => {
+    await assertSucceeds(
+      addDoc(collection(as(COURIER), "notifications"), {
+        userId: ALICE,
+        type: "pickup_done",
+        body: "ვიზიტი შესრულებულია",
+        createdAt: TODAY,
+        read: false,
+      }),
+    );
+  });
+
+  test("an admin broadcasts to a waitlist (notifyMany)", async () => {
+    await assertSucceeds(
+      addDoc(collection(as(ADMIN), "notifications"), {
+        userId: ALICE,
+        type: "waitlist",
+        body: "თქვენს კორპუსში სერვისი იხსნება",
+        createdAt: TODAY,
+        read: false,
+      }),
+    );
+  });
+
+  test("nobody deletes a notification", async () => {
+    await assertFails(deleteDoc(doc(as(ADMIN), "notifications", `n_${ALICE}`)));
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 7. Bag requests — a client may ask, and may not serve themselves.
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe("bagRequests: ask, do not fulfil", () => {
+  test("a user files a request for themselves", async () => {
+    await assertSucceeds(
+      addDoc(collection(as(ALICE), "bagRequests"), {
+        userId: ALICE,
+        buildingId: "b_live",
+        addressSnapshot: "ჭავჭავაძის 37, ბინა 12",
+        status: "open",
+        createdAt: TODAY,
+      }),
+    );
+  });
+
+  test("a user cannot file a request in somebody else's name", async () => {
+    await assertFails(
+      addDoc(collection(as(ALICE), "bagRequests"), {
+        userId: BOB,
+        buildingId: "b_live",
+        addressSnapshot: "ჭავჭავაძის 37, ბინა 5",
+        status: "open",
+        createdAt: TODAY,
+      }),
+    );
+  });
+
+  test("a user cannot file a request already marked fulfilled", async () => {
+    await assertFails(
+      addDoc(collection(as(ALICE), "bagRequests"), {
+        userId: ALICE,
+        buildingId: "b_live",
+        addressSnapshot: "ჭავჭავაძის 37, ბინა 12",
+        status: "fulfilled",
+        createdAt: TODAY,
+      }),
+    );
+  });
+
+  test("a user lists their own requests", async () => {
+    await assertSucceeds(
+      getDocs(
+        query(
+          collection(as(ALICE), "bagRequests"),
+          where("userId", "==", ALICE),
+        ),
+      ),
+    );
+  });
+
+  test("a user cannot read the whole open queue", async () => {
+    await assertFails(
+      getDocs(
+        query(
+          collection(as(ALICE), "bagRequests"),
+          where("status", "==", "open"),
+          orderBy("createdAt"),
+        ),
+      ),
+    );
+  });
+
+  test("an admin reads the open queue (subscribeOpenBagRequests)", async () => {
+    await assertSucceeds(
+      getDocs(
+        query(
+          collection(as(ADMIN), "bagRequests"),
+          where("status", "==", "open"),
+          orderBy("createdAt"),
+        ),
+      ),
+    );
+  });
+
+  test("a user cannot mark their own request fulfilled", async () => {
+    await assertFails(
+      updateDoc(doc(as(ALICE), "bagRequests", `r_${ALICE}`), {
+        status: "fulfilled",
+        fulfilledAt: TODAY,
+      }),
+    );
+  });
+
+  test("a courier fulfils a request", async () => {
+    await assertSucceeds(
+      updateDoc(doc(as(COURIER), "bagRequests", `r_${ALICE}`), {
+        status: "fulfilled",
+        fulfilledAt: TODAY,
+      }),
+    );
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 8. Buildings and leads — the public edge of the database.
+//
+//    The invariant defended here: a client can ASK for a building but can never
+//    CREATE one. Free-text addresses would split one building into several and
+//    the density count that gates the whole business model would never add up.
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe("public edge: buildings and leads", () => {
+  test("the registration dropdown reads buildings before sign-in", async () => {
+    await assertSucceeds(
+      getDocs(query(collection(anon(), "buildings"), orderBy("name"))),
+    );
+  });
+
+  test("a user cannot create a building", async () => {
+    await assertFails(
+      setDoc(doc(as(ALICE), "buildings", "b_fake"), {
+        name: "ჩემი კორპუსი",
+        address: "სადმე",
+        geo: { lat: 41.7, lng: 44.8 },
+        status: "live",
+      }),
+    );
+  });
+
+  test("a user cannot open their own building for service", async () => {
+    // The density gate: only an admin decides when a location goes live.
+    await assertFails(
+      updateDoc(doc(as(ALICE), "buildings", "b_forming"), { status: "live" }),
+    );
+  });
+
+  test("an admin creates a building", async () => {
+    await assertSucceeds(
+      setDoc(doc(as(ADMIN), "buildings", "b_new"), {
+        name: "ახალი კორპუსი",
+        address: "ვაკე",
+        geo: { lat: 41.7, lng: 44.8 },
+        status: "forming",
+      }),
+    );
+  });
+
+  test("the landing form files an early-access lead", async () => {
+    await assertSucceeds(
+      addDoc(collection(anon(), "leads"), {
+        name: "ნინო",
+        email: "nino@example.com",
+        phone: "+995555222222",
+        address: "აბაშიძის 12",
+        createdAt: TODAY,
+        source: "early-access",
+      }),
+    );
+  });
+
+  test("a lead with a malformed email is rejected", async () => {
+    await assertFails(
+      addDoc(collection(anon(), "leads"), {
+        name: "ნინო",
+        email: "not-an-email",
+        phone: "+995555222222",
+        address: "აბაშიძის 12",
+        createdAt: TODAY,
+        source: "early-access",
+      }),
+    );
+  });
+
+  test("a lead carrying extra fields is rejected", async () => {
+    await assertFails(
+      addDoc(collection(anon(), "leads"), {
+        name: "ნინო",
+        email: "nino@example.com",
+        phone: "+995555222222",
+        address: "აბაშიძის 12",
+        createdAt: TODAY,
+        source: "early-access",
+        role: "admin",
+      }),
+    );
+  });
+
+  test("an anonymous visitor cannot file a building-request lead", async () => {
+    await assertFails(
+      addDoc(collection(anon(), "leads"), {
+        name: "ნინო",
+        email: "nino@example.com",
+        phone: "+995555222222",
+        address: "აბაშიძის 12",
+        createdAt: TODAY,
+        source: "building-request",
+        userId: ALICE,
+      }),
+    );
+  });
+
+  test("a registrant files a building-request under their own uid", async () => {
+    await assertSucceeds(
+      addDoc(collection(as(ALICE), "leads"), {
+        name: "ალისა",
+        email: "alice@example.com",
+        phone: "+995555000000",
+        address: "აბაშიძის 12, ბინა 4",
+        createdAt: TODAY,
+        source: "building-request",
+        userId: ALICE,
+      }),
+    );
+  });
+
+  test("a registrant cannot file one under somebody else's uid", async () => {
+    await assertFails(
+      addDoc(collection(as(ALICE), "leads"), {
+        name: "ალისა",
+        email: "alice@example.com",
+        phone: "+995555000000",
+        address: "აბაშიძის 12, ბინა 4",
+        createdAt: TODAY,
+        source: "building-request",
+        userId: BOB,
+      }),
+    );
+  });
+
+  test("nobody but an admin reads the lead list", async () => {
+    await assertFails(getDocs(collection(anon(), "leads")));
+    await assertFails(getDocs(collection(as(ALICE), "leads")));
+  });
+
+  test("an admin reads the lead list", async () => {
+    await assertSucceeds(getDocs(collection(as(ADMIN), "leads")));
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 9. Collections nobody declared. Firestore denies unmatched paths by default;
+//    this pins that down so a future rule change cannot quietly open a hole.
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe("undeclared paths stay closed", () => {
+  test("an admin cannot write to an unknown collection", async () => {
+    await assertFails(
+      setDoc(doc(as(ADMIN), "config", "flags"), { anything: true }),
+    );
+  });
+
+  test("an anonymous visitor cannot write to an unknown collection", async () => {
+    await assertFails(setDoc(doc(anon(), "config", "flags"), { x: 1 }));
+  });
+});

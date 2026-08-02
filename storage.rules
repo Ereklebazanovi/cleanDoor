@@ -3,25 +3,26 @@ rules_version = '2';
 // Clean Door — Firebase Storage rules
 // Deploy with: firebase deploy --only storage
 //
-// ⚠️ Nothing in the app writes to Storage any more. Photo proof was killed on
-// 2026-07-30 and the upload flow is gone from the courier screen, so `proofs/`
-// only holds files from before that date. The rule is kept, and kept strict,
-// so those existing objects stay locked down rather than becoming unowned.
-// Delete this block once the bucket has been emptied.
+// DENY EVERYTHING. Nothing in the application reads or writes Storage. Photo
+// proof was killed by the founders on 2026-07-30, the upload flow is gone from
+// the courier screen, and the bucket was verified empty on 2026-08-02. The only
+// remaining trace is `getStorage(app)` in src/lib/firebase.ts, which initialises
+// the SDK and never calls it.
+//
+// ⚠️ What this replaces was the Firebase console's default test-mode rule,
+// `allow read, write: if request.time < timestamp.date(2026, 8, 9)`, which had
+// been live since 2026-07-10 and let anyone on the internet read, overwrite and
+// delete the whole bucket without signing in. The bucket name ships inside
+// every browser bundle, so it was not obscure. Nothing was lost only because
+// nothing was there.
+//
+// If uploads ever come back, add a narrow `match` for that exact prefix with
+// its own auth, size and contentType checks. Do not widen this one.
 
 service firebase.storage {
   match /b/{bucket}/o {
-
-    function role() {
-      return firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role;
-    }
-
-    match /proofs/{fileName} {
-      allow read: if request.auth != null;
-      allow write: if request.auth != null
-                   && role() in ['courier', 'admin']
-                   && request.resource.size < 10 * 1024 * 1024
-                   && request.resource.contentType.matches('image/.*');
+    match /{allPaths=**} {
+      allow read, write: if false;
     }
   }
 }

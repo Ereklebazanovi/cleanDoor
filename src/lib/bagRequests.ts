@@ -75,7 +75,16 @@ export function subscribeMyBagRequests(
   );
 }
 
-/** Admin: every open request, oldest first (that is the order to serve them). */
+/**
+ * Admin: every open request, oldest first (that is the order to serve them).
+ *
+ * ⚠️ Filtering on `status` while ordering by `createdAt` needs a COMPOSITE
+ * index, declared in `firestore.indexes.json`. Nothing local will tell you if
+ * it is missing: the emulator answers any query, indexed or not, so this works
+ * on a laptop and returns FAILED_PRECONDITION in production. `subscribeMyBag
+ * Requests` above dodges the problem by sorting client-side; this one cannot,
+ * because the admin queue may outgrow a single page.
+ */
 export function subscribeOpenBagRequests(
   onChange: (items: BagRequestWithId[]) => void,
   onError?: (error: Error) => void,
