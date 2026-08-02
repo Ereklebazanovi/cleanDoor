@@ -18,6 +18,9 @@ import {
   type SubscriptionWithId,
 } from "@/lib/subscriptions";
 import { notifyMany } from "@/lib/notifications";
+import { VIABLE, classify, type Health } from "@/lib/density";
+import { usableGeo } from "@/lib/geo";
+import { BuildingMap, type MapBuilding } from "@/components/map/BuildingMap";
 import { Button } from "@/components/ui/button";
 import {
   AlertDialog,
@@ -39,18 +42,9 @@ import {
 } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
-/**
- * How many serviced homes a building needs to justify a daily route. A tunable
- * heuristic until we have real cost data — one number to reason about density.
- */
-const VIABLE = 4;
-
-type Health =
-  | "loss" // live but under viable → bleeding money on a thin route
-  | "ready" // enough on the waitlist to open
-  | "forming" // waitlist building up, not yet enough
-  | "healthy" // live and viable
-  | "empty"; // nobody yet
+/* `VIABLE`, `Health` and `classify` now live in `@/lib/density`: the map above
+   the table draws the same buildings in the same states, and a second copy of
+   the threshold would eventually disagree with this one on the same screen. */
 
 const HEALTH: Record<
   Health,
@@ -96,24 +90,6 @@ interface Row {
   health: Health;
   /** uids of registrants without an active subscription (the waitlist). */
   waitlistUids: string[];
-}
-
-function classify(live: boolean, active: number, registrants: number): Health {
-  if (live) {
-    // ⚠️ An open building with nobody in it at all is EMPTY, not unprofitable.
-    // It used to be flagged "არამომგებიანი" in red, which put buildings that
-    // cost nothing (no client, no visit, no courier sent) in the same alarm
-    // state as a route being driven at a loss. Six red rows that need no
-    // action are how a real one gets missed.
-    if (registrants === 0) return "empty";
-    // Otherwise open buildings are judged on serviced homes: people registered
-    // here and the courier drives out, so below viable really is a thin route.
-    return active >= VIABLE ? "healthy" : "loss";
-  }
-  // Forming buildings are judged on the waitlist: enough neighbours = openable.
-  if (registrants >= VIABLE) return "ready";
-  if (registrants > 0) return "forming";
-  return "empty";
 }
 
 export default function DensityPage() {
@@ -205,6 +181,34 @@ function Density() {
     return { rows, totals };
   }, [buildings, users, subs]);
 
+  /* Buildings the map can actually place. Missing coordinates and coordinates
+     outside Tbilisi are the same problem here (see `usableGeo`), and whatever
+     is dropped is counted and said out loud under the map: a building silently
+     missing from a density picture is the one that never gets opened. */
+  const { mapBuildings, unplaced } = useMemo(() => {
+    const placed: MapBuilding[] = [];
+    let missing = 0;
+    for (const r of rows) {
+      const point = usableGeo(r.building.geo);
+      if (!point) {
+        missing++;
+        continue;
+      }
+      placed.push({
+        id: r.building.id,
+        name: r.building.name,
+        address: r.building.address,
+        lat: point.lat,
+        lng: point.lng,
+        status: r.live ? "live" : "forming",
+        // Founders' decision 2026-08-02: the number is everyone registered
+        // here, waiting and paying alike, not just active subscriptions.
+        count: r.registrants,
+      });
+    }
+    return { mapBuildings: placed, unplaced: missing };
+  }, [rows]);
+
   return (
     <div className="p-4 md:p-8">
       <PageHeading
@@ -230,6 +234,34 @@ function Density() {
           accent={totals.loss > 0 ? "danger" : undefined}
         />
       </div>
+
+      <Card className="mt-6">
+        <CardHeader>
+          <CardTitle className="text-lg">რუკა</CardTitle>
+          <CardDescription>
+            წრის ზომა აჩვენებს, რამდენი მეზობელია ჩაწერილი. შევსებული წრე
+            მოქმედი კორპუსია, სქელი ჩარჩო გასახსნელად მზადაა, თხელი ჩარჩო
+            ჯერ იკრიბება.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="h-105 md:h-130">
+            {loading ? (
+              <div className="grid h-full place-items-center rounded-(--radius) border bg-muted/40 text-sm text-muted-foreground">
+                იტვირთება…
+              </div>
+            ) : (
+              <BuildingMap buildings={mapBuildings} mode="density" theme="light" />
+            )}
+          </div>
+          {unplaced > 0 && (
+            <p className="mt-3 text-xs text-muted-foreground">
+              {unplaced} კორპუსი რუკაზე არ ჩანს: კოორდინატები არ აქვს ან
+              თბილისის გარეთ არის. შეასწორეთ „კორპუსები“ გვერდზე.
+            </p>
+          )}
+        </CardContent>
+      </Card>
 
       <Card className="mt-6">
         <CardHeader>

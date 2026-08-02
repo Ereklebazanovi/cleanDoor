@@ -1,11 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { registerWithProfile, authErrorMessage } from "@/lib/auth";
 import { getBuildings, isBuildingLive, type BuildingWithId } from "@/lib/buildings";
+import { BuildingPicker } from "@/components/map/BuildingPicker";
+import type { MapBuilding } from "@/components/map/BuildingMap";
+import { usableGeo } from "@/lib/geo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -30,6 +33,7 @@ export default function RegisterPage() {
 
   const [buildings, setBuildings] = useState<BuildingWithId[]>([]);
   const [loadingBuildings, setLoadingBuildings] = useState(true);
+  const [counts, setCounts] = useState<Record<string, number>>({});
 
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
@@ -58,6 +62,32 @@ export default function RegisterPage() {
       .finally(() => setLoadingBuildings(false));
   }, []);
 
+  /**
+   * Neighbour counts for the map's social proof.
+   *
+   * This has to come from the server. Security Rules forbid reading or counting
+   * `users` (a neighbour's identity is private) and this page runs before the
+   * visitor has an account at all, so there is nothing to count with. The route
+   * returns one integer per building and nothing else.
+   *
+   * Best-effort on purpose: if it fails the map still works, the pins simply
+   * carry no numbers. Registration must never be blocked by a nicety.
+   */
+  useEffect(() => {
+    let alive = true;
+    fetch("/api/buildings/summary")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { counts?: Record<string, number> } | null) => {
+        if (alive && data?.counts) setCounts(data.counts);
+      })
+      .catch(() => {
+        /* silent: the map is still usable without the numbers */
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
@@ -82,6 +112,30 @@ export default function RegisterPage() {
       setSubmitting(false);
     }
   }
+
+  /* Only buildings we can place (see `usableGeo`: one bad coordinate is enough
+     to pull the camera out to the whole Caucasus). Anything dropped here stays
+     in the dropdown below, so nobody ever loses the ability to register because
+     an address was mistyped in the admin panel. */
+  const mapBuildings = useMemo<MapBuilding[]>(
+    () =>
+      buildings.flatMap((b) => {
+        const point = usableGeo(b.geo);
+        if (!point) return [];
+        return [
+          {
+            id: b.id,
+            name: b.name,
+            address: b.address,
+            lat: point.lat,
+            lng: point.lng,
+            status: isBuildingLive(b) ? "live" : "forming",
+            count: counts[b.id] ?? 0,
+          },
+        ];
+      }),
+    [buildings, counts],
+  );
 
   const noBuildings = !loadingBuildings && buildings.length === 0;
   const requesting = buildingId === OTHER;
@@ -134,6 +188,14 @@ export default function RegisterPage() {
               ))}
               <option value={OTHER}>ჩემი კორპუსი სიაში არ არის</option>
             </select>
+            {mapBuildings.length > 0 && (
+              <BuildingPicker
+                buildings={mapBuildings}
+                value={requesting ? "" : buildingId}
+                onChange={setBuildingId}
+                disabled={loadingBuildings}
+              />
+            )}
             {noBuildings && (
               <p className="text-xs text-muted-foreground">
                 ჯერ კორპუსები არ არის დამატებული, მაგრამ მისამართის დატოვება
