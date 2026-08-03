@@ -148,6 +148,10 @@ export function BuildingsManager() {
             lng: geo.lng,
             status: isBuildingLive(b) ? ("live" as const) : ("forming" as const),
             count: 0,
+            // This page knows nothing about subscriber counts, so it shows the
+            // two states its own table shows: აქტიური (emerald) and იკრიბება
+            // (amber). Same colours, same words, one row apart.
+            tone: isBuildingLive(b) ? ("healthy" as const) : ("forming" as const),
           },
         ];
       }),
@@ -274,7 +278,7 @@ export function BuildingsManager() {
                   draft={point}
                 />
               </div>
-              <MapLegend withDraft />
+              <MapLegend tones={["healthy", "forming"]} withDraft />
               <p className="text-xs text-muted-foreground">
                 {point ? (
                   <span className="tabular-nums">

@@ -41,7 +41,7 @@ const NAV: Record<UserRole, NavItem[]> = {
     { href: "/account", label: "ანგარიში", icon: UserRound },
   ],
   courier: [
-    { href: "/staff", label: "დღის რიგი", icon: ListChecks },
+    { href: "/staff", label: "დღის განრიგი", icon: ListChecks },
     { href: "/account", label: "ანგარიში", icon: UserRound },
   ],
 };

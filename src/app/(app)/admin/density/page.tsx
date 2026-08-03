@@ -202,9 +202,23 @@ function Density() {
         lat: point.lat,
         lng: point.lng,
         status: r.live ? "live" : "forming",
-        // Founders' decision 2026-08-02: the number is everyone registered
-        // here, waiting and paying alike, not just active subscriptions.
-        count: r.registrants,
+        /*
+         * The number the colour is actually about: paying homes once a building
+         * is open, the waitlist while it is not. Exactly what the progress bar
+         * on the row below counts.
+         *
+         * ⚠️ NOT `registrants`, which is what the registration map shows. That
+         * is the founders' social-proof number and it is right there: a
+         * resident wants to know how many neighbours want this. An admin is
+         * asking whether the route pays. Showing registrants here put a pin
+         * reading "10" in red against a threshold of 10, because one of the ten
+         * had not paid: two different numbers on one circle.
+         */
+        count: r.live ? r.active : r.registrants,
+        // The same five states the badges under the map already use. One
+        // language per screen: the map used to draw all five in one colour
+        // while the table beside it drew them in five.
+        tone: r.health,
       });
     }
     return { mapBuildings: placed, unplaced: missing };
@@ -240,8 +254,9 @@ function Density() {
         <CardHeader>
           <CardTitle className="text-lg">რუკა</CardTitle>
           <CardDescription>
-            წრის ზომა აჩვენებს, რამდენი მეზობელია ჩაწერილი. მასში ჩაწერილი
-            ციფრი იგივე რიცხვია.
+            წრეში ჩაწერილია ის რიცხვი, რომელსაც ზღვარს ({VIABLE}) ვადარებთ:
+            გახსნილ კორპუსში აქტიური აბონენტი, დახურულში მოლოდინის სია. წრის
+            ზომა იმავე რიცხვს მიჰყვება.
           </CardDescription>
         </CardHeader>
         <CardContent>

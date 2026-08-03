@@ -31,6 +31,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Map as LeafletMap, Marker } from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { VIABLE } from "@/lib/density";
+import { toneClass, type PinTone } from "@/lib/mapTone";
 
 export interface MapBuilding {
   id: string;
@@ -41,6 +42,12 @@ export interface MapBuilding {
   status: "forming" | "live";
   /** Everyone registered here, waiting and paying alike. */
   count: number;
+  /**
+   * Colour, on the dashboards. Absent on the customer-facing map, which stays
+   * monochrome: a resident picks a building by name from the list beside it and
+   * has no five states to tell apart, while an admin does.
+   */
+  tone?: PinTone;
 }
 
 /** Grayscale basemaps. `light` matches `.surface-app`, `dark` the landing. */
@@ -135,11 +142,13 @@ function pinHtml(b: MapBuilding, mode: "select" | "density", selected: boolean) 
   // running at a loss is exactly a live building with few homes, so it draws as
   // a small solid pin next to a large one. Giving it a fourth ring would encode
   // the same fact twice and make both harder to read.
-  const state = live
-    ? "cd-pin--live"
-    : b.count >= VIABLE
-      ? "cd-pin--ready"
-      : "cd-pin--forming";
+  const state = b.tone
+    ? toneClass(b.tone)
+    : live
+      ? "cd-pin--live"
+      : b.count >= VIABLE
+        ? "cd-pin--ready"
+        : "cd-pin--forming";
 
   // The admin needs to see every number, including a zero: an empty building is
   // exactly the thing being decided about.

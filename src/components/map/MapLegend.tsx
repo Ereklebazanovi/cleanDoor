@@ -1,47 +1,46 @@
 /**
  * What the circles mean.
  *
- * The map shipped without one and the first question asked of it was "what do
- * these black and white buttons mean". Fair: three states drawn in one colour
- * are only readable to whoever chose them. Shape carries the meaning here
- * because the palette is monochrome, and shape without a key is a code.
+ * The map shipped without one and the first question asked of it was what the
+ * black and white circles meant. Fair: a shape without a key is a code. The
+ * answer was to stop coding, colour the dashboard pins by state (see
+ * `lib/mapTone.ts`) and then still say what each colour is.
+ *
+ * Labels come from the same file the pins read, so the two cannot drift.
  */
-const ITEMS = [
-  {
-    className: "bg-foreground",
-    label: "მოქმედი",
-    hint: "სერვისი აქ დღეს მუშაობს",
-  },
-  {
-    className: "border-2 border-foreground",
-    label: "გასახსნელად მზადაა",
-    hint: "საკმარისი მეზობელი დაგროვდა",
-  },
-  {
-    // Arbitrary width on purpose: it mirrors the 1.5px pin exactly, and
-    // Tailwind has no `border-1.5` (the first attempt drew no circle at all).
-    className: "border-[1.5px] border-muted-foreground",
-    label: "იკრიბება",
-    hint: "ჯერ ცოტა მეზობელია",
-  },
-];
+import {
+  TONE_HINT,
+  TONE_LABEL,
+  TONE_ORDER,
+  toneClass,
+  type PinTone,
+} from "@/lib/mapTone";
 
-export function MapLegend({ withDraft = false }: { withDraft?: boolean }) {
+interface Props {
+  /** Which states this particular map can actually show. */
+  tones?: PinTone[];
+  /** Adds the "being placed right now" marker. */
+  withDraft?: boolean;
+}
+
+export function MapLegend({ tones = TONE_ORDER, withDraft = false }: Props) {
   return (
     <ul className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted-foreground">
-      {ITEMS.map((i) => (
-        <li key={i.label} className="flex items-center gap-2" title={i.hint}>
+      {tones.map((tone) => (
+        <li key={tone} className="flex items-center gap-2" title={TONE_HINT[tone]}>
           <span
-            className={`inline-block size-3.5 shrink-0 rounded-full ${i.className}`}
+            className={`cd-legend-dot ${toneClass(tone)}`}
+            aria-hidden="true"
           />
-          {i.label}
+          {TONE_LABEL[tone]}
         </li>
       ))}
       {withDraft && (
-        <li className="flex items-center gap-2" title="ის წერტილი, რომელსაც ახლა ნიშნავთ">
-          <span className="grid size-3.5 shrink-0 place-items-center rounded-full border-2 border-foreground ring-2 ring-foreground/30">
-            <span className="size-1 rounded-full bg-foreground" />
-          </span>
+        <li
+          className="flex items-center gap-2"
+          title="ის წერტილი, რომელსაც ახლა ნიშნავთ"
+        >
+          <span className="cd-legend-dot cd-pin--draft" aria-hidden="true" />
           ახალი, ჯერ შეუნახავი
         </li>
       )}

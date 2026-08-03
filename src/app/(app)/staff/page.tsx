@@ -209,7 +209,7 @@ function Staff() {
   return (
     <div className="mx-auto w-full max-w-lg p-4 md:p-8">
       <PageHeading
-        title="დღის რიგი"
+        title="დღის განრიგი"
         description={`დარჩენილი: ${pending} · შესრულებული: ${done}${failed ? ` · ვერ შესრულდა: ${failed}` : ""}`}
       />
 

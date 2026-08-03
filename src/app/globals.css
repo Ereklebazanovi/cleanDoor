@@ -499,6 +499,86 @@ body:has(.surface-app) {
   border: 1.5px solid var(--muted-foreground);
 }
 
+/* ── Dashboard pins ────────────────────────────────────────────────────────
+   Five states, five colours, matching the badges on the table under the map.
+
+   ⚠️ The rest of the product is monochrome and stays that way, but a dashboard
+   is not a brand surface: it is opened daily to make a decision, and five
+   states drawn in one colour have to be decoded before they can be read. These
+   values are lifted from `/admin/density`'s own badges rather than invented, so
+   the map and the table say the same thing in the same voice.
+
+   Open buildings are solid. The two that are still closed carry an inner ring,
+   so the difference survives for anyone who does not separate red from green.
+   ────────────────────────────────────────────────────────────────────────── */
+
+/* A legend swatch. Reuses the pin's own colour classes, so a colour can never
+   be right on the map and wrong in the key beneath it. */
+.cd-legend-dot {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 0.95rem;
+  height: 0.95rem;
+  flex-shrink: 0;
+  border-radius: 999px;
+}
+
+/* The inset rings are sized for a 44px pin; at legend size they would swallow
+   the swatch whole. */
+.cd-legend-dot.cd-pin--t-ready,
+.cd-legend-dot.cd-pin--t-forming {
+  box-shadow: inset 0 0 0 1.5px var(--background);
+}
+
+.cd-legend-dot.cd-pin--draft {
+  border-width: 2px;
+  box-shadow:
+    0 0 0 2px var(--background),
+    0 0 0 3.5px color-mix(in oklab, var(--foreground) 45%, transparent);
+}
+
+.cd-legend-dot.cd-pin--draft::after {
+  width: 4px;
+  height: 4px;
+}
+
+.cd-pin--t-healthy {
+  background-color: #059669; /* emerald-600, as the "მომგებიანი" badge */
+  color: #ffffff;
+  box-shadow: 0 2px 10px rgb(0 0 0 / 18%);
+}
+
+.cd-pin--t-loss {
+  background-color: #dc2626; /* red-600, as the "არამომგებიანი" badge */
+  color: #ffffff;
+  box-shadow: 0 2px 10px rgb(0 0 0 / 18%);
+}
+
+.cd-pin--t-empty {
+  background-color: var(--muted-foreground);
+  color: var(--background);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 12%);
+}
+
+/* Still closed: the inner ring is the second cue, so the state does not rest
+   on colour alone. */
+.cd-pin--t-ready {
+  background-color: var(--foreground);
+  color: var(--background);
+  box-shadow:
+    inset 0 0 0 3px var(--background),
+    0 2px 10px rgb(0 0 0 / 22%);
+}
+
+.cd-pin--t-forming {
+  background-color: #d97706; /* amber-600, as the "იკრიბება" badge */
+  color: #ffffff;
+  box-shadow:
+    inset 0 0 0 3px var(--background),
+    0 2px 8px rgb(0 0 0 / 14%);
+}
+
 /* The point the admin is placing right now. Deliberately unlike every saved
    pin: hollow, ringed and haloed, so "this is not saved yet" is legible at a
    glance next to the buildings that are. */
