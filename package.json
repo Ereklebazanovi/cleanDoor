@@ -11,7 +11,8 @@
     "emulators": "firebase emulators:start --only auth,firestore --project cleandoor-9d21e",
     "sim:serve": "node scripts/sim-serve.mjs",
     "sim": "node scripts/simulate-e2e.mjs",
-    "test:rules": "node --test tests/rules.test.mjs"
+    "test:rules": "node --test tests/rules.test.mjs",
+    "test:match": "node --import ./tests/register-alias.mjs --test tests/buildingMatch.test.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.6.0",

@@ -65,6 +65,13 @@ const MIN_PIN = 44;
  */
 const FIT_PADDING: [number, number] = [56, 56];
 
+/**
+ * The point being placed is drawn larger than any saved pin. It has to win a
+ * crowded corner of the map at a glance: the admin is adding a building right
+ * where the others already are.
+ */
+const DRAFT_PIN = 58;
+
 import { TBILISI_CENTER } from "@/lib/geo";
 
 interface Props {
@@ -81,6 +88,14 @@ interface Props {
    */
   focus?: { id: string; seq: number } | null;
   onSelect?: (building: MapBuilding) => void;
+  /**
+   * Turns the map into a coordinate picker: a click anywhere reports the point
+   * under the cursor. Used by the admin when adding a building, instead of
+   * typing two numbers into a box and hoping.
+   */
+  onPlace?: (point: { lat: number; lng: number }) => void;
+  /** The point being placed, drawn distinctly from the saved buildings. */
+  draft?: { lat: number; lng: number } | null;
   className?: string;
 }
 
@@ -149,24 +164,31 @@ export function BuildingMap({
   selectedId = null,
   focus = null,
   onSelect,
+  onPlace,
+  draft = null,
   className,
 }: Props) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<LeafletMap | null>(null);
   const leafletRef = useRef<typeof import("leaflet") | null>(null);
   const markersRef = useRef(new Map<string, Marker>());
+  const draftRef = useRef<Marker | null>(null);
   /** Which set of buildings the camera was last fitted to. */
   const fittedRef = useRef<string>("");
   /** The points that fit produced, so a resize can repeat it. */
   const boundsRef = useRef<[number, number][] | null>(null);
   const [ready, setReady] = useState(false);
+  /** Derived, not the callback itself, so a fresh arrow does not redraw pins. */
+  const placing = !!onPlace;
 
   // `onSelect` is read from a ref so a caller passing an inline arrow does not
   // redraw every pin on every render. Assigned in an effect rather than during
   // render: a ref written mid-render is not safe under concurrent rendering.
   const onSelectRef = useRef(onSelect);
+  const onPlaceRef = useRef(onPlace);
   useEffect(() => {
     onSelectRef.current = onSelect;
+    onPlaceRef.current = onPlace;
   });
 
   // ── 1. Build the map. Only the basemap can force this to happen again. ──
@@ -204,6 +226,11 @@ export function BuildingMap({
 
       map.setView(TBILISI_CENTER, 13);
 
+      // Placing a point is a map-wide click, not a click on any one pin.
+      map.on("click", (e) => {
+        onPlaceRef.current?.({ lat: e.latlng.lat, lng: e.latlng.lng });
+      });
+
       // ⚠️ Leaflet measures its container once, at construction. Inside a dialog
       // that is mid-animation the box is still being scaled, so the map records
       // the wrong size and the fitted view spills past the edges: the pins at
@@ -231,6 +258,7 @@ export function BuildingMap({
       cancelled = true;
       resize?.disconnect();
       markers.clear();
+      draftRef.current = null;
       fittedRef.current = "";
       boundsRef.current = null;
       mapRef.current?.remove();
@@ -259,6 +287,11 @@ export function BuildingMap({
         keyboard: true,
         title: b.name,
         alt: b.name,
+        // While a point is being placed, the saved pins must not swallow the
+        // click. New buildings are added exactly where the old ones already
+        // are, so the admin's first tap lands on a neighbour more often than
+        // not, and a tap that silently does nothing reads as a broken map.
+        interactive: !placing,
       });
 
       marker.bindTooltip(`<strong>${b.name}</strong><br/>${b.address}`, {
@@ -281,9 +314,35 @@ export function BuildingMap({
       map.fitBounds(points, { padding: FIT_PADDING, maxZoom: 15 });
       fittedRef.current = signature;
     }
-  }, [ready, buildings, mode, selectedId]);
+  }, [ready, buildings, mode, selectedId, placing]);
 
-  // ── 3. Move the camera when the caller points at a building. ──
+  // ── 3. The point being placed, kept apart from the saved buildings. ──
+  useEffect(() => {
+    const L = leafletRef.current;
+    const map = mapRef.current;
+    if (!ready || !L || !map) return;
+
+    draftRef.current?.remove();
+    draftRef.current = null;
+    if (!draft) return;
+
+    draftRef.current = L.marker([draft.lat, draft.lng], {
+      icon: L.divIcon({
+        html: `<span class="cd-pin cd-pin--draft" style="width:${DRAFT_PIN}px;height:${DRAFT_PIN}px"></span>`,
+        className: "cd-pin-wrap",
+        iconSize: [0, 0],
+      }),
+      // Not clickable: a click on it has to fall through to the map, or the
+      // admin could never nudge the pin by tapping the spot it already covers.
+      interactive: false,
+      // Leaflet stacks markers by latitude, so the point being placed can end
+      // up UNDER a saved building. New buildings go next to old ones almost by
+      // definition, so this is the normal case, not an edge one.
+      zIndexOffset: 1000,
+    }).addTo(map);
+  }, [ready, draft]);
+
+  // ── 4. Move the camera when the caller points at a building. ──
   useEffect(() => {
     const map = mapRef.current;
     if (!ready || !map || !focus) return;
@@ -307,7 +366,7 @@ export function BuildingMap({
     <div className={className} style={{ position: "relative", height: "100%" }}>
       <div
         ref={containerRef}
-        className="cd-map"
+        className={onPlace ? "cd-map cd-map--placing" : "cd-map"}
         role="application"
         aria-label="თბილისის რუკა კორპუსებით"
       />

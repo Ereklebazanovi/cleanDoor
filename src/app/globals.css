@@ -499,6 +499,36 @@ body:has(.surface-app) {
   border: 1.5px solid var(--muted-foreground);
 }
 
+/* The point the admin is placing right now. Deliberately unlike every saved
+   pin: hollow, ringed and haloed, so "this is not saved yet" is legible at a
+   glance next to the buildings that are. */
+.cd-pin--draft {
+  background-color: color-mix(in oklab, var(--background) 55%, transparent);
+  border: 4px solid var(--foreground);
+  box-shadow:
+    0 0 0 4px var(--background),
+    0 0 0 7px color-mix(in oklab, var(--foreground) 45%, transparent),
+    0 4px 14px rgb(0 0 0 / 25%);
+}
+
+/* A dot in the middle, so the exact point is unmistakable and the ring does
+   not read as just another hollow building pin. */
+.cd-pin--draft::after {
+  content: "";
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  border-radius: 999px;
+  background-color: var(--foreground);
+}
+
+/* A map that is waiting for a click says so with the cursor. */
+.cd-map--placing,
+.cd-map--placing .leaflet-grab,
+.cd-map--placing .leaflet-interactive {
+  cursor: crosshair;
+}
+
 .cd-pin--selected {
   outline: 2px solid var(--foreground);
   outline-offset: 3px;
