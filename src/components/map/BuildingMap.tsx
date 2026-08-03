@@ -207,12 +207,49 @@ export function BuildingMap({
 
       const map = L.map(containerRef.current, {
         zoomControl: true,
-        // Scroll-wheel zoom is off on purpose: this map sits inside scrolling
-        // pages, and a wheel that zooms instead of scrolling past is the single
-        // most hated map behaviour on the web.
+        // Off at construction, armed on first touch. See below.
         scrollWheelZoom: false,
         attributionControl: true,
       });
+
+      /*
+       * Wheel zoom, without stealing the page scroll.
+       *
+       * Leaving it on means a map halfway down a long page eats the wheel as
+       * you scroll past, which is the single most hated map behaviour there is.
+       * Leaving it off means +/- is the only way to zoom, which is what it felt
+       * like in use: fiddly, and wrong on a trackpad.
+       *
+       * So the map arms itself the first time it is actually touched. Once you
+       * have clicked into it, the wheel zooms for as long as the pointer stays
+       * inside, and goes back to scrolling the page the moment it leaves. Both
+       * behaviours end up where you would expect them.
+       */
+      const el = map.getContainer();
+      let armed = false;
+      el.addEventListener("pointerdown", () => {
+        armed = true;
+        map.scrollWheelZoom.enable();
+      });
+      el.addEventListener("pointerenter", () => {
+        if (armed) map.scrollWheelZoom.enable();
+      });
+      el.addEventListener("pointerleave", () => {
+        map.scrollWheelZoom.disable();
+      });
+      // A trackpad pinch arrives as a wheel event with ctrl held. That gesture
+      // can never be confused with scrolling the page, so it arms the map on
+      // its own rather than waiting to be clicked first.
+      el.addEventListener(
+        "wheel",
+        (e) => {
+          if (e.ctrlKey && !armed) {
+            armed = true;
+            map.scrollWheelZoom.enable();
+          }
+        },
+        { passive: true },
+      );
 
       // Leaflet prefixes the credit with its own name and a flag emoji. The
       // data credit is required and stays; the flag is not ours to fly.

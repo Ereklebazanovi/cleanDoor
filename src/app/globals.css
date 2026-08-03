@@ -529,6 +529,17 @@ body:has(.surface-app) {
   cursor: crosshair;
 }
 
+/* ⚠️ While a point is being placed, NOTHING drawn on the map may swallow a
+   click. Marking the markers non-interactive in Leaflet is not enough: the pin
+   is still a DOM element sitting under the cursor, and a click that lands on it
+   never reaches the map. The pins cover a real share of the surface, so the
+   effect was a map that ignored roughly every other attempt, which reads as
+   broken rather than as "you missed". */
+.cd-map--placing .cd-pin,
+.cd-map--placing .cd-pin-wrap {
+  pointer-events: none;
+}
+
 .cd-pin--selected {
   outline: 2px solid var(--foreground);
   outline-offset: 3px;

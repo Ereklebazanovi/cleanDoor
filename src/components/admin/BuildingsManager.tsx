@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Building2, MapPin, TriangleAlert } from "lucide-react";
 import { BuildingMap, type MapBuilding } from "@/components/map/BuildingMap";
+import { MapLegend } from "@/components/map/MapLegend";
 import { usableGeo } from "@/lib/geo";
 import {
   findDuplicates,
@@ -273,6 +274,7 @@ export function BuildingsManager() {
                   draft={point}
                 />
               </div>
+              <MapLegend withDraft />
               <p className="text-xs text-muted-foreground">
                 {point ? (
                   <span className="tabular-nums">

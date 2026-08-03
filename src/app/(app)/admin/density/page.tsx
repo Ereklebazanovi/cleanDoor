@@ -21,6 +21,7 @@ import { notifyMany } from "@/lib/notifications";
 import { VIABLE, classify, type Health } from "@/lib/density";
 import { usableGeo } from "@/lib/geo";
 import { BuildingMap, type MapBuilding } from "@/components/map/BuildingMap";
+import { MapLegend } from "@/components/map/MapLegend";
 import { Button } from "@/components/ui/button";
 import {
   AlertDialog,
@@ -239,9 +240,8 @@ function Density() {
         <CardHeader>
           <CardTitle className="text-lg">რუკა</CardTitle>
           <CardDescription>
-            წრის ზომა აჩვენებს, რამდენი მეზობელია ჩაწერილი. შევსებული წრე
-            მოქმედი კორპუსია, სქელი ჩარჩო გასახსნელად მზადაა, თხელი ჩარჩო
-            ჯერ იკრიბება.
+            წრის ზომა აჩვენებს, რამდენი მეზობელია ჩაწერილი. მასში ჩაწერილი
+            ციფრი იგივე რიცხვია.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -253,6 +253,9 @@ function Density() {
             ) : (
               <BuildingMap buildings={mapBuildings} mode="density" theme="light" />
             )}
+          </div>
+          <div className="mt-3">
+            <MapLegend />
           </div>
           {unplaced > 0 && (
             <p className="mt-3 text-xs text-muted-foreground">
