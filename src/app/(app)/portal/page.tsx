@@ -361,7 +361,7 @@ function Portal() {
               დღევანდელი ვიზიტი
             </p>
             <p className="mt-3 font-heading text-2xl tracking-tight">
-              მოათავსეთ პაკეტი კართან
+              მოათავსეთ ნარჩენები კართან
             </p>
             <p className="mt-2 text-sm text-muted-foreground">
               ასისტენტი მალე მოგემსახურებათ. ვიზიტის დასრულებისთანავე,
