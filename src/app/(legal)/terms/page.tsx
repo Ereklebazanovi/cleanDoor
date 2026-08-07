@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { Metadata } from "next";
-import { ACQUIRER } from "@/lib/legal";
+import { ACQUIRER, ENTITY } from "@/lib/legal";
 
 export const metadata: Metadata = {
   title: "წესები და პირობები | Clean Door",
@@ -11,13 +11,14 @@ export const metadata: Metadata = {
 // ⚖️ ოფიციალური ტექსტი (TBC მერჩანტის მოთხოვნა). ტექსტის ცვლილება მხოლოდ
 // დამკვეთთან შეთანხმებით — ეს გვერდი ბანკის შემოწმებაზე გადის.
 //
-// ⚠️ TODO(დამკვეთი): §5-ის რეკვიზიტები შესავსებია TBC-ში განაცხადის გაგზავნამდე.
+// რეკვიზიტები შევსებულია 05.08.2026-ს, დამკვეთის მოწოდებული მონაცემებით.
+// წყარო ერთია: @/lib/legal → ENTITY.
 const COMPANY_DETAILS = [
-  { label: "იურიდიული პირი", value: "ინდ. მეწარმე [შესავსებია]" },
-  { label: "საიდენტიფიკაციო კოდი (ს/ნ)", value: "[შესავსებია]" },
-  { label: "იურიდიული მისამართი", value: "[შესავსებია]" },
-  { label: "ელ-ფოსტა", value: "[შესავსებია]" },
-  { label: "საკონტაქტო ტელეფონი", value: "[შესავსებია]" },
+  { label: "იურიდიული პირი", value: ENTITY.legalName },
+  { label: "საიდენტიფიკაციო კოდი (ს/ნ)", value: ENTITY.idNumber },
+  { label: "იურიდიული მისამართი", value: ENTITY.address },
+  { label: "ელ-ფოსტა", value: ENTITY.email },
+  { label: "საკონტაქტო ტელეფონი", value: ENTITY.phone },
 ];
 
 export default function TermsPage() {
@@ -25,7 +26,7 @@ export default function TermsPage() {
     <>
       <h1>წესები და პირობები</h1>
       <div className="mt-3 text-xs uppercase tracking-wider text-muted-foreground">
-        ბოლო განახლება: 2026 წლის ივლისი
+        ბოლო განახლება: 2026 წლის აგვისტო
       </div>
 
       <h2>1. სერვისის აღწერა და გეოგრაფიული არეალი</h2>

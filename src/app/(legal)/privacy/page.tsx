@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { Metadata } from "next";
-import { ACQUIRER } from "@/lib/legal";
+import { ACQUIRER, ENTITY } from "@/lib/legal";
 
 export const metadata: Metadata = {
   title: "კონფიდენციალურობის პოლიტიკა | Clean Door",
@@ -11,12 +11,17 @@ export const metadata: Metadata = {
 // ⚖️ დრაფტი: შეესაბამება Plan B / Prepaid მოდელს (ბარათის ტოკენს არ ვინახავთ,
 // გადახდა TBC-ის მხარეს ხდება). საბოლოო ტექსტი უნდა დაადასტუროს დამკვეთმა.
 //
-// ⚠️ TODO(დამკვეთი): §7-ის რეკვიზიტები შესავსებია TBC-ში განაცხადის გაგზავნამდე.
+// რეკვიზიტები შევსებულია 05.08.2026-ს, დამკვეთის მოწოდებული მონაცემებით.
+// წყარო ერთია: @/lib/legal → ENTITY.
+//
+// ⚠️ მისამართი აქ განზრახ არ წერია: /terms-ზე უკვე სრულადაა და ამ გვერდის
+// ტექსტი ბანკის შემოწმებაზე გადის, ანუ მისი შემადგენლობა დამკვეთთან
+// შესათანხმებელია. თუ საჭირო აღმოჩნდა, ENTITY.address მზადაა.
 const CONTACT_DETAILS = [
-  { label: "იურიდიული პირი", value: "ინდ. მეწარმე [შესავსებია]" },
-  { label: "საიდენტიფიკაციო კოდი (ს/ნ)", value: "[შესავსებია]" },
-  { label: "ელ-ფოსტა", value: "[შესავსებია]" },
-  { label: "საკონტაქტო ტელეფონი", value: "[შესავსებია]" },
+  { label: "იურიდიული პირი", value: ENTITY.legalName },
+  { label: "საიდენტიფიკაციო კოდი (ს/ნ)", value: ENTITY.idNumber },
+  { label: "ელ-ფოსტა", value: ENTITY.email },
+  { label: "საკონტაქტო ტელეფონი", value: ENTITY.phone },
 ];
 
 export default function PrivacyPage() {
@@ -24,7 +29,7 @@ export default function PrivacyPage() {
     <>
       <h1>კონფიდენციალურობის პოლიტიკა</h1>
       <div className="mt-3 text-xs uppercase tracking-wider text-muted-foreground">
-        ბოლო განახლება: 2026 წლის ივლისი
+        ბოლო განახლება: 2026 წლის აგვისტო
       </div>
 
       <h2>1. მონაცემთა დამმუშავებელი</h2>
