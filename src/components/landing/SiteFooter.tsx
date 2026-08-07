@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Wordmark } from "@/components/Wordmark";
+import { PaymentMarks } from "@/components/landing/PaymentMarks";
 import { landing } from "@/app/landing-content";
 
 /**
@@ -46,6 +47,7 @@ export function SiteFooter() {
               {landing.footer.refund}
             </Link>
           </nav>
+          <PaymentMarks />
           <span className="font-num text-[0.7rem] tracking-wide text-muted-foreground tabular-nums">
             © {new Date().getFullYear()} Clean Door
           </span>
