@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Wordmark } from "@/components/Wordmark";
 import { PaymentMarks } from "@/components/landing/PaymentMarks";
 import { landing } from "@/app/landing-content";
+import { ENTITY } from "@/lib/legal";
 
 /**
  * Shared marketing footer: a quiet plate at the bottom of the door.
@@ -47,6 +48,24 @@ export function SiteFooter() {
               {landing.footer.refund}
             </Link>
           </nav>
+          {/* ⚠️ ტელეფონი და ელფოსტა აქ ბანკის მოთხოვნაა და არა დეკორაცია:
+              საიტზე ხილულად უნდა ეწეროს, როგორ დაუკავშირდეს კლიენტი გადახდის
+              შესახებ კითხვისთვის. /terms-ზე ისინი ადრეც იყო, მაგრამ დოკუმენტის
+              შიგნით და არა თვალსაჩინოდ. */}
+          <div className="flex flex-wrap gap-x-6 gap-y-2 font-plate text-[0.65rem] tracking-[0.22em] text-muted-foreground">
+            <a
+              href={`tel:${ENTITY.phoneHref}`}
+              className="transition-colors hover:text-foreground"
+            >
+              {ENTITY.phone}
+            </a>
+            <a
+              href={`mailto:${ENTITY.email}`}
+              className="tracking-[0.12em] transition-colors hover:text-foreground"
+            >
+              {ENTITY.email}
+            </a>
+          </div>
           <PaymentMarks />
           <span className="font-num text-[0.7rem] tracking-wide text-muted-foreground tabular-nums">
             © {new Date().getFullYear()} Clean Door
