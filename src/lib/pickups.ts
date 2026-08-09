@@ -140,19 +140,28 @@ export async function markPickupFailed(
   );
 }
 
-/**
- * Admin: trigger server-side generation of today's pickups.
- *
- * The same run enforces the billing month, so it also reports how many
- * subscriptions it found lapsed (`expired`) and how many clients it warned
- * about an ending month (`reminded`).
- */
-export async function generateTodayPickups(): Promise<{
+/** What one daily run did. Mirrors `DailyRunResult` in the API route. */
+export interface DailyRunResult {
   created: number;
   skipped: number;
   expired: number;
   reminded: number;
-}> {
+  /** Visits cancelled because the client paused or lapsed after generation. */
+  withdrawn: number;
+}
+
+/**
+ * Trigger the server-side daily run: today's visits, plus the billing month
+ * they depend on (lapsed subscriptions closed, ending ones warned).
+ *
+ * ⏰ The schedule owns this now (`vercel.json`, 04:00 UTC = 08:00 Tbilisi).
+ * Calling it by hand is for testing and repair, not for daily operation: a
+ * service that runs 365 days a year cannot depend on someone remembering.
+ *
+ * Safe to call twice. A pickup's id is `{userId}_{YYYY-MM-DD}`, so a second
+ * run finds today's already there.
+ */
+export async function generateTodayPickups(): Promise<DailyRunResult> {
   const user = auth.currentUser;
   if (!user) throw new Error("არ ხართ ავტორიზებული.");
 
@@ -169,10 +178,31 @@ export async function generateTodayPickups(): Promise<{
     };
     throw new Error(data.detail ?? data.error ?? "generate_failed");
   }
-  return res.json() as Promise<{
-    created: number;
-    skipped: number;
-    expired: number;
-    reminded: number;
-  }>;
+  return res.json() as Promise<DailyRunResult>;
+}
+
+/**
+ * The safety net, called when a courier opens today's queue.
+ *
+ * If the 08:00 schedule ran, this finds everything already in place and costs
+ * one no-op request. If it did NOT run, the act of starting the shift builds
+ * the day instead, so an empty screen at seven in the evening stops being a
+ * thing that can happen.
+ *
+ * Deliberately silent. The courier did not ask for this and must never be
+ * shown a failure from it: the live query is already on screen, so a failed
+ * repair simply leaves them with whatever the day actually contains.
+ */
+export async function ensureTodayPickups(): Promise<void> {
+  try {
+    const user = auth.currentUser;
+    if (!user) return;
+    const token = await user.getIdToken();
+    await fetch("/api/pickups/generate", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  } catch {
+    // swallow — see docstring
+  }
 }

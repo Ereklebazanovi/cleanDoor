@@ -1,58 +1,171 @@
 import { NextResponse } from "next/server";
-import { daysLeft, formatPaidUntil, isPaidUp, RENEWAL_NOTICE_DAYS } from "@/lib/billing";
+import { timingSafeEqual } from "node:crypto";
+import type { Firestore } from "firebase-admin/firestore";
+import {
+  daysLeft,
+  formatPaidUntil,
+  isPaidUp,
+  RENEWAL_NOTICE_DAYS,
+} from "@/lib/billing";
 import { getAdmin } from "@/lib/firebaseAdmin";
 import type { AppNotification, Pickup, Subscription, User } from "@/types";
 
 export const runtime = "nodejs";
 
 /**
- * Admin-triggered daily pickup generator (the seam a scheduled Cloud Function
- * will later fill). Creates one `pending` pickup per active subscriber for
- * today. Idempotent: the pickup id is `{userId}_{YYYY-MM-DD}` (UTC), so
- * re-running skips users who already have today's pickup.
+ * The daily run: today's route, plus the billing month it depends on.
  *
- * 💳 It is also where the billing month is enforced, for one reason: nothing
- * else runs on a schedule. A subscription cannot notice its own expiry, so an
- * `active` document quietly outlives its payment until something looks at it.
- * The daily run is that something. It flips lapsed subscriptions to `past_due`
- * before planning the route, and warns the ones about to lapse.
+ * ⏰ This used to be an admin button and nothing else, which made a service
+ * that runs 365 days a year depend on a person remembering to press it every
+ * morning. Missing a day meant no route for the courier, no expiry detected,
+ * and no renewal reminder sent - the whole day silently did not happen.
+ *
+ * There are now three ways in, all landing on the same idempotent run:
+ *
+ *   GET  + CRON_SECRET   the scheduled trigger (`vercel.json`, 04:00 UTC =
+ *                        08:00 Tbilisi). This is the one that matters.
+ *   POST + courier token  a safety net: opening /staff makes sure the day
+ *                        exists even if the schedule failed.
+ *   POST + admin token    the original button, kept for testing and repair.
+ *
+ * Running it twice is harmless by construction: a pickup's id is
+ * `{userId}_{YYYY-MM-DD}` (UTC), so the second run finds them already there,
+ * and `renewalNoticeFor` pins each reminder to the month it belongs to.
  */
-export async function POST(request: Request) {
-  const token = (request.headers.get("authorization") ?? "").replace(
-    /^Bearer /,
-    "",
-  );
-  if (!token) {
-    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+
+/** What one run did. Reported back so a human can confirm it worked. */
+export interface DailyRunResult {
+  created: number;
+  skipped: number;
+  expired: number;
+  reminded: number;
+  /** Visits cancelled because the client paused or lapsed after generation. */
+  withdrawn: number;
+}
+
+/**
+ * Firestore rejects a WriteBatch over 500 operations, and rejects the WHOLE
+ * commit rather than the overflow. One subscriber can cost three writes in a
+ * single run (a status update, a notification, a pickup), so the ceiling is
+ * roughly 165 subscribers - inside this year's growth plan. Committing in
+ * chunks turns that cliff into a straight line.
+ */
+const BATCH_LIMIT = 400;
+
+/** A batch that commits itself before it can overflow. */
+class BatchQueue {
+  private batch;
+  private ops = 0;
+
+  constructor(private readonly db: Firestore) {
+    this.batch = db.batch();
   }
 
-  let admin: ReturnType<typeof getAdmin>;
-  try {
-    admin = getAdmin();
-  } catch (e) {
-    return NextResponse.json(
-      { error: "server_misconfigured", detail: (e as Error).message },
-      { status: 500 },
-    );
+  private async count() {
+    if (++this.ops < BATCH_LIMIT) return;
+    await this.batch.commit();
+    this.batch = this.db.batch();
+    this.ops = 0;
   }
+
+  async set(ref: FirebaseFirestore.DocumentReference, data: object) {
+    this.batch.set(ref, data);
+    await this.count();
+  }
+
+  async update(ref: FirebaseFirestore.DocumentReference, data: object) {
+    this.batch.update(ref, data);
+    await this.count();
+  }
+
+  async delete(ref: FirebaseFirestore.DocumentReference) {
+    this.batch.delete(ref);
+    await this.count();
+  }
+
+  async flush() {
+    if (this.ops > 0) await this.batch.commit();
+  }
+}
+
+/** UTC bounds of the given day. Mirrors `dayBoundsUTC` in `@/lib/pickups`,
+ *  duplicated on purpose: that module imports the CLIENT Firebase SDK and must
+ *  never be pulled into a server route. */
+function dayBoundsUTC(day: Date) {
+  const start = new Date(
+    Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate()),
+  );
+  const end = new Date(start);
+  end.setUTCDate(end.getUTCDate() + 1);
+  return { startISO: start.toISOString(), endISO: end.toISOString() };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Authorisation
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Constant-time comparison, so a wrong secret cannot be guessed by timing. */
+function secretMatches(given: string, expected: string): boolean {
+  const a = Buffer.from(given);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length) return false;
+  return timingSafeEqual(a, b);
+}
+
+type Caller = "cron" | "admin" | "courier";
+
+/**
+ * Two ways to prove you may start the day.
+ *
+ * `CRON_SECRET` is how the scheduler gets in: Vercel sends it as a bearer
+ * token on every cron invocation. If the variable is unset, that path simply
+ * does not exist and a Firebase ID token is the only way through - unset means
+ * closed, never open.
+ */
+async function authorize(
+  request: Request,
+  admin: ReturnType<typeof getAdmin>,
+): Promise<{ via: Caller } | { error: NextResponse }> {
+  const bearer = (request.headers.get("authorization") ?? "")
+    .replace(/^Bearer /, "")
+    .trim();
+  if (!bearer) {
+    return { error: NextResponse.json({ error: "unauthorized" }, { status: 401 }) };
+  }
+
+  const secret = process.env.CRON_SECRET?.trim();
+  if (secret && secretMatches(bearer, secret)) return { via: "cron" };
 
   let uid: string;
   try {
-    uid = (await admin.auth.verifyIdToken(token)).uid;
+    uid = (await admin.auth.verifyIdToken(bearer)).uid;
   } catch {
-    return NextResponse.json({ error: "invalid_token" }, { status: 401 });
+    return { error: NextResponse.json({ error: "invalid_token" }, { status: 401 }) };
   }
 
   const me = await admin.db.collection("users").doc(uid).get();
-  if (!me.exists || (me.data() as User).role !== "admin") {
-    return NextResponse.json({ error: "forbidden" }, { status: 403 });
+  const role = me.exists ? (me.data() as User).role : null;
+  // The courier is allowed in because the safety net lives on their screen:
+  // opening /staff must be able to build the day the schedule did not.
+  if (role !== "admin" && role !== "courier") {
+    return { error: NextResponse.json({ error: "forbidden" }, { status: 403 }) };
   }
+  return { via: role };
+}
 
-  const now = new Date();
+// ─────────────────────────────────────────────────────────────────────────────
+// The run itself
+// ─────────────────────────────────────────────────────────────────────────────
+
+async function runDaily(
+  admin: ReturnType<typeof getAdmin>,
+  now: Date,
+): Promise<DailyRunResult> {
+  const db = admin.db;
   const dayKey = now.toISOString().slice(0, 10); // YYYY-MM-DD (UTC)
   const dateISO = now.toISOString();
 
-  const activeSubs = await admin.db
+  const activeSubs = await db
     .collection("subscriptions")
     .where("status", "==", "active")
     .get();
@@ -64,7 +177,7 @@ export async function POST(request: Request) {
   //
   // Legacy docs saved before `status` existed are treated as live, matching
   // `isBuildingLive` on the client.
-  const buildingsSnap = await admin.db.collection("buildings").get();
+  const buildingsSnap = await db.collection("buildings").get();
   const liveBuildings = new Set(
     buildingsSnap.docs
       .filter((b) => (b.data().status ?? "live") === "live")
@@ -75,13 +188,15 @@ export async function POST(request: Request) {
   let skipped = 0;
   let expired = 0;
   let reminded = 0;
-  const batch = admin.db.batch();
+  let withdrawn = 0;
+  const queue = new BatchQueue(db);
 
-  /** Queue an in-app notification inside the same batch as the state change. */
-  const queueNotification = (
-    userId: string,
-    body: AppNotification["body"],
-  ) => {
+  /** Who is owed a visit today, and who stopped being owed one in this run. */
+  const owedToday = new Set<string>();
+  const lapsedNow = new Set<string>();
+
+  /** Queue an in-app notification alongside the state change that caused it. */
+  const queueNotification = (userId: string, body: AppNotification["body"]) => {
     const notification: AppNotification = {
       userId,
       type: "subscription",
@@ -89,7 +204,7 @@ export async function POST(request: Request) {
       createdAt: dateISO,
       read: false,
     };
-    batch.set(admin.db.collection("notifications").doc(), notification);
+    return queue.set(db.collection("notifications").doc(), notification);
   };
 
   for (const sub of activeSubs.docs) {
@@ -106,15 +221,14 @@ export async function POST(request: Request) {
       // them in the chase-for-money list and send them a notice about renewing,
       // which is the wrong thing to say to someone who already left.
       const leaving = subscription.cancelAtPeriodEnd === true;
-      batch.update(sub.ref, {
-        status: leaving ? "canceled" : "past_due",
-      });
-      queueNotification(
+      await queue.update(sub.ref, { status: leaving ? "canceled" : "past_due" });
+      await queueNotification(
         userId,
         leaving
           ? "გამოწერა დასრულდა. მადლობა ნდობისთვის, დაბრუნება ნებისმიერ დროს შეგიძლიათ."
           : "გამოწერის ვადა ამოიწურა. ვიზიტები დროებით შეჩერებულია, განახლება ერთი ღილაკითაა შესაძლებელი.",
       );
+      lapsedNow.add(userId);
       expired++;
       skipped++;
       continue;
@@ -122,7 +236,7 @@ export async function POST(request: Request) {
 
     // The renewal is manual, so the reminder is the only thing standing between
     // a happy client and a silent lapse. `renewalNoticeFor` pins it to the
-    // month it belongs to, so the daily run cannot repeat it every morning.
+    // month it belongs to, so a second run cannot repeat it.
     const left = daysLeft(subscription, now);
     if (
       left !== null &&
@@ -133,28 +247,38 @@ export async function POST(request: Request) {
       // is arguing with a decision they have made and told us about.
       subscription.cancelAtPeriodEnd !== true
     ) {
-      batch.update(sub.ref, { renewalNoticeFor: subscription.paidUntil });
-      queueNotification(
+      await queue.update(sub.ref, { renewalNoticeFor: subscription.paidUntil });
+      await queueNotification(
         userId,
         `გამოწერის ვადა იწურება ${formatPaidUntil(subscription.paidUntil)}-ს. განაახლეთ, რომ საღამოს სიმშვიდე არ შეწყდეს.`,
       );
       reminded++;
     }
 
-    const pickupRef = admin.db.collection("pickups").doc(`${userId}_${dayKey}`);
+    const pickupRef = db.collection("pickups").doc(`${userId}_${dayKey}`);
 
     const [userSnap, existing] = await Promise.all([
-      admin.db.collection("users").doc(userId).get(),
+      db.collection("users").doc(userId).get(),
       pickupRef.get(),
     ]);
 
-    if (!userSnap.exists || existing.exists) {
+    if (!userSnap.exists) {
       skipped++;
       continue;
     }
 
     const u = userSnap.data() as User;
     if (!u.buildingId || !liveBuildings.has(u.buildingId)) {
+      skipped++;
+      continue;
+    }
+
+    // Paid up and in an open building: a visit is owed whether or not it had
+    // already been created, which is what keeps the sweep below from deleting
+    // one the earlier run made.
+    owedToday.add(userId);
+
+    if (existing.exists) {
       skipped++;
       continue;
     }
@@ -166,10 +290,90 @@ export async function POST(request: Request) {
       date: dateISO,
       status: "pending",
     };
-    batch.set(pickupRef, pickup);
+    await queue.set(pickupRef, pickup);
     created++;
   }
 
-  await batch.commit();
-  return NextResponse.json({ created, skipped, expired, reminded });
+  // ── Withdraw visits that stopped being owed after they were created ────────
+  //
+  // The route is planned in the morning; a client can pause at six in the
+  // evening. Nothing used to remove the visit that was already on the list, so
+  // the courier walked to a door whose owner had paused and whose portal said
+  // so. Both screens were confident and they disagreed.
+  //
+  // Deliberately conservative: a pickup is withdrawn only when the
+  // subscription positively SAYS it is paused, cancelled or overdue. A missing
+  // or unreadable subscription leaves the visit alone, because failing to read
+  // a document must never be the reason a paying client is skipped.
+  const { startISO, endISO } = dayBoundsUTC(now);
+  const todaySnap = await db
+    .collection("pickups")
+    .where("date", ">=", startISO)
+    .where("date", "<", endISO)
+    .get();
+
+  const STOPPED = new Set(["paused", "canceled", "past_due"]);
+
+  for (const doc of todaySnap.docs) {
+    const pickup = doc.data() as Pickup;
+    // Only a visit nobody has acted on yet. A completed or failed one is a
+    // record of something that really happened and is never touched.
+    if (pickup.status !== "pending") continue;
+    if (owedToday.has(pickup.userId)) continue;
+
+    let status: string | null = lapsedNow.has(pickup.userId) ? "past_due" : null;
+    if (!status) {
+      const subSnap = await db
+        .collection("subscriptions")
+        .doc(pickup.userId)
+        .get();
+      status = subSnap.exists ? (subSnap.data() as Subscription).status : null;
+    }
+    if (!status || !STOPPED.has(status)) continue;
+
+    await queue.delete(doc.ref);
+    withdrawn++;
+  }
+
+  await queue.flush();
+  return { created, skipped, expired, reminded, withdrawn };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Handlers
+// ─────────────────────────────────────────────────────────────────────────────
+
+async function handle(request: Request) {
+  let admin: ReturnType<typeof getAdmin>;
+  try {
+    admin = getAdmin();
+  } catch (e) {
+    return NextResponse.json(
+      { error: "server_misconfigured", detail: (e as Error).message },
+      { status: 500 },
+    );
+  }
+
+  const auth = await authorize(request, admin);
+  if ("error" in auth) return auth.error;
+
+  try {
+    const result = await runDaily(admin, new Date());
+    return NextResponse.json({ ...result, via: auth.via });
+  } catch (e) {
+    return NextResponse.json(
+      { error: "run_failed", detail: (e as Error).message },
+      { status: 500 },
+    );
+  }
+}
+
+/** The scheduled trigger. Vercel Cron always calls with GET. */
+export async function GET(request: Request) {
+  return handle(request);
+}
+
+/** The admin button and the courier's safety net. */
+export async function POST(request: Request) {
+  return handle(request);
 }

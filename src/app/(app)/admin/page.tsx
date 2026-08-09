@@ -85,14 +85,15 @@ function Dashboard() {
     setGenBusy(true);
     setGenResult(null);
     try {
-      const { created, skipped, expired, reminded } =
+      const { created, skipped, expired, reminded, withdrawn } =
         await generateTodayPickups();
       // The same run enforces the billing month, so it reports what it found:
       // silence about a lapsed client is how an unpaid month goes unnoticed.
       setGenResult(
         `✅ შეიქმნა ${created}, გამოტოვდა ${skipped}.` +
           (expired ? ` ვადა ამოეწურა: ${expired}.` : "") +
-          (reminded ? ` შეხსენება გაეგზავნა: ${reminded}.` : ""),
+          (reminded ? ` შეხსენება გაეგზავნა: ${reminded}.` : "") +
+          (withdrawn ? ` გაუქმდა (პაუზა/ვადა): ${withdrawn}.` : ""),
       );
       toast.success(`დღის ვიზიტები მზადაა: ${created} ახალი.`);
     } catch (err) {

@@ -15,6 +15,7 @@ import { AuthGate } from "@/components/AuthGate";
 import { PageHeading } from "@/components/app-shell/PageHeading";
 import {
   subscribeDayPickups,
+  ensureTodayPickups,
   markPickupDone,
   markPickupFailed,
   FAIL_REASON_LABEL,
@@ -99,6 +100,15 @@ function Staff() {
   useEffect(() => {
     getBuildings().then(setBuildings).catch(() => {});
   }, []);
+
+  // ⏰ Safety net for the 08:00 schedule. Starting the shift makes sure today
+  // exists, so a missed cron run costs a second of latency instead of an empty
+  // screen at seven in the evening. Silent and idempotent (see the lib), and
+  // only for today: navigating back through history must not rewrite it.
+  useEffect(() => {
+    if (!isToday) return;
+    void ensureTodayPickups();
+  }, [isToday]);
 
   // Courier's position → route starts from where they actually stand.
   // Silent fallback: without permission the chain starts at the first building.
