@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Archivo, Geist_Mono } from "next/font/google";
 import { AuthProvider } from "@/context/AuthContext";
+import { ServiceWorkerRegistrar } from "@/components/app-shell/ServiceWorkerRegistrar";
 import { Toaster } from "@/components/ui/sonner";
 import "./globals.css";
 
@@ -23,15 +24,31 @@ export const metadata: Metadata = {
   title: "Clean Door",
   description:
     "დაივიწყეთ საყოფაცხოვრებო რუტინა. ჩვენი ასისტენტი ყოველ საღამოს უზრუნველყოფს თქვენი კარის სივრცის მოწესრიგებას. ყოველდღიური კომფორტი თქვენს კართან.",
+  applicationName: "Clean Door",
+  // 📱 iOS ignores the web manifest's `display` field. Without this block the
+  // icon can be added to the home screen but still opens inside Safari, with
+  // the address bar, which is most of what installing was for.
+  appleWebApp: {
+    capable: true,
+    title: "Clean Door",
+    // Opaque black rather than translucent: the ground is already #0b0b0b, so
+    // this matches exactly, and nothing slides under the notch on a screen
+    // whose safe-area handling has not been checked in standalone mode.
+    statusBarStyle: "black",
+  },
+  // The share preview should not resolve URLs against localhost in production.
+  metadataBase: new URL("https://www.cleandoor.ge"),
 };
 
 // viewport-fit=cover: bottom nav respects the iPhone home-indicator safe area.
+//
+// ⚠️ ONE theme, and it is dark (see the note in `globals.css`). The two-entry
+// light/dark themeColor this used to carry named #fafaf7 and #1c1c1a, and the
+// ground has been #0b0b0b since the palette moved to the evening brand — so
+// the browser chrome was painting a colour the page no longer contains.
 export const viewport: Viewport = {
   viewportFit: "cover",
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#fafaf7" },
-    { media: "(prefers-color-scheme: dark)", color: "#1c1c1a" },
-  ],
+  themeColor: "#0b0b0b",
 };
 
 export default function RootLayout({
@@ -47,6 +64,7 @@ export default function RootLayout({
       <body className="flex min-h-full flex-col">
         <AuthProvider>{children}</AuthProvider>
         <Toaster position="top-center" />
+        <ServiceWorkerRegistrar />
       </body>
     </html>
   );

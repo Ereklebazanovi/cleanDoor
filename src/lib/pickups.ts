@@ -37,10 +37,17 @@ export function todayBoundsUTC(now = new Date()) {
   return dayBoundsUTC(now);
 }
 
-/** Live list of a specific day's pickups (couriers/admins read all, per rules). */
+/**
+ * Live list of a specific day's pickups (couriers/admins read all, per rules).
+ *
+ * 📴 `fromCache` is true while the data came off disk and the server has not
+ * confirmed it — see the note on `db` in `@/lib/firebase`. A courier looking
+ * at a route needs to know the difference between "this is the day" and "this
+ * is the day as it stood when I last had signal".
+ */
 export function subscribeDayPickups(
   day: Date,
-  onChange: (pickups: PickupWithId[]) => void,
+  onChange: (pickups: PickupWithId[], fromCache: boolean) => void,
   onError?: (error: Error) => void,
 ): () => void {
   const { startISO, endISO } = dayBoundsUTC(day);
@@ -53,14 +60,17 @@ export function subscribeDayPickups(
   return onSnapshot(
     q,
     (snap) =>
-      onChange(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Pickup) }))),
+      onChange(
+        snap.docs.map((d) => ({ id: d.id, ...(d.data() as Pickup) })),
+        snap.metadata.fromCache,
+      ),
     (error) => onError?.(error),
   );
 }
 
 /** Live list of today's pickups. */
 export function subscribeTodayPickups(
-  onChange: (pickups: PickupWithId[]) => void,
+  onChange: (pickups: PickupWithId[], fromCache: boolean) => void,
   onError?: (error: Error) => void,
 ): () => void {
   return subscribeDayPickups(new Date(), onChange, onError);
@@ -69,10 +79,15 @@ export function subscribeTodayPickups(
 /**
  * Live list of ONE user's pickups (their own history — allowed by rules).
  * Sorted newest-first client-side to avoid a composite index requirement.
+ *
+ * 📴 `fromCache` marks an answer that has not been confirmed by the server.
+ * The portal's whole job is to answer "did they come today?", so showing a
+ * cached "შესრულებულია" as settled fact is the one thing this screen may not
+ * do. See the note on `db` in `@/lib/firebase`.
  */
 export function subscribeMyPickups(
   uid: string,
-  onChange: (pickups: PickupWithId[]) => void,
+  onChange: (pickups: PickupWithId[], fromCache: boolean) => void,
   onError?: (error: Error) => void,
 ): () => void {
   const q = query(collection(db, "pickups"), where("userId", "==", uid));
@@ -83,6 +98,7 @@ export function subscribeMyPickups(
         snap.docs
           .map((d) => ({ id: d.id, ...(d.data() as Pickup) }))
           .sort((a, b) => b.date.localeCompare(a.date)),
+        snap.metadata.fromCache,
       ),
     (error) => onError?.(error),
   );

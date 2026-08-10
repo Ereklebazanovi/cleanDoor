@@ -51,6 +51,8 @@ import type { Subscription, SubscriptionStatus } from "@/types";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Section } from "@/components/app-shell/Section";
+import { InstallPrompt } from "@/components/app-shell/InstallPrompt";
+import { OfflineNotice } from "@/components/app-shell/OfflineNotice";
 
 const STATUS_LABEL: Record<SubscriptionStatus, string> = {
   active: "აქტიური",
@@ -100,6 +102,8 @@ function Portal() {
   const [loadingSub, setLoadingSub] = useState(true);
   const [pickups, setPickups] = useState<PickupWithId[]>([]);
   const [loadingPickups, setLoadingPickups] = useState(true);
+  /** The visit status came off disk and the server has not confirmed it yet. */
+  const [pickupsFromCache, setPickupsFromCache] = useState(false);
   const [building, setBuilding] = useState<BuildingWithId | null>(null);
   const [neighbors, setNeighbors] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
@@ -120,8 +124,9 @@ function Portal() {
       ),
       subscribeMyPickups(
         firebaseUser.uid,
-        (list) => {
+        (list, fromCache) => {
           setPickups(list);
+          setPickupsFromCache(fromCache);
           setLoadingPickups(false);
         },
         () => setLoadingPickups(false),
@@ -179,6 +184,16 @@ function Portal() {
       (p) => p.status === "done" && p.date.startsWith(monthKey),
     ).length;
   }, [pickups]);
+
+  /**
+   * Has the service ever actually run for this person? It gates the "add to
+   * home screen" ask: one delivered visit is the earliest moment the request
+   * is about something they have seen rather than something we promised.
+   */
+  const hasCompletedVisit = useMemo(
+    () => pickups.some((p) => p.status === "done"),
+    [pickups],
+  );
 
   /**
    * File a bag request. The address is snapshotted onto the request so the
@@ -456,12 +471,29 @@ function Portal() {
       {/* A quiet line, not a second card. This exists only to close the rhythm
           ("done, and again tomorrow"); as a bordered panel with its own icon
           tile it competed with the status card directly above it. */}
+      {/* 📴 Qualifies the status card directly above: with no signal the answer
+          is the last one we heard, which on this screen is exactly the thing
+          the client must not mistake for today's. */}
+      {pickupsFromCache && !loadingPickups && (
+        <OfflineNotice className="mt-3 px-1">
+          კავშირი არ არის. ნაჩვენებია ბოლო ცნობილი მდგომარეობა, რომელიც
+          შეიძლება დღევანდელს არ ემთხვეოდეს.
+        </OfflineNotice>
+      )}
+
       {todayPickup?.status === "done" && subStatus === "active" && (
         <p className="mt-3 flex items-center gap-2 px-1 text-sm text-muted-foreground">
           <CalendarClock className="size-4 shrink-0" />
           შემდეგი ვიზიტი: <span className="font-medium text-foreground">ხვალ, საღამოს</span>
         </p>
       )}
+
+      {/* 📱 The ask to install, and only after the service has proved itself
+          once. Offering it at registration is asking someone to keep a shortcut
+          to a promise; offering it after a visit they have actually seen is
+          asking about something that already works. It shows once and never
+          returns after it is closed (see InstallPrompt). */}
+      {hasCompletedVisit && <InstallPrompt />}
 
       {/* ── გამოწერა ── */}
       <Section title="გამოწერა">
