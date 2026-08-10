@@ -2,9 +2,13 @@
   "name": "clean-door",
   "version": "0.1.0",
   "private": true,
-  "//engines": "⚠️ NOT cosmetic. firebase-admin depends on jwks-rsa, which require()s jose@6, and jose@6 is ESM-only. Older Node throws ERR_REQUIRE_ESM at that require, which takes down EVERY route that touches the Admin SDK: subscriptions, the waitlist count, the daily generator. `require(esm)` is unflagged from Node 22.12, so the app renders fine below that and its whole server half is dead. That is exactly what happened in production between 2 and 10 August 2026, and it never once failed locally, because this machine runs Node 24.",
+  "//engines": "⚠️ NOT cosmetic, and it must MATCH the machine you develop on. firebase-admin depends on jwks-rsa, which require()s jose@6, and jose@6 ships no CommonJS entry point at all. Node can only satisfy that require from 22.12, where require(esm) is unflagged. Below it, every route touching the Admin SDK dies at import: subscriptions, the waitlist count, the daily generator. The pages still render, so the app looks healthy while its whole server half is gone. Production ran that way from 2 to 10 August 2026 and no local run could ever have caught it, because this machine is on Node 24 where the same require succeeds. Pinned to 24.x for that reason: parity with the development machine IS the fix. Vercel's dashboard can still override this per-environment, so check there too.",
   "engines": {
-    "node": "22.x"
+    "node": "24.x"
+  },
+  "//overrides": "🚨 THIS IS WHAT KEEPS THE SERVER ALIVE. firebase-admin depends on jwks-rsa, jwks-rsa is CommonJS and does `const jose = require('jose')`, and jose@6 ships NO CommonJS entry point - its exports map has only types and default. Requiring it therefore only works on Node 22.12+, where require(esm) is unflagged, and the deployment runs older. The result was ERR_REQUIRE_ESM at import time, which took down every route touching the Admin SDK for nine days while the pages kept rendering perfectly. Pinning jose to 5.x restores a real `require` entry and makes the whole question moot on any Node. Safe because jwks-rsa uses exactly two of its functions, importJWK and exportSPKI, which are unchanged between 5 and 6. Remove this only once jwks-rsa stops requiring jose through CommonJS.",
+  "overrides": {
+    "jose": "^5.10.0"
   },
   "scripts": {
     "dev": "next dev",
