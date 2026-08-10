@@ -1,24 +1,22 @@
 import type { Metadata, Viewport } from "next";
-import { Archivo, Geist_Mono } from "next/font/google";
 import { AuthProvider } from "@/context/AuthContext";
 import { ServiceWorkerRegistrar } from "@/components/app-shell/ServiceWorkerRegistrar";
 import { Toaster } from "@/components/ui/sonner";
 import "./globals.css";
 
-// Sans ფონტი FiraGO-ა (globals.css → --font-sans, @fontsource/firago-ით).
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
-
-// "კარი როგორც სისტემა": ციფრები (ბინის ნომერი, ვიზიტის დრო) და ლათინური
-// wordmark ერთ, სიგნალურ გროტესკზეა — ეს არის ტაბულაზე ამოტვიფრული ნაწილი.
-// ქართული მთავრული (ტაბულის წარწერები) globals.css-იდან მოდის.
-const archivo = Archivo({
-  variable: "--font-plate-latin",
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-});
+/* 🔤 ყველა ფონტი `globals.css`-შია, npm პაკეტებიდან.
+ *
+ * Archivo და Geist Mono აქ `next/font/google`-ით იტვირთებოდა, რაც ნიშნავდა,
+ * რომ ყოველი სუფთა build Google-ის სერვერზე იყო დამოკიდებული. 2026-08-10-ს
+ * Google-მა Archivo-ს ფაილებზე 404 დააბრუნა და **მთელი build ჩავარდა** — ანუ
+ * გარე სერვისს შეეძლო ჩვენი დეპლოის გაჩერება. ეს პირველად მაშინ გამოჩნდა,
+ * როცა ქეშის გასუფთავებამ ფონტების ხელახლა ჩამოტვირთვა გამოიწვია, ანუ ხაფანგი
+ * თვეობით ჩუმად იდო.
+ *
+ * "კარი როგორც სისტემა": ციფრები (ბინის ნომერი, ვიზიტის დრო) და ლათინური
+ * wordmark ერთ, სიგნალურ გროტესკზეა (Archivo) — ეს არის ტაბულაზე ამოტვიფრული
+ * ნაწილი. ქართული მთავრული და FiraGO იმავე ადგილიდან მოდის.
+ */
 
 export const metadata: Metadata = {
   title: "Clean Door",
@@ -59,7 +57,7 @@ export default function RootLayout({
   return (
     <html
       lang="ka"
-      className={`${geistMono.variable} ${archivo.variable} h-full antialiased`}
+      className="h-full antialiased"
     >
       <body className="flex min-h-full flex-col">
         <AuthProvider>{children}</AuthProvider>

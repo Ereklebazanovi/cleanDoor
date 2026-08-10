@@ -2,6 +2,14 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
+/* 🔤 ყველა ფონტი npm-იდან მოდის, არცერთი ქსელიდან build-ის დროს.
+   Archivo და Geist Mono ადრე `next/font/google`-ით იტვირთებოდა. 2026-08-10-ს
+   Google-მა Archivo-ს ფაილებზე 404 დააბრუნა და build მთლიანად ჩავარდა — ეს
+   პირველად მაშინ გამოჩნდა, როცა Node-ის ვერსიის ცვლილებამ ქეში გაასუფთავა და
+   ფონტები ხელახლა ჩამოსატვირთი გახდა. ანუ ყოველი სუფთა build გარე სერვისზე იყო
+   დამოკიდებული, რომელსაც ჩვენ არ ვმართავთ.
+   FiraGO და BPG თავიდანვე ასე იდგა და არასდროს ჩავარდნილა. */
+
 /* FiraGO: ქართული + ლათინური, UI-სთვის საჭირო weight-ები */
 @import "@fontsource/firago/400.css";
 @import "@fontsource/firago/500.css";
@@ -9,6 +17,13 @@
 @import "@fontsource/firago/700.css";
 /* BPG Nino Mtavruli: ქართული მთავრული — ტაბულების ამოტვიფრული წარწერებისთვის */
 @import "bpg-nino-mtavruli/css/bpg-nino-mtavruli.min.css";
+/* Archivo: ციფრები და ლათინური wordmark (`--font-num`, `--font-wordmark`) */
+@import "@fontsource/archivo/400.css";
+@import "@fontsource/archivo/500.css";
+@import "@fontsource/archivo/600.css";
+@import "@fontsource/archivo/700.css";
+/* Geist Mono: `font-mono` */
+@import "@fontsource/geist-mono/400.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -16,7 +31,7 @@
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-mono: "Geist Mono", ui-monospace, monospace;
   /* Three faces, three jobs (see design-preferences memory):
      - `font-heading`  headlines. FiraGO heavy: architectural, readable.
      - `font-plate`    engraved plate lettering. Georgian MTAVRULI (caps),
@@ -24,8 +39,11 @@
      - `font-num`      apartment numbers and visit times. A signal grotesque.  */
   --font-heading: var(--font-sans);
   --font-plate: "BPG Nino Mtavruli", var(--font-sans);
-  --font-num: var(--font-plate-latin), "Archivo", var(--font-sans);
-  --font-wordmark: var(--font-plate-latin), "Archivo", var(--font-sans);
+  /* ⚠️ ადრე `var(--font-plate-latin)` იყო პირველი — ეს იმ კლასს ეყრდნობოდა,
+     რომელსაც `next/font` აწერდა <html>-ს. ფონტები ახლა npm-იდანაა, ანუ სახელი
+     პირდაპირ იწერება და ცვლადზე დამოკიდებულება აღარ არსებობს. */
+  --font-num: "Archivo", var(--font-sans);
+  --font-wordmark: "Archivo", var(--font-sans);
   /* Door hardware. Two values because one cannot stay legible on both grounds:
      `brass` for plaster, `brass-ink` for the dark thresholds. */
   --color-brass: var(--brass);
