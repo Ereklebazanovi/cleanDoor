@@ -2,6 +2,10 @@
   "name": "clean-door",
   "version": "0.1.0",
   "private": true,
+  "//engines": "⚠️ NOT cosmetic. firebase-admin depends on jwks-rsa, which require()s jose@6, and jose@6 is ESM-only. Older Node throws ERR_REQUIRE_ESM at that require, which takes down EVERY route that touches the Admin SDK: subscriptions, the waitlist count, the daily generator. `require(esm)` is unflagged from Node 22.12, so the app renders fine below that and its whole server half is dead. That is exactly what happened in production between 2 and 10 August 2026, and it never once failed locally, because this machine runs Node 24.",
+  "engines": {
+    "node": "22.x"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
