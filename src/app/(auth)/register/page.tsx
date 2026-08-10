@@ -1,14 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { registerWithProfile, authErrorMessage } from "@/lib/auth";
 import { getBuildings, isBuildingLive, type BuildingWithId } from "@/lib/buildings";
-import { BuildingPicker } from "@/components/map/BuildingPicker";
-import type { MapBuilding } from "@/components/map/BuildingMap";
-import { usableGeo } from "@/lib/geo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -26,6 +23,29 @@ import {
  * with a Firestore document id.
  */
 const OTHER = "__other__";
+
+/**
+ * What a building says about itself in the dropdown.
+ *
+ * 🗺️ There used to be a map here as well, opened from a button beside this
+ * select. The founders removed it on 2026-08-10: registration is a step people
+ * want to finish, not a place to browse, and hunting a pin on a phone is work
+ * the resident does not need to do to name their own address. The map itself
+ * stays in the admin panel, where it prevents a coordinate being typed wrong.
+ *
+ * The one thing worth rescuing from it is this line. The map's pins carried
+ * the neighbour count, which is the strongest argument the page can make: a
+ * building already gathering people is a building about to open.
+ *
+ * ⚠️ Two is the floor, and that is a founders' decision (2026-08-02) about
+ * what NOT to say. "0 neighbours here" is a reason to close the tab, and "1"
+ * is barely better, so below two the building simply says it is still forming.
+ */
+function buildingLabel(b: BuildingWithId, neighbours: number): string {
+  if (isBuildingLive(b)) return b.name;
+  if (neighbours >= 2) return `${b.name} · ${neighbours} მეზობელი ელოდება`;
+  return `${b.name} · მოლოდინის რეჟიმი`;
+}
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -63,15 +83,15 @@ export default function RegisterPage() {
   }, []);
 
   /**
-   * Neighbour counts for the map's social proof.
+   * Neighbour counts, shown beside each building that is still forming.
    *
    * This has to come from the server. Security Rules forbid reading or counting
    * `users` (a neighbour's identity is private) and this page runs before the
    * visitor has an account at all, so there is nothing to count with. The route
    * returns one integer per building and nothing else.
    *
-   * Best-effort on purpose: if it fails the map still works, the pins simply
-   * carry no numbers. Registration must never be blocked by a nicety.
+   * Best-effort on purpose: if it fails the dropdown simply falls back to
+   * "მოლოდინის რეჟიმი". Registration must never be blocked by a nicety.
    */
   useEffect(() => {
     let alive = true;
@@ -112,30 +132,6 @@ export default function RegisterPage() {
       setSubmitting(false);
     }
   }
-
-  /* Only buildings we can place (see `usableGeo`: one bad coordinate is enough
-     to pull the camera out to the whole Caucasus). Anything dropped here stays
-     in the dropdown below, so nobody ever loses the ability to register because
-     an address was mistyped in the admin panel. */
-  const mapBuildings = useMemo<MapBuilding[]>(
-    () =>
-      buildings.flatMap((b) => {
-        const point = usableGeo(b.geo);
-        if (!point) return [];
-        return [
-          {
-            id: b.id,
-            name: b.name,
-            address: b.address,
-            lat: point.lat,
-            lng: point.lng,
-            status: isBuildingLive(b) ? "live" : "forming",
-            count: counts[b.id] ?? 0,
-          },
-        ];
-      }),
-    [buildings, counts],
-  );
 
   const noBuildings = !loadingBuildings && buildings.length === 0;
   const requesting = buildingId === OTHER;
@@ -182,20 +178,11 @@ export default function RegisterPage() {
               </option>
               {buildings.map((b) => (
                 <option key={b.id} value={b.id}>
-                  {b.name}
-                  {isBuildingLive(b) ? "" : " · მოლოდინის რეჟიმი"}
+                  {buildingLabel(b, counts[b.id] ?? 0)}
                 </option>
               ))}
               <option value={OTHER}>ჩემი კორპუსი სიაში არ არის</option>
             </select>
-            {mapBuildings.length > 0 && (
-              <BuildingPicker
-                buildings={mapBuildings}
-                value={requesting ? "" : buildingId}
-                onChange={setBuildingId}
-                disabled={loadingBuildings}
-              />
-            )}
             {noBuildings && (
               <p className="text-xs text-muted-foreground">
                 ჯერ კორპუსები არ არის დამატებული, მაგრამ მისამართის დატოვება
