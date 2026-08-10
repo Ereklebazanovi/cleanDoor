@@ -213,13 +213,21 @@ function Dashboard() {
           The request queue above replaces it and is a real signal: a client
           pressed a button because they are running out. */}
 
+      {/* ⏰ Since 10 August 2026 this runs itself at 08:00, so the card had to
+          stop describing itself as the way the day gets made. Left in place as
+          a repair tool, and worded so nobody feels obliged to press it: an
+          admin who believes the service depends on their morning click is an
+          admin who cannot take a day off. "შეიქმნა 0" is the healthy answer
+          now, which is exactly backwards from what it used to mean. */}
       <Card className="mt-6">
         <CardHeader>
           <CardTitle className="text-lg">დღის ვიზიტების გენერაცია</CardTitle>
           <CardDescription>
-            ქმნის დღევანდელ ვიზიტებს ყველა აქტიური აბონენტისთვის. ამავე დროს
-            ამოწმებს გამოწერების ვადას და აგზავნის შეხსენებებს.
-            (მალე ეს პროცესი ავტომატურად შესრულდება ყოველ დილით).
+            ეს ყოველ დილას <strong>ავტომატურად სრულდება</strong> 08:00-ზე:
+            იქმნება დღის ვიზიტები, მოწმდება გამოწერების ვადა და იგზავნება
+            შეხსენებები. ღილაკი მხოლოდ შესამოწმებლად და ხელახლა გასაშვებადაა.
+            თუ „შეიქმნა 0“ წერია, ესე იგი დილის გაშვებამ უკვე ყველაფერი
+            გააკეთა.
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-wrap items-center gap-3">
