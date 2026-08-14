@@ -1,12 +1,8 @@
 import { NextResponse } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import type { Firestore } from "firebase-admin/firestore";
-import {
-  daysLeft,
-  formatPaidUntil,
-  isPaidUp,
-  RENEWAL_NOTICE_DAYS,
-} from "@/lib/billing";
+import { daysLeft, formatPaidUntil, isPaidUp } from "@/lib/billing";
+import { coerceSettings, SETTINGS_DOC } from "@/lib/settings";
 import { getAdmin } from "@/lib/firebaseAdmin";
 import type { AppNotification, Pickup, Subscription, User } from "@/types";
 
@@ -165,6 +161,23 @@ async function runDaily(
   const dayKey = now.toISOString().slice(0, 10); // YYYY-MM-DD (UTC)
   const dateISO = now.toISOString();
 
+  // ⚙️ The renewal notice window is set by the founders at /admin/settings, so
+  // the reminder this run sends has to ask the document rather than a constant
+  // compiled in weeks ago. One read a day, and `coerceSettings` guarantees a
+  // usable number whatever is stored - a missing document simply yields the
+  // value the app shipped with, which is what ran here before.
+  //
+  // Imported from `@/lib/settings`, which is pure. The Firestore half lives in
+  // `settingsStore.ts` and uses the CLIENT SDK; pulling that into this route
+  // would take the whole server half of the app down.
+  const settingsSnap = await db
+    .collection(SETTINGS_DOC.collection)
+    .doc(SETTINGS_DOC.id)
+    .get();
+  const { renewalNoticeDays } = coerceSettings(
+    settingsSnap.exists ? settingsSnap.data() : null,
+  );
+
   const activeSubs = await db
     .collection("subscriptions")
     .where("status", "==", "active")
@@ -240,7 +253,7 @@ async function runDaily(
     const left = daysLeft(subscription, now);
     if (
       left !== null &&
-      left <= RENEWAL_NOTICE_DAYS &&
+      left <= renewalNoticeDays &&
       subscription.paidUntil &&
       subscription.renewalNoticeFor !== subscription.paidUntil &&
       // Not to someone who has already asked to leave. Nudging them to renew

@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  Banknote,
   Building2,
   Gauge,
   History,
@@ -29,6 +30,10 @@ type NavItem = { href: string; label: string; icon: LucideIcon };
 const NAV: Record<UserRole, NavItem[]> = {
   admin: [
     { href: "/admin", label: "მთავარი", icon: LayoutDashboard },
+    // Second, not last: recording payments is the most repeated admin act of
+    // the month, and until TBC calls the webhook it is the only way money
+    // enters the system.
+    { href: "/admin/money", label: "ფული", icon: Banknote },
     { href: "/admin/density", label: "სიმჭიდროვე", icon: Gauge },
     { href: "/admin/buildings", label: "კორპუსები", icon: Building2 },
     { href: "/admin/users", label: "აბონენტები", icon: Users },
@@ -76,9 +81,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const items = profile ? NAV[profile.role] : [];
 
   /**
-   * Admin carries six destinations; user and courier carry three and two. Six
-   * equal cells on a 375px phone give each label ~60px, which is narrower than
-   * "სიმჭიდროვე" at the normal size, so the labels used to run into each other.
+   * Admin carries seven destinations; user and courier carry three and two.
+   * Seven equal cells on a 375px phone give each label ~53px, which is narrower
+   * than "სიმჭიდროვე" at the normal size, so the labels used to run into each
+   * other.
    *
    * The labels themselves are not negotiable (the founders write the product
    * copy), and a horizontally scrolling tab bar was rejected: it hides

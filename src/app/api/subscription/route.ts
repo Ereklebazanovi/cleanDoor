@@ -4,6 +4,7 @@ import { getAdmin } from "@/lib/firebaseAdmin";
 import {
   formatPaidUntil,
   nextPaidUntil,
+  PLAN_ID,
   resumedPaidUntil,
 } from "@/lib/billing";
 import type { AppNotification, Subscription, User } from "@/types";
@@ -163,7 +164,7 @@ export async function POST(request: Request) {
         next = {
           status: "active",
           tbcRecurringId: current?.tbcRecurringId ?? "mock",
-          planId: current?.planId ?? "basic",
+          planId: current?.planId ?? PLAN_ID,
           paidMonths: (current?.paidMonths ?? 0) + 1,
           paidUntil: nextPaidUntil(current, now),
           lastPaymentAt: nowISO,

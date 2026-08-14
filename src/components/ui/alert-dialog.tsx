@@ -141,14 +141,32 @@ function AlertDialogDescription({
   )
 }
 
+/**
+ * The confirm button. Wrapped in `Close`, exactly like `AlertDialogCancel`
+ * below it.
+ *
+ * ⚠️ It shipped as a bare `<Button>`, which meant confirming did not close the
+ * dialog: base UI closes only from `Dialog.Close`, and an alert dialog does not
+ * dismiss on an outside click by design. So every confirmation in the app left
+ * its own dialog standing, with the confirm button still under the cursor. On
+ * "გადახდა დაფიქსირდა" that is a second prepaid month granted by a second
+ * click, and money is never returned.
+ *
+ * The click handler still runs: base UI merges its own `onClick` with the one
+ * passed in, so the dialog closes and the action fires.
+ */
 function AlertDialogAction({
   className,
+  variant,
+  size,
   ...props
-}: React.ComponentProps<typeof Button>) {
+}: AlertDialogPrimitive.Close.Props &
+  Pick<React.ComponentProps<typeof Button>, "variant" | "size">) {
   return (
-    <Button
+    <AlertDialogPrimitive.Close
       data-slot="alert-dialog-action"
       className={cn(className)}
+      render={<Button variant={variant} size={size} />}
       {...props}
     />
   )

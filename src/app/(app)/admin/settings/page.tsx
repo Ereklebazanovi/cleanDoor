@@ -7,10 +7,19 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Search, ShieldCheck, UserCog } from "lucide-react";
+import { Search, ShieldCheck, SlidersHorizontal, UserCog } from "lucide-react";
 import { AuthGate } from "@/components/AuthGate";
 import { PageHeading } from "@/components/app-shell/PageHeading";
 import { useAuth } from "@/context/AuthContext";
+import { useSettingsState } from "@/context/SettingsContext";
+import { CYCLE_DAYS, MONTHLY_PRICE_GEL } from "@/lib/billing";
+import {
+  isValidSetting,
+  settingsEqual,
+  SETTINGS_BOUNDS,
+  type AppSettings,
+} from "@/lib/settings";
+import { saveSettings } from "@/lib/settingsStore";
 import { subscribeUsers, updateUserRole, type UserWithId } from "@/lib/users";
 import type { UserRole } from "@/types";
 import { Button } from "@/components/ui/button";
@@ -40,6 +49,12 @@ const ROLE_LABEL: Record<UserRole, string> = {
   courier: "ასისტენტი",
   admin: "ადმინისტრატორი",
 };
+
+type SettingKey = keyof AppSettings;
+
+/** Rendered in this order. Driven by the bounds table so a setting added there
+ *  appears here without a second list to keep in step. */
+const SETTING_KEYS = Object.keys(SETTINGS_BOUNDS) as SettingKey[];
 
 export default function AdminSettingsPage() {
   return (
@@ -112,6 +127,7 @@ function RoleChangeButton({
 
 function Settings() {
   const { firebaseUser } = useAuth();
+  const { settings, loaded: settingsLoaded } = useSettingsState();
   const [users, setUsers] = useState<UserWithId[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -274,20 +290,162 @@ function Settings() {
       {/* ── სისტემური წესები ── */}
       <Card className="mt-4">
         <CardHeader>
-          <CardTitle className="text-lg">სისტემური წესები</CardTitle>
+          <CardTitle className="flex items-center gap-2 text-lg">
+            <SlidersHorizontal className="size-4 text-muted-foreground" />
+            სისტემური წესები
+          </CardTitle>
+          <CardDescription>
+            ეს რიცხვები მაშინვე მოქმედებს ყველა ეკრანზე. დეველოპერი და ახალი
+            ატვირთვა საჭირო არ არის.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {/* Mounted only once the stored document has been read. Rendering an
+              input pre-filled with a default and letting somebody "save" it
+              over a value they never saw is the one way a settings panel can
+              lose a decision that was already made. */}
+          {settingsLoaded ? (
+            <SettingsForm initial={settings} />
+          ) : (
+            <div className="grid gap-3">
+              <Skeleton className="h-16 w-full" />
+              <Skeleton className="h-16 w-full" />
+              <Skeleton className="h-16 w-full" />
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* ── რაც განზრახ არ იცვლება ── */}
+      <Card className="mt-4">
+        <CardHeader>
+          <CardTitle className="text-lg">რაც აქედან არ იცვლება</CardTitle>
         </CardHeader>
         <CardContent className="grid gap-2 text-sm text-muted-foreground">
           <p>
-            · სიმჭიდროვის ზღვარი: კორპუსი მომგებიანად ითვლება{" "}
-            <span className="font-semibold text-foreground tabular-nums">4</span>{" "}
-            აქტიური აბონენტიდან. ზღვრის ცვლილება ამ ეტაპზე დეველოპერთანაა.
+            · <span className="text-foreground">ციკლის ხანგრძლივობა</span> ({CYCLE_DAYS}{" "}
+            დღე). ის უკვე ჩაწერილია ყველა არსებულ გამოწერაში. აქ შეცვლა ძველ
+            თარიღებს არ გადაათარიღებს, უბრალოდ შემდეგი განახლება წინას აღარ
+            დაემთხვევა.
           </p>
           <p>
-            · გამოწერების მდგომარეობას ცვლის მხოლოდ სერვერი (გადახდის სისტემა),
-            ადმინის ეკრანი მას მხოლოდ კითხულობს.
+            · <span className="text-foreground">ტარიფი</span> ({MONTHLY_PRICE_GEL} ₾).
+            ის წერია პირობებში და ლენდინგზე, ანუ კლიენტთან შეთანხმებაა. პანელში
+            შეცვლილი ფასი, რომელიც ხელშეკრულებაში არ იცვლება, უარესია, ვიდრე
+            საერთოდ შეუცვლელი.
+          </p>
+          <p>
+            · <span className="text-foreground">გამოწერების მდგომარეობა</span>.
+            მას ცვლის მხოლოდ სერვერი, ადმინის ეკრანი კითხულობს.
           </p>
         </CardContent>
       </Card>
+    </div>
+  );
+}
+
+/**
+ * The three numbers, as an editable form.
+ *
+ * Kept as its own component so `useState` can seed itself from `initial` at
+ * mount: the parent renders it only after the stored document has arrived, so
+ * the first render already holds real values and no effect has to copy props
+ * into state afterwards.
+ *
+ * Values are held as STRINGS while editing. A number input bound to a number
+ * cannot be empty, so clearing the field to retype it turns into a 0, and a 0
+ * here is a real (bad) setting rather than an empty box.
+ */
+function SettingsForm({ initial }: { initial: AppSettings }) {
+  const [draft, setDraft] = useState<Record<SettingKey, string>>(() => ({
+    viable: String(initial.viable),
+    renewalNoticeDays: String(initial.renewalNoticeDays),
+    starterBags: String(initial.starterBags),
+  }));
+  const [saving, setSaving] = useState(false);
+
+  const parsed = useMemo(
+    () =>
+      Object.fromEntries(
+        SETTING_KEYS.map((k) => [k, Number(draft[k].trim())]),
+      ) as Record<SettingKey, number>,
+    [draft],
+  );
+
+  const invalid = SETTING_KEYS.filter(
+    (k) => draft[k].trim() === "" || !isValidSetting(k, parsed[k]),
+  );
+  const changed = !settingsEqual(initial, parsed as AppSettings);
+
+  async function save() {
+    setSaving(true);
+    try {
+      await saveSettings(parsed as AppSettings);
+      toast.success("წესები შენახულია. ცვლილება უკვე ძალაშია.");
+    } catch {
+      toast.error("ვერ შეინახა. სცადეთ თავიდან.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="grid gap-4">
+      {SETTING_KEYS.map((key) => {
+        const { label, hint, min, max } = SETTINGS_BOUNDS[key];
+        const raw = draft[key].trim();
+        const bad = raw !== "" && !isValidSetting(key, parsed[key]);
+        return (
+          <div key={key} className="grid gap-1.5">
+            <label
+              htmlFor={`setting-${key}`}
+              className="text-sm font-medium"
+            >
+              {label}
+            </label>
+            <div className="flex items-center gap-3">
+              <Input
+                id={`setting-${key}`}
+                type="number"
+                inputMode="numeric"
+                min={min}
+                max={max}
+                step={1}
+                value={draft[key]}
+                onChange={(e) =>
+                  setDraft((d) => ({ ...d, [key]: e.target.value }))
+                }
+                className="h-11 w-24 font-num tabular-nums"
+              />
+              <p className="min-w-0 flex-1 text-xs text-muted-foreground">
+                {hint}
+              </p>
+            </div>
+            {bad && (
+              <p className="text-xs text-destructive">
+                დასაშვებია {min}-დან {max}-მდე, მთელი რიცხვი.
+              </p>
+            )}
+          </div>
+        );
+      })}
+
+      <div className="flex flex-wrap items-center gap-3 border-t pt-4">
+        <Button
+          className="h-11"
+          disabled={saving || invalid.length > 0 || !changed}
+          onClick={save}
+        >
+          {saving ? "ინახება…" : "შენახვა"}
+        </Button>
+        <span className="text-xs text-muted-foreground">
+          {invalid.length > 0
+            ? "შეასწორეთ მონიშნული ველი."
+            : changed
+              ? "ცვლილება ჯერ არ არის შენახული."
+              : "ყველაფერი შენახულია."}
+        </span>
+      </div>
     </div>
   );
 }

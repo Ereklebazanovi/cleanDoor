@@ -21,7 +21,9 @@
     "sim": "node scripts/simulate-e2e.mjs",
     "test:rules": "node --test tests/rules.test.mjs",
     "test:sw": "node --test tests/sw.test.mjs",
+    "test:billing": "node --import ./tests/register-alias.mjs --test tests/billing.test.mjs",
     "test:match": "node --import ./tests/register-alias.mjs --test tests/buildingMatch.test.mjs",
+    "test:settings": "node --import ./tests/register-alias.mjs --test tests/settings.test.mjs",
     "test:routing": "node --import ./tests/register-alias.mjs --test tests/routing.test.mjs"
   },
   "dependencies": {

@@ -6,18 +6,22 @@
  * states as the table beneath it, and two copies of the threshold would sooner
  * or later disagree on the same screen.
  */
+import { DEFAULT_SETTINGS } from "@/lib/settings";
 
 /**
  * How many serviced homes justify sending an assistant to a building every
- * evening.
+ * evening, when nothing has been stored.
  *
- * ⚠️ Provisional. Raised from 4 to 10 on 2026-08-02 on the founders' reading of
- * their meeting notes. Nobody has costed a route yet, so this is a better guess
- * than the last one, not a measured figure. It sets where the whole map draws
- * the line between "gathering" and "open it", so it is worth measuring properly
- * before launch.
+ * ⚠️ This is now only the FALLBACK. The live value comes from `/admin/settings`
+ * via `useSettings().viable`, so the founders can move the line without a
+ * deploy. Screens should read the setting; this constant exists so the app
+ * behaves exactly as it shipped when the config document is missing.
+ *
+ * ⚠️ Still provisional as a number. Raised from 4 to 10 on 2026-08-02 on the
+ * founders' reading of their meeting notes. Nobody has costed a route yet, so
+ * it is a better guess than the last one, not a measured figure.
  */
-export const VIABLE = 10;
+export const VIABLE = DEFAULT_SETTINGS.viable;
 
 export type Health =
   | "loss" // live but under viable → bleeding money on a thin route
@@ -30,6 +34,9 @@ export function classify(
   live: boolean,
   active: number,
   registrants: number,
+  /** The live threshold. Defaults to the compiled-in one for callers and
+   *  tests that do not care which value is configured. */
+  viable: number = VIABLE,
 ): Health {
   if (live) {
     // ⚠️ An open building with nobody in it at all is EMPTY, not unprofitable.
@@ -40,10 +47,10 @@ export function classify(
     if (registrants === 0) return "empty";
     // Otherwise open buildings are judged on serviced homes: people registered
     // here and the courier drives out, so below viable really is a thin route.
-    return active >= VIABLE ? "healthy" : "loss";
+    return active >= viable ? "healthy" : "loss";
   }
   // Forming buildings are judged on the waitlist: enough neighbours = openable.
-  if (registrants >= VIABLE) return "ready";
+  if (registrants >= viable) return "ready";
   if (registrants > 0) return "forming";
   return "empty";
 }

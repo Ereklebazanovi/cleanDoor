@@ -23,6 +23,7 @@ import {
   daysLeft,
   effectiveStatus,
   formatPaidUntil,
+  planLabel,
 } from "@/lib/billing";
 import {
   formatGeorgianDate,
@@ -32,6 +33,7 @@ import {
 import { subscribeMyPickups, FAIL_REASON_LABEL, type PickupWithId } from "@/lib/pickups";
 import { subscribeInventory, adjustBags } from "@/lib/inventory";
 import { getBuildings } from "@/lib/buildings";
+import { useSettings } from "@/context/SettingsContext";
 import type {
   Inventory,
   Subscription,
@@ -83,6 +85,7 @@ export default function AdminUserDetailPage() {
 function UserDetail() {
   const { uid } = useParams<{ uid: string }>();
   const router = useRouter();
+  const { starterBags } = useSettings();
 
   const [user, setUser] = useState<UserWithId | null>(null);
   const [loadingUser, setLoadingUser] = useState(true);
@@ -276,7 +279,7 @@ function UserDetail() {
                   </>
                 )}
                 <dt className="text-muted-foreground">გეგმა</dt>
-                <dd>{sub.planId === "daily" ? "ყოველდღიური სერვისი" : sub.planId}</dd>
+                <dd>{planLabel(sub.planId)}</dd>
                 <dt className="text-muted-foreground">გადახდილი თვე</dt>
                 <dd className="tabular-nums">{sub.paidMonths}</dd>
                 <dt className="text-muted-foreground">ბოლო გადახდა</dt>
@@ -361,8 +364,24 @@ function UserDetail() {
         }
       >
         <div className="flex flex-wrap items-center gap-2">
+          {/* 🎁 The free starter pack, which until now existed only as a
+              sentence in a comment: registration writes no inventory document
+              at all, so a new subscriber's balance sat at 0 and somebody had to
+              remember what "10" was. The count comes from /admin/settings, and
+              the button appears only while the balance is still empty, because
+              "starter" is a thing that happens once. */}
+          {(inventory?.bags ?? 0) === 0 && (
+            <Button
+              className="h-11"
+              disabled={adjusting}
+              onClick={() => onAdjust(starterBags)}
+            >
+              საწყისი პაკეტები (+{starterBags})
+            </Button>
+          )}
           <Button
             className="h-11"
+            variant={(inventory?.bags ?? 0) === 0 ? "outline" : "default"}
             disabled={adjusting}
             onClick={() => onAdjust(30)}
           >

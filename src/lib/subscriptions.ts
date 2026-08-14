@@ -18,9 +18,18 @@ export function subscribeSubscription(
   );
 }
 
-/** Live list of ALL subscriptions (admin-only read, per Security Rules). */
+/**
+ * Live list of ALL subscriptions (admin-only read, per Security Rules).
+ *
+ * 📴 `fromCache` is true while the answer came off the local disk and the
+ * server has not confirmed it. Firestore's persistent cache means that is the
+ * FIRST thing every listener receives, so it is not an error state, it is the
+ * first frame. It matters here because `/admin/money` turns this data into
+ * irreversible writes: a stale "ვადაგასული" against someone who renewed an
+ * hour ago is a month given away, and money is never returned.
+ */
 export function subscribeAllSubscriptions(
-  onChange: (items: SubscriptionWithId[]) => void,
+  onChange: (items: SubscriptionWithId[], fromCache: boolean) => void,
   onError?: (error: Error) => void,
 ): () => void {
   return onSnapshot(
@@ -28,6 +37,7 @@ export function subscribeAllSubscriptions(
     (snap) =>
       onChange(
         snap.docs.map((d) => ({ uid: d.id, ...(d.data() as Subscription) })),
+        snap.metadata.fromCache,
       ),
     (error) => onError?.(error),
   );

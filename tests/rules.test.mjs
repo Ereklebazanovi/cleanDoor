@@ -673,6 +673,47 @@ describe("bagRequests: ask, do not fulfil", () => {
 //    the density count that gates the whole business model would never add up.
 // ─────────────────────────────────────────────────────────────────────────────
 
+describe("config: the founders' numbers, admin-writable only", () => {
+  // ⚙️ `config/app` holds the density threshold, the renewal notice window and
+  // the starter package count. It is world-readable on purpose (every screen
+  // needs it, including the portal, and it holds no secrets), but a client who
+  // could WRITE it would move the line the whole business is priced on.
+
+  test("any screen reads the settings, signed in or not", async () => {
+    await assertSucceeds(getDoc(doc(anon(), "config", "app")));
+    await assertSucceeds(getDoc(doc(as(ALICE), "config", "app")));
+  });
+
+  test("🚨 a client cannot lower the density threshold", async () => {
+    // Setting `viable` to 1 would mark every building "ready to open" and send
+    // a courier down a route that loses money on every visit.
+    await assertFails(
+      setDoc(doc(as(ALICE), "config", "app"), { viable: 1 }),
+    );
+  });
+
+  test("a courier cannot change the settings either", async () => {
+    await assertFails(
+      setDoc(doc(as(COURIER), "config", "app"), { renewalNoticeDays: 1 }),
+    );
+  });
+
+  test("an admin saves the panel", async () => {
+    await assertSucceeds(
+      setDoc(doc(as(ADMIN), "config", "app"), {
+        viable: 12,
+        renewalNoticeDays: 7,
+        starterBags: 10,
+        updatedAt: TODAY,
+      }),
+    );
+  });
+
+  test("an anonymous visitor cannot write settings", async () => {
+    await assertFails(setDoc(doc(anon(), "config", "app"), { viable: 1 }));
+  });
+});
+
 describe("public edge: buildings and leads", () => {
   test("the registration dropdown reads buildings before sign-in", async () => {
     await assertSucceeds(

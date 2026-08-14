@@ -18,6 +18,7 @@
  * screens share one definition of "paid up" instead of two that drift.
  */
 import { formatGeorgianDate } from "@/lib/date";
+import { DEFAULT_SETTINGS } from "@/lib/settings";
 import type { Subscription, SubscriptionStatus } from "@/types";
 
 /**
@@ -27,8 +28,50 @@ import type { Subscription, SubscriptionStatus } from "@/types";
  */
 export const CYCLE_DAYS = 30;
 
-/** How early the client is warned that the month is running out. */
-export const RENEWAL_NOTICE_DAYS = 5;
+/**
+ * How early the client is warned that the month is running out, when nothing
+ * has been stored.
+ *
+ * ⚠️ The FALLBACK only. The live value is configured at `/admin/settings` and
+ * reached through `useSettings().renewalNoticeDays` on the screens, or read
+ * from Firestore by the daily generator. This constant keeps the app behaving
+ * as it shipped when the config document is absent.
+ */
+export const RENEWAL_NOTICE_DAYS = DEFAULT_SETTINGS.renewalNoticeDays;
+
+/**
+ * The standard monthly price, in GEL.
+ *
+ * ⚠️ This constant does NOT set the price. The price lives in customer-facing
+ * copy (`/terms` and the landing FAQ) and in the founders' heads; this is a
+ * mirror of it, so the admin screens can total up money instead of counting
+ * people. Change it and those two texts in the same breath, or the panel will
+ * quietly disagree with what the client agreed to.
+ *
+ * ⚠️ Every total derived from it is therefore an amount AT THE STANDARD RATE,
+ * not a ledger of what actually landed in the bank. Nothing records a per
+ * payment amount yet, so a discounted Early Access month still counts as 70
+ * here. Screens that show money must say which of the two they mean.
+ */
+export const MONTHLY_PRICE_GEL = 70;
+
+/**
+ * The only plan on sale: daily evening visits, one prepaid month at a time.
+ *
+ * Two ids exist in the database for it. The seed has always written `daily`,
+ * while `/api/subscription` opened new subscriptions as `basic`, so the admin
+ * panel (which translated only `daily`) printed a raw "basic" against every
+ * client who had ever subscribed through the app. Both mean the same single
+ * plan; new writes use `PLAN_ID` and the label understands the old value.
+ */
+export const PLAN_ID = "daily";
+
+/** Georgian name of a stored `planId`. Unknown ids print as themselves. */
+export function planLabel(planId: string): string {
+  return planId === "daily" || planId === "basic"
+    ? "ყოველდღიური სერვისი"
+    : planId;
+}
 
 const DAY_MS = 86_400_000;
 

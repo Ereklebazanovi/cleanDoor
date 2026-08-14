@@ -30,7 +30,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Map as LeafletMap, Marker } from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { VIABLE } from "@/lib/density";
+import { useSettings } from "@/context/SettingsContext";
 import { toneClass, type PinTone } from "@/lib/mapTone";
 
 export interface MapBuilding {
@@ -128,7 +128,14 @@ function pinSize(count: number, mode: "select" | "density"): number {
   return Math.max(MIN_PIN, Math.round(34 + Math.sqrt(Math.max(count, 0)) * 8));
 }
 
-function pinHtml(b: MapBuilding, mode: "select" | "density", selected: boolean) {
+function pinHtml(
+  b: MapBuilding,
+  mode: "select" | "density",
+  selected: boolean,
+  /** The live density threshold, from `/admin/settings`. A plain function, so
+   *  it cannot read the context itself; the component passes it down. */
+  viable: number,
+) {
   const size = pinSize(b.count, mode);
   const live = b.status === "live";
 
@@ -146,7 +153,7 @@ function pinHtml(b: MapBuilding, mode: "select" | "density", selected: boolean) 
     ? toneClass(b.tone)
     : live
       ? "cd-pin--live"
-      : b.count >= VIABLE
+      : b.count >= viable
         ? "cd-pin--ready"
         : "cd-pin--forming";
 
@@ -177,6 +184,7 @@ export function BuildingMap({
   draft = null,
   className,
 }: Props) {
+  const { viable } = useSettings();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<LeafletMap | null>(null);
   const leafletRef = useRef<typeof import("leaflet") | null>(null);
@@ -326,7 +334,7 @@ export function BuildingMap({
     for (const b of buildings) {
       const marker = L.marker([b.lat, b.lng], {
         icon: L.divIcon({
-          html: pinHtml(b, mode, b.id === selectedId),
+          html: pinHtml(b, mode, b.id === selectedId, viable),
           className: "cd-pin-wrap",
           iconSize: [0, 0],
         }),
@@ -360,7 +368,7 @@ export function BuildingMap({
       map.fitBounds(points, { padding: FIT_PADDING, maxZoom: 15 });
       fittedRef.current = signature;
     }
-  }, [ready, buildings, mode, selectedId, placing]);
+  }, [ready, buildings, mode, selectedId, placing, viable]);
 
   // ── 3. The point being placed, kept apart from the saved buildings. ──
   useEffect(() => {

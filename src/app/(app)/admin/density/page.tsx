@@ -18,7 +18,8 @@ import {
   type SubscriptionWithId,
 } from "@/lib/subscriptions";
 import { notifyMany } from "@/lib/notifications";
-import { VIABLE, classify, type Health } from "@/lib/density";
+import { classify, type Health } from "@/lib/density";
+import { useSettings } from "@/context/SettingsContext";
 import { usableGeo } from "@/lib/geo";
 import { BuildingMap, type MapBuilding } from "@/components/map/BuildingMap";
 import { MapLegend } from "@/components/map/MapLegend";
@@ -43,9 +44,13 @@ import {
 } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
-/* `VIABLE`, `Health` and `classify` now live in `@/lib/density`: the map above
-   the table draws the same buildings in the same states, and a second copy of
-   the threshold would eventually disagree with this one on the same screen. */
+/* `Health` and `classify` live in `@/lib/density`: the map above the table
+   draws the same buildings in the same states, and a second copy of the rule
+   would eventually disagree with this one on the same screen.
+
+   The threshold itself is no longer a constant. It comes from
+   `useSettings().viable`, so the founders can move the line between "gathering"
+   and "open it" from /admin/settings without waiting for a deploy. */
 
 const HEALTH: Record<
   Health,
@@ -102,6 +107,7 @@ export default function DensityPage() {
 }
 
 function Density() {
+  const { viable } = useSettings();
   const [buildings, setBuildings] = useState<BuildingWithId[]>([]);
   const [users, setUsers] = useState<UserWithId[]>([]);
   const [subs, setSubs] = useState<SubscriptionWithId[]>([]);
@@ -161,7 +167,7 @@ function Density() {
         live,
         registrants,
         active,
-        health: classify(live, active, registrants),
+        health: classify(live, active, registrants, viable),
         waitlistUids: wait.get(b.id) ?? [],
       };
     });
@@ -180,7 +186,10 @@ function Density() {
     };
 
     return { rows, totals };
-  }, [buildings, users, subs]);
+    // `viable` belongs here: it is what `classify` compares against, so a
+    // threshold changed in /admin/settings must re-sort the table, not wait for
+    // the next unrelated snapshot to arrive.
+  }, [buildings, users, subs, viable]);
 
   /* Buildings the map can actually place. Missing coordinates and coordinates
      outside Tbilisi are the same problem here (see `usableGeo`), and whatever
@@ -254,7 +263,7 @@ function Density() {
         <CardHeader>
           <CardTitle className="text-lg">რუკა</CardTitle>
           <CardDescription>
-            წრეში ჩაწერილია ის რიცხვი, რომელსაც ზღვარს ({VIABLE}) ვადარებთ:
+            წრეში ჩაწერილია ის რიცხვი, რომელსაც ზღვარს ({viable}) ვადარებთ:
             გახსნილ კორპუსში აქტიური აბონენტი, დახურულში მოლოდინის სია. წრის
             ზომა იმავე რიცხვს მიჰყვება.
           </CardDescription>
@@ -285,7 +294,7 @@ function Density() {
         <CardHeader>
           <CardTitle className="text-lg">კორპუსების მდგომარეობა</CardTitle>
           <CardDescription>
-            მიზანი: სულ მცირე {VIABLE} აქტიური აბონენტი თითო კორპუსში. სია დალაგებულია პრიორიტეტულობისა და
+            მიზანი: სულ მცირე {viable} აქტიური აბონენტი თითო კორპუსში. სია დალაგებულია პრიორიტეტულობისა და
             სიმჭიდროვის მაჩვენებლის მიხედვით.
           </CardDescription>
         </CardHeader>
@@ -311,6 +320,7 @@ const DEFAULT_WAITLIST_MSG =
   "თქვენს კორპუსში კიდევ ერთი მეზობელი დაემატა მოლოდინის სიაში. სულ მალე გავხსნით სერვისს, გმადლობთ მოთმენისთვის.";
 
 function BuildingRow({ row }: { row: Row }) {
+  const { viable } = useSettings();
   const { building, live, registrants, active, health, waitlistUids } = row;
   const h = HEALTH[health];
   const [busy, setBusy] = useState(false);
@@ -319,7 +329,7 @@ function BuildingRow({ row }: { row: Row }) {
   const [sending, setSending] = useState(false);
   // The count that matters: serviced homes once live, else the waitlist size.
   const progressN = live ? active : registrants;
-  const pct = Math.min(100, Math.round((progressN / VIABLE) * 100));
+  const pct = Math.min(100, Math.round((progressN / viable) * 100));
   const canNotify = !live && waitlistUids.length > 0;
   // Opening an empty building is meaningless; closing one with paying
   // subscribers would cut off service, so both are gated (see FOUNDER_DECISIONS #6).
@@ -401,7 +411,7 @@ function BuildingRow({ row }: { row: Row }) {
           მსურველი
         </span>
         <span className="shrink-0 tabular-nums">
-          {progressN}/{VIABLE}
+          {progressN}/{viable}
         </span>
       </div>
 

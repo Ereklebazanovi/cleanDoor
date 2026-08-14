@@ -26,6 +26,27 @@ service cloud.firestore {
       return isSignedIn() && roleOf(request.auth.uid) == 'courier';
     }
 
+    // config/app — the handful of operational numbers the founders may change
+    // from /admin/settings (density threshold, renewal notice window, starter
+    // package count). See src/lib/settings.ts for what is deliberately NOT in
+    // here: the cycle length and the price.
+    //
+    // Public read, like `buildings` above: these are not secrets, every screen
+    // needs them (including the portal, and the landing before sign-in), and
+    // gating them behind auth would only mean the app runs on defaults for the
+    // first second of every session. Writes are admin-only, and the app clamps
+    // whatever it reads to a sane range anyway (`coerceSettings`), so a bad
+    // value cannot break a screen even if one is somehow stored.
+    //
+    // ⚠️ THIS ONE DOCUMENT, not `config/{docId}`. The wildcard version let an
+    // admin create any document in a collection the whole app reads, and it
+    // silently opened the hole that "undeclared paths stay closed" exists to
+    // guard. Anything else under `config/` stays denied by default.
+    match /config/app {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
     // buildings/{id} — readable by any signed-in user (registration dropdown,
     // courier routing); managed only by admins.
     match /buildings/{buildingId} {

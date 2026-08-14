@@ -15,6 +15,11 @@
  * the only way to find a lapsed client was to open all sixty-seven of them.
  *
  * So: a list, sorted by who needs attention, filterable by state.
+ *
+ * The states themselves now live in `@/lib/billingState`, shared with the
+ * collection queue at `/admin/money`. The division of labour between the two:
+ * this screen is "find a person", that one is "work through the money". They
+ * must agree on who has lapsed, which is why neither owns the definition.
  */
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -24,77 +29,21 @@ import {
   subscribeAllSubscriptions,
   type SubscriptionWithId,
 } from "@/lib/subscriptions";
+import { daysLeft, formatPaidUntil } from "@/lib/billing";
 import {
-  daysLeft,
-  effectiveStatus,
-  formatPaidUntil,
-  RENEWAL_NOTICE_DAYS,
-} from "@/lib/billing";
+  BILLING_ORDER as ORDER,
+  BILLING_STATE as STATE,
+  billingStateOf as stateOf,
+  type BillingState,
+} from "@/lib/billingState";
 import { getBuildings } from "@/lib/buildings";
+import { useSettings } from "@/context/SettingsContext";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { Subscription } from "@/types";
 import { cn } from "@/lib/utils";
 
-/**
- * What the admin actually sorts people by. Deliberately not the raw
- * `SubscriptionStatus`: "expiring" is not a stored status (it is a date getting
- * close) and "none" is the absence of a document, yet both are states an admin
- * acts on, and neither has a home in the schema.
- */
-type BillingState = "past_due" | "expiring" | "paused" | "none" | "active";
-
-const STATE: Record<
-  BillingState,
-  { label: string; badge: string; priority: number }
-> = {
-  // Lapsed first: an unpaid month is money already lost, every day it sits.
-  past_due: {
-    label: "ვადაგასული",
-    badge: "bg-red-500/15 text-red-600",
-    priority: 0,
-  },
-  expiring: {
-    label: "ვადა იწურება",
-    badge: "bg-amber-500/15 text-amber-700",
-    priority: 1,
-  },
-  paused: {
-    label: "პაუზა",
-    badge: "bg-muted text-muted-foreground",
-    priority: 2,
-  },
-  none: {
-    label: "გამოწერის გარეშე",
-    badge: "bg-muted text-muted-foreground",
-    priority: 3,
-  },
-  active: {
-    label: "აქტიური",
-    badge: "bg-emerald-500/15 text-emerald-700",
-    priority: 4,
-  },
-};
-
-const ORDER: BillingState[] = [
-  "past_due",
-  "expiring",
-  "paused",
-  "none",
-  "active",
-];
-
-function stateOf(sub: Subscription | undefined): BillingState {
-  if (!sub) return "none";
-  const status = effectiveStatus(sub);
-  if (status === "paused") return "paused";
-  if (status === "past_due" || status === "canceled") return "past_due";
-  const left = daysLeft(sub);
-  if (left !== null && left <= RENEWAL_NOTICE_DAYS) return "expiring";
-  return "active";
-}
-
 export function UsersManager() {
+  const { renewalNoticeDays } = useSettings();
   const [clients, setClients] = useState<UserWithId[]>([]);
   const [subs, setSubs] = useState<SubscriptionWithId[]>([]);
   const [buildingNames, setBuildingNames] = useState<Record<string, string>>({});
@@ -136,7 +85,7 @@ export function UsersManager() {
         return {
           user: u,
           sub,
-          state: stateOf(sub),
+          state: stateOf(sub, { noticeDays: renewalNoticeDays }),
           left: sub ? daysLeft(sub) : null,
         };
       })
@@ -145,7 +94,7 @@ export function UsersManager() {
           STATE[a.state].priority - STATE[b.state].priority ||
           a.user.name.localeCompare(b.user.name),
       );
-  }, [clients, subs]);
+  }, [clients, subs, renewalNoticeDays]);
 
   const counts = useMemo(() => {
     const c = {} as Record<BillingState, number>;

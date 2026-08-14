@@ -1,0 +1,510 @@
+"use client";
+
+/**
+ * /admin/money — the collection queue.
+ *
+ * Under Plan B the bank tells the app nothing. The client pays by TBC link or
+ * transfer, and a human writes that month into the system afterwards. At a
+ * hundred subscribers that is about a hundred acts a month, which makes it the
+ * single largest piece of recurring manual work in the product.
+ *
+ * Each one used to cost five steps: find the client, open their page, scroll to
+ * the subscription card, confirm, navigate back. Everything needed already
+ * existed (`/api/subscription` takes a `uid` from an admin, and the client list
+ * already knew who had lapsed), but the two halves were on different screens.
+ * This is those halves joined: the queue is sorted by who owes, and the button
+ * is on the row.
+ *
+ * ⚠️ NOT an accounting ledger, and it must not be read as one. Nothing records
+ * what actually arrived in the bank, so every ₾ here is a number of months
+ * multiplied by the standard rate: a discounted Early Access month still counts
+ * as a full one. The people-counts are exact, the money is an estimate, and the
+ * screen says so out loud. When TBC starts calling the webhook, the amounts
+ * become real and this screen becomes the exceptions list.
+ */
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { toast } from "sonner";
+import {
+  AlertTriangle,
+  Banknote,
+  CalendarClock,
+  CheckCircle2,
+  ChevronRight,
+  CloudOff,
+  Search,
+} from "lucide-react";
+import { AuthGate } from "@/components/AuthGate";
+import { PageHeading } from "@/components/app-shell/PageHeading";
+import { StatTile } from "@/components/app-shell/StatTile";
+import { subscribeUsers, type UserWithId } from "@/lib/users";
+import {
+  runSubscriptionAction,
+  subscribeAllSubscriptions,
+  type SubscriptionWithId,
+} from "@/lib/subscriptions";
+import {
+  CYCLE_DAYS,
+  daysLeft,
+  formatPaidUntil,
+  MONTHLY_PRICE_GEL,
+} from "@/lib/billing";
+import { useSettings } from "@/context/SettingsContext";
+import {
+  BILLING_STATE,
+  billingStateOf,
+  isCollectable,
+  type BillingState,
+} from "@/lib/billingState";
+import { getBuildings, isBuildingLive } from "@/lib/buildings";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import type { Subscription } from "@/types";
+import { cn } from "@/lib/utils";
+
+export default function AdminMoneyPage() {
+  return (
+    <AuthGate allow={["admin"]}>
+      <Money />
+    </AuthGate>
+  );
+}
+
+/** One client as this screen sees them. */
+type Row = {
+  user: UserWithId;
+  sub: Subscription | undefined;
+  state: BillingState;
+  /** Days of paid month left. Negative once lapsed, null with no `paidUntil`. */
+  left: number | null;
+  buildingName: string;
+  collectable: boolean;
+};
+
+type Filter = "queue" | "past_due" | "expiring" | "all";
+
+const FILTER_LABEL: Record<Filter, string> = {
+  queue: "გადასახდელი",
+  past_due: BILLING_STATE.past_due.label,
+  expiring: BILLING_STATE.expiring.label,
+  all: "ყველა",
+};
+
+/** "840 ₾" — months at the standard rate, never a measured amount. */
+function gel(months: number): string {
+  return `${months * MONTHLY_PRICE_GEL} ₾`;
+}
+
+function Money() {
+  const { renewalNoticeDays } = useSettings();
+  const [clients, setClients] = useState<UserWithId[]>([]);
+  const [subs, setSubs] = useState<SubscriptionWithId[]>([]);
+  /**
+   * `null` until fetched, and the list waits for it.
+   *
+   * Not pedantry: whether a building is open is what decides if a client with
+   * no subscription is money owed or a neighbour still waiting. Rendering
+   * before it arrives shows an under-counted queue and the wrong building
+   * against every name, then silently corrects itself a moment later. On a
+   * screen whose buttons grant paid months, the admin must never be reading a
+   * version of the truth that is about to change under them.
+   */
+  const [buildings, setBuildings] = useState<Record<
+    string,
+    { name: string; live: boolean }
+  > | null>(null);
+  const [loadingClients, setLoadingClients] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [fromCache, setFromCache] = useState(false);
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState<Filter>("queue");
+  const [target, setTarget] = useState<Row | null>(null);
+  const [busyUid, setBusyUid] = useState<string | null>(null);
+
+  useEffect(() => {
+    getBuildings()
+      .then((list) =>
+        setBuildings(
+          Object.fromEntries(
+            list.map((b) => [b.id, { name: b.name, live: isBuildingLive(b) }]),
+          ),
+        ),
+      )
+      // An empty map rather than `null`, so a failed fetch shows the list with
+      // building names missing instead of a skeleton that never resolves.
+      .catch(() => setBuildings({}));
+  }, []);
+
+  useEffect(() => {
+    const unsubs = [
+      subscribeUsers(
+        (list) => {
+          setClients(list.filter((u) => u.role === "user"));
+          setLoadingClients(false);
+        },
+        (e) => {
+          setError(e.message);
+          setLoadingClients(false);
+        },
+      ),
+      subscribeAllSubscriptions((list, cached) => {
+        setSubs(list);
+        setFromCache(cached);
+      }),
+    ];
+    return () => unsubs.forEach((u) => u());
+  }, []);
+
+  const rows = useMemo<Row[]>(() => {
+    const byUid = new Map(subs.map((s) => [s.uid, s]));
+    return clients
+      .map((user) => {
+        const sub = byUid.get(user.uid);
+        const state = billingStateOf(sub, { noticeDays: renewalNoticeDays });
+        const building = buildings?.[user.buildingId];
+        return {
+          user,
+          sub,
+          state,
+          left: sub ? daysLeft(sub) : null,
+          buildingName: building?.name ?? "კორპუსის გარეშე",
+          collectable: isCollectable(state, building?.live ?? false),
+        };
+      })
+      .sort(
+        (a, b) =>
+          BILLING_STATE[a.state].priority - BILLING_STATE[b.state].priority ||
+          a.user.name.localeCompare(b.user.name),
+      );
+  }, [clients, subs, buildings, renewalNoticeDays]);
+
+  const totals = useMemo(() => {
+    // Local calendar month on purpose: the founders think in Tbilisi months.
+    // (The daily generator keys its day in UTC, which is a different job.)
+    const now = new Date();
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+    let pastDue = 0;
+    let expiring = 0;
+    let queue = 0;
+    let paidThisMonth = 0;
+    for (const r of rows) {
+      if (r.state === "past_due") pastDue++;
+      if (r.state === "expiring") expiring++;
+      if (r.collectable) queue++;
+      // One client counted once, not one payment counted once: only the LAST
+      // payment is stored, so this answers "who has paid this month", which is
+      // the question being asked anyway.
+      if (
+        r.sub?.lastPaymentAt &&
+        new Date(r.sub.lastPaymentAt).getTime() >= monthStart
+      ) {
+        paidThisMonth++;
+      }
+    }
+    return { pastDue, expiring, queue, paidThisMonth };
+  }, [rows]);
+
+  const counts: Record<Filter, number> = {
+    queue: totals.queue,
+    past_due: totals.pastDue,
+    expiring: totals.expiring,
+    all: rows.length,
+  };
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return rows.filter((r) => {
+      if (filter === "queue" && !r.collectable) return false;
+      if (filter === "past_due" && r.state !== "past_due") return false;
+      if (filter === "expiring" && r.state !== "expiring") return false;
+      if (!q) return true;
+      return (
+        r.user.name.toLowerCase().includes(q) ||
+        r.user.phone.includes(q) ||
+        (r.user.email ?? "").toLowerCase().includes(q) ||
+        r.buildingName.toLowerCase().includes(q)
+      );
+    });
+  }, [rows, search, filter]);
+
+  /**
+   * 💳 Record a received payment: one prepaid month added to whatever is left.
+   *
+   * `subscribe` opens a first month, `renew` extends an existing one; both land
+   * on the same `paidUntil` arithmetic server-side, and the server checks that
+   * the caller is an admin before touching anybody else's subscription.
+   */
+  async function record(row: Row) {
+    setBusyUid(row.user.uid);
+    try {
+      const updated = await runSubscriptionAction(
+        row.sub ? "renew" : "subscribe",
+        row.user.uid,
+      );
+      toast.success(
+        updated.paidUntil
+          ? `${row.user.name}: თვე ჩაირიცხა, ვადა ${formatPaidUntil(updated.paidUntil)}.`
+          : `${row.user.name}: თვე ჩაირიცხა.`,
+      );
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "ვერ შესრულდა.");
+    } finally {
+      setBusyUid(null);
+    }
+  }
+
+  return (
+    <div className="p-4 md:p-8">
+      <PageHeading
+        title="ფული"
+        description="გახსენით ბანკის ამონაწერი და ჩამოიარეთ სია: ვინც გადაიხადა, მონიშნეთ აქვე. სია დალაგებულია იმით, ვისაც ვადა ყველაზე დიდი ხანია გაუვიდა."
+      />
+
+      {/* 📴 The one warning this screen owes the admin. Every button below
+          grants a month that cannot be taken back, so acting on a list that
+          came off the disk (a client may have renewed since) is the one way
+          this screen can cost real money. */}
+      {fromCache && !loadingClients && (
+        <div className="mb-4 flex items-start gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2.5 text-sm text-amber-700">
+          <CloudOff className="mt-0.5 size-4 shrink-0" />
+          <span>
+            ინტერნეტის კავშირი არ დასტურდება. მონაცემები მეხსიერებიდანაა და
+            შესაძლოა მოძველებული იყოს. გადახდის ჩაწერამდე დაელოდეთ განახლებას.
+          </span>
+        </div>
+      )}
+
+      <div className="grid grid-cols-3 gap-2">
+        <StatTile
+          icon={AlertTriangle}
+          label={`ვადაგასული · ${gel(totals.pastDue)} ასაღები`}
+          value={totals.pastDue}
+          accent={totals.pastDue > 0 ? "danger" : undefined}
+        />
+        <StatTile
+          icon={CalendarClock}
+          label={`ვადა იწურება ${renewalNoticeDays} დღეში`}
+          value={totals.expiring}
+        />
+        <StatTile
+          icon={Banknote}
+          label={`ამ თვეში გადაიხადა · ${gel(totals.paidThisMonth)}`}
+          value={totals.paidThisMonth}
+        />
+      </div>
+
+      <p className="mt-2 text-[11px] leading-tight text-muted-foreground">
+        თანხები დათვლილია სტანდარტული ტარიფით ({MONTHLY_PRICE_GEL} ₾ თვეში).
+        სისტემა ჯერ არ ინახავს რეალურად შემოსულ თანხას, ამიტომ ფასდაკლებული თვეც
+        სრულად ითვლება.
+      </p>
+
+      <div className="relative mt-4">
+        <Search className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          placeholder="ძებნა სახელით, ტელეფონით, ელფოსტით ან კორპუსით…"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          className="h-11 pl-8"
+        />
+      </div>
+
+      <div className="mt-3 flex flex-wrap gap-2">
+        {(Object.keys(FILTER_LABEL) as Filter[]).map((f) => (
+          <button
+            key={f}
+            type="button"
+            onClick={() => setFilter(f)}
+            className={cn(
+              "min-h-9 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors",
+              filter === f
+                ? "border-transparent bg-foreground text-background"
+                : "bg-background text-muted-foreground hover:text-foreground",
+            )}
+          >
+            {FILTER_LABEL[f]}
+            <span className="ml-1.5 font-num tabular-nums opacity-70">
+              {counts[f]}
+            </span>
+          </button>
+        ))}
+      </div>
+
+      <div className="mt-4">
+        {loadingClients || buildings === null ? (
+          <div className="grid gap-2">
+            <Skeleton className="h-16 w-full rounded-xl" />
+            <Skeleton className="h-16 w-full rounded-xl" />
+            <Skeleton className="h-16 w-full rounded-xl" />
+          </div>
+        ) : error ? (
+          <p className="text-sm text-destructive">{error}</p>
+        ) : filtered.length === 0 ? (
+          <EmptyState filter={filter} searching={search.trim().length > 0} />
+        ) : (
+          <ul className="overflow-hidden rounded-xl border bg-card">
+            {filtered.map((row, i) => (
+              <MoneyRow
+                key={row.user.uid}
+                row={row}
+                first={i === 0}
+                busy={busyUid === row.user.uid}
+                onRecord={() => setTarget(row)}
+              />
+            ))}
+          </ul>
+        )}
+      </div>
+
+      {/* One dialog for the whole list rather than one per row: at a hundred
+          clients that is a hundred portals mounted to confirm a single act. */}
+      <AlertDialog
+        open={target !== null}
+        onOpenChange={(open) => {
+          if (!open) setTarget(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>დავადასტუროთ გადახდა?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {target && (
+                <>
+                  „{target.user.name}“-ს დაემატება {CYCLE_DAYS} დღე
+                  {target.sub?.paidUntil && target.left !== null && target.left > 0
+                    ? " დარჩენილ დღეებზე"
+                    : ""}
+                  . დარწმუნდით, რომ თანხა ნამდვილად შემოვიდა: მოქმედება უკან არ
+                  ბრუნდება.
+                </>
+              )}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>გაუქმება</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                if (target) void record(target);
+              }}
+            >
+              დადასტურება
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}
+
+/**
+ * One client. The name navigates to their full record, the button does the one
+ * thing this screen exists for, and they are separate targets on purpose: a row
+ * that is both a link and a button swallows one of the two on a phone.
+ */
+function MoneyRow({
+  row,
+  first,
+  busy,
+  onRecord,
+}: {
+  row: Row;
+  first: boolean;
+  busy: boolean;
+  onRecord: () => void;
+}) {
+  const { user, sub, state, left, buildingName } = row;
+
+  /** The number that says how urgent this is, in words the admin reads fast. */
+  const timing =
+    state === "past_due" && left !== null
+      ? `${-left} დღეა ვადაგასული`
+      : state === "expiring" && left !== null
+        ? `დარჩა ${left} დღე`
+        : sub?.paidUntil
+          ? formatPaidUntil(sub.paidUntil)
+          : "გადახდა არ დაფიქსირებულა";
+
+  return (
+    <li className={cn("flex items-center gap-2 px-3 py-3", !first && "border-t")}>
+      <Link
+        href={`/admin/users/${user.uid}`}
+        className="flex min-w-0 flex-1 items-center gap-3 rounded-lg transition-colors hover:opacity-70"
+      >
+        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-muted text-xs font-semibold">
+          {user.name.trim().slice(0, 2).toUpperCase() || "•"}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-medium">{user.name}</span>
+          <span className="mt-1 flex min-w-0 items-center gap-1.5">
+            <span
+              className={cn(
+                "shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium",
+                BILLING_STATE[state].badge,
+              )}
+            >
+              {BILLING_STATE[state].label}
+            </span>
+            <span className="truncate font-num text-[11px] text-muted-foreground tabular-nums">
+              {timing} · {buildingName}
+            </span>
+          </span>
+        </span>
+        <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+      </Link>
+      <Button
+        size="sm"
+        variant={row.collectable ? "default" : "outline"}
+        className="h-9 shrink-0"
+        disabled={busy}
+        onClick={onRecord}
+      >
+        {busy ? "…" : sub ? "ჩაწერა" : "გახსნა"}
+      </Button>
+    </li>
+  );
+}
+
+function EmptyState({
+  filter,
+  searching,
+}: {
+  filter: Filter;
+  searching: boolean;
+}) {
+  if (searching) {
+    return (
+      <p className="py-8 text-center text-sm text-muted-foreground">
+        ამ ძებნით არავინ იძებნება.
+      </p>
+    );
+  }
+  // An empty queue is the good outcome, so it is worth saying plainly rather
+  // than showing the same grey "nothing here" as a failed search.
+  if (filter === "queue" || filter === "past_due") {
+    return (
+      <div className="grid place-items-center gap-2 py-10 text-center">
+        <CheckCircle2 className="size-6 text-emerald-600" />
+        <p className="text-sm font-medium">ყველა გადახდილია</p>
+        <p className="text-xs text-muted-foreground">
+          ამჟამად ვადაგასული აბონენტი არ არის.
+        </p>
+      </div>
+    );
+  }
+  return (
+    <p className="py-8 text-center text-sm text-muted-foreground">
+      ამ ფილტრით არავინ იძებნება.
+    </p>
+  );
+}
