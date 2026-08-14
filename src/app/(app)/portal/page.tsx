@@ -25,12 +25,8 @@ import {
   runSubscriptionAction,
   type SubscriptionAction,
 } from "@/lib/subscriptions";
-import {
-  daysLeft,
-  effectiveStatus,
-  formatPaidUntil,
-  RENEWAL_NOTICE_DAYS,
-} from "@/lib/billing";
+import { daysLeft, effectiveStatus, formatPaidUntil } from "@/lib/billing";
+import { useSettings } from "@/context/SettingsContext";
 import {
   formatGeorgianDate,
   formatGeorgianTime,
@@ -96,6 +92,7 @@ export default function PortalPage() {
 
 function Portal() {
   const { firebaseUser, profile } = useAuth();
+  const { renewalNoticeDays } = useSettings();
   const firstName = profile?.name?.trim().split(/\s+/)[0] ?? "";
 
   const [sub, setSub] = useState<Subscription | null>(null);
@@ -279,7 +276,7 @@ function Portal() {
   const subStatus = sub ? effectiveStatus(sub) : null;
   const left = sub ? daysLeft(sub) : null;
   const endingSoon =
-    subStatus === "active" && left !== null && left <= RENEWAL_NOTICE_DAYS;
+    subStatus === "active" && left !== null && left <= renewalNoticeDays;
 
   const waitlisted = !buildingLive && !(subStatus === "active");
 
@@ -362,7 +359,7 @@ function Portal() {
               </p>
             )}
             <p className="mt-3 rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">
-              ვიზიტი მომდევნო საღამოს განახლდება. შეკითხვების შემთხვევაში, დაგვიკავშირდით.
+              ვიზიტი მომდევნო დღეს განახლდება. შეკითხვების შემთხვევაში, დაგვიკავშირდით.
             </p>
           </div>
         ) : todayPickup ? (
@@ -409,8 +406,8 @@ function Portal() {
             </p>
             <p className="mt-2 text-sm text-muted-foreground">
               {sub?.paidUntil
-                ? `სერვისი აქტიური იყო ${formatPaidUntil(sub.paidUntil)}-მდე. განაახლეთ თვე და ვიზიტები იმავე საღამოს გაგრძელდება.`
-                : "განაახლეთ თვე და ვიზიტები იმავე საღამოს გაგრძელდება."}
+                ? `სერვისი აქტიური იყო ${formatPaidUntil(sub.paidUntil)}-მდე. განაახლეთ თვე და ვიზიტები მომდევნო დღიდან გაგრძელდება.`
+                : "განაახლეთ თვე და ვიზიტები მომდევნო დღიდან გაგრძელდება."}
             </p>
             <Button
               className="mt-4"
@@ -484,7 +481,7 @@ function Portal() {
       {todayPickup?.status === "done" && subStatus === "active" && (
         <p className="mt-3 flex items-center gap-2 px-1 text-sm text-muted-foreground">
           <CalendarClock className="size-4 shrink-0" />
-          შემდეგი ვიზიტი: <span className="font-medium text-foreground">ხვალ, საღამოს</span>
+          შემდეგი ვიზიტი: <span className="font-medium text-foreground">ხვალ, დილით</span>
         </p>
       )}
 

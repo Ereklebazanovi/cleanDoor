@@ -32,7 +32,7 @@ export default function AuthLayout({
           <ul className="mt-8 grid gap-3 text-sm text-background/70">
             <li className="flex items-center gap-2">
               <CheckCircle2 className="size-4 text-brand-ink" />
-              სტაბილური საღამოს გრაფიკი
+              სტაბილური დილის გრაფიკი
             </li>
             <li className="flex items-center gap-2">
               <CheckCircle2 className="size-4 text-brand-ink" />

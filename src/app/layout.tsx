@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { AuthProvider } from "@/context/AuthContext";
+import { SettingsProvider } from "@/context/SettingsContext";
 import { ServiceWorkerRegistrar } from "@/components/app-shell/ServiceWorkerRegistrar";
 import { Toaster } from "@/components/ui/sonner";
 import "./globals.css";
@@ -21,7 +22,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "Clean Door",
   description:
-    "დაივიწყეთ საყოფაცხოვრებო რუტინა. ჩვენი ასისტენტი ყოველ საღამოს უზრუნველყოფს თქვენი კარის სივრცის მოწესრიგებას. ყოველდღიური კომფორტი თქვენს კართან.",
+    "დაივიწყეთ საყოფაცხოვრებო რუტინა. ჩვენი ასისტენტი ყოველ დილით უზრუნველყოფს თქვენი კარის სივრცის მოწესრიგებას. ყოველდღიური კომფორტი თქვენს კართან.",
   applicationName: "Clean Door",
   // 📱 iOS ignores the web manifest's `display` field. Without this block the
   // icon can be added to the home screen but still opens inside Safari, with
@@ -60,7 +61,13 @@ export default function RootLayout({
       className="h-full antialiased"
     >
       <body className="flex min-h-full flex-col">
-        <AuthProvider>{children}</AuthProvider>
+        {/* Settings sit inside Auth so a screen can read both, and outside
+            everything else because a threshold is global. They do not depend on
+            being signed in: `config/app` is world-readable (like `buildings`),
+            since it holds three operational numbers and no secrets. */}
+        <AuthProvider>
+          <SettingsProvider>{children}</SettingsProvider>
+        </AuthProvider>
         <Toaster position="top-center" />
         <ServiceWorkerRegistrar />
       </body>
