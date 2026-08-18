@@ -30,6 +30,16 @@ import {
 import { formatGeorgianDate } from "@/lib/date";
 import { Button } from "@/components/ui/button";
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import {
   Card,
   CardContent,
   CardDescription,
@@ -69,10 +79,17 @@ function Dashboard() {
   const [bagRequests, setBagRequests] = useState<BagRequestWithId[]>([]);
   useEffect(() => subscribeOpenBagRequests(setBagRequests), []);
 
+  /**
+   * Which request is waiting to be confirmed. One dialog for the whole list
+   * rather than one per row, matching /admin/money: at a hundred requests that
+   * would be a hundred portals mounted to confirm a single act.
+   */
+  const [bagTarget, setBagTarget] = useState<BagRequestWithId | null>(null);
+
   async function onFulfilBags(id: string) {
     try {
       await fulfilBagRequest(id);
-      toast.success("მონიშნულია მიწოდებულად.");
+      toast.success("მონიშნულია მიწოდებულად. კლიენტს SMS გაეგზავნა.");
     } catch {
       toast.error("ვერ შესრულდა. სცადეთ თავიდან.");
     }
@@ -195,10 +212,14 @@ function Dashboard() {
                     {r.addressSnapshot || "-"}
                   </span>
                 </Link>
+                {/* Confirmed since 2026-08-19: this button stopped being a
+                    status change and started spending money. It also sits in a
+                    dense list whose neighbouring element is a link, which on a
+                    phone is exactly where a thumb lands by accident. */}
                 <Button
                   size="sm"
                   variant="outline"
-                  onClick={() => onFulfilBags(r.id)}
+                  onClick={() => setBagTarget(r)}
                 >
                   მიწოდებულია
                 </Button>
@@ -242,6 +263,38 @@ function Dashboard() {
           {genResult && <span className="text-sm">{genResult}</span>}
         </CardContent>
       </Card>
+
+      <AlertDialog
+        open={bagTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setBagTarget(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>პაკეტები მიწოდებულია?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {bagTarget && (
+                <>
+                  „{userNames[bagTarget.userId] ?? "კლიენტი"}“ მიიღებს SMS-ს,
+                  რომ ნაკრები გზაშია. მოთხოვნა დაიხურება და უკან აღდგენა
+                  შეუძლებელია.
+                </>
+              )}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>გაუქმება</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                if (bagTarget) void onFulfilBags(bagTarget.id);
+              }}
+            >
+              დადასტურება
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

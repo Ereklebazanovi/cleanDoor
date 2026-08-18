@@ -494,8 +494,14 @@ function BuildingRow({ row }: { row: Row }) {
                 <AlertDialogHeader>
                   <AlertDialogTitle>გავხსნათ „{building.name}“?</AlertDialogTitle>
                   <AlertDialogDescription>
-                    მოლოდინის სიაში მყოფი {registrants} მსურველი მიიღებს შეტყობინებას და შეძლებს გამოწერის
-                    გააქტიურებას. დარწმუნდით, რომ აბონენტების სიმჭიდროვე მარშრუტს ამართლებს.
+                    {/* ⚠️ `waitlistUids`, not `registrants`. The server texts
+                        only those without an active or paused subscription, and
+                        this is the screen where an admin judges the cost. A
+                        number larger than the truth on a button that spends
+                        money is worse than no number. */}
+                    მოლოდინის სიაში მყოფი {waitlistUids.length} მსურველი მიიღებს
+                    SMS-ს და შეძლებს გამოწერის გააქტიურებას. დარწმუნდით, რომ
+                    აბონენტების სიმჭიდროვე მარშრუტს ამართლებს.
                   </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
