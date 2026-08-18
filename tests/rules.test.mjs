@@ -847,6 +847,60 @@ describe("public edge: buildings and leads", () => {
 //    this pins that down so a future rule change cannot quietly open a hole.
 // ─────────────────────────────────────────────────────────────────────────────
 
+// ─────────────────────────────────────────────────────────────────────────────
+// SMS — closed to every client, including the admin.
+//
+// 💸 Two collections, two different reasons, one rule.
+//
+//   `sms` is a log of who we texted and what we said. Every row pairs a
+//   subscriber's phone number with a message body, and no screen needs that
+//   raw: the admin's delivery statistics come from a server route, aggregated.
+//
+//   `smsDaily` is the spending ceiling. A counter a client could write is not a
+//   ceiling, it is a suggestion - lower it and the cap is gone, raise it and the
+//   balance is.
+//
+// The Admin SDK bypasses these rules entirely, which is the point: only code
+// holding the service-account key may touch either one.
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe("sms log and daily cap are closed to everyone", () => {
+  const REF = "rnw-3f9c2b1d4e5f6071";
+
+  test("a subscriber cannot read the messages sent to them", async () => {
+    await assertFails(getDoc(doc(as(ALICE), "sms", REF)));
+  });
+
+  test("an admin cannot read the log either", async () => {
+    // Deliberate. The numbers an admin needs are aggregated server-side; direct
+    // access would put every subscriber's phone number one console away.
+    await assertFails(getDoc(doc(as(ADMIN), "sms", REF)));
+  });
+
+  test("a courier cannot read the log", async () => {
+    await assertFails(getDoc(doc(as(COURIER), "sms", REF)));
+  });
+
+  test("nobody can forge a delivery record", async () => {
+    // The delivery rate in the contract is computed from this collection.
+    for (const who of [anon(), as(ALICE), as(COURIER), as(ADMIN)]) {
+      await assertFails(
+        setDoc(doc(who, "sms", REF), { delivery: "Delivered", to: "995599123456" }),
+      );
+    }
+  });
+
+  test("nobody can raise or reset the daily cap", async () => {
+    for (const who of [anon(), as(ALICE), as(COURIER), as(ADMIN)]) {
+      await assertFails(setDoc(doc(who, "smsDaily", "2026-09-18"), { reserved: 0 }));
+    }
+  });
+
+  test("nobody can read how much of the cap is spent", async () => {
+    await assertFails(getDoc(doc(as(ADMIN), "smsDaily", "2026-09-18")));
+  });
+});
+
 describe("undeclared paths stay closed", () => {
   test("an admin cannot write to an unknown collection", async () => {
     await assertFails(

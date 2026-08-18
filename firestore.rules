@@ -176,6 +176,28 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // sms/{reference} and smsDaily/{YYYY-MM-DD} — the SMS log and its ceiling.
+    //
+    // 🔒 Closed to everyone, including admins, and that is not an oversight.
+    // Two separate reasons:
+    //
+    //   · `sms` holds every subscriber's phone number next to the text we sent
+    //     them. That is personal data with no screen that needs it raw; the
+    //     admin's delivery statistics come from a server route, aggregated.
+    //   · `smsDaily` is a spending ceiling. A counter a client could write is
+    //     not a ceiling, it is a suggestion.
+    //
+    // The Admin SDK bypasses these rules entirely, which is exactly the point:
+    // the only code that may touch either collection is code holding the
+    // service-account key.
+    match /sms/{reference} {
+      allow read, write: if false;
+    }
+
+    match /smsDaily/{day} {
+      allow read, write: if false;
+    }
+
     // pickups/{autoId}
     match /pickups/{pickupId} {
       allow read: if isSignedIn()

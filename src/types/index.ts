@@ -40,7 +40,9 @@ export type NotificationType =
   | "pickup_done"
   | "pickup_failed"
   | "subscription"
-  | "waitlist";
+  | "waitlist"
+  /** A fresh roll of packages is on its way (see `bagRequests`). */
+  | "bags";
 
 /**
  * `notifications/{autoId}` — in-app notifications.

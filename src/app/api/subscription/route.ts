@@ -1,13 +1,11 @@
 import { NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { getAdmin } from "@/lib/firebaseAdmin";
-import {
-  formatPaidUntil,
-  nextPaidUntil,
-  PLAN_ID,
-  resumedPaidUntil,
-} from "@/lib/billing";
-import type { AppNotification, Subscription, User } from "@/types";
+import { nextPaidUntil, PLAN_ID, resumedPaidUntil } from "@/lib/billing";
+import { buildEvent, type EventInput } from "@/lib/sms/events";
+import { deliverAt } from "@/lib/sms/schedule";
+import { notifyUser } from "@/lib/server/notify";
+import type { Subscription, User } from "@/types";
 
 // firebase-admin needs the Node.js runtime (not Edge).
 export const runtime = "nodejs";
@@ -261,27 +259,36 @@ export async function POST(request: Request) {
     );
   }
 
-  // In-app notification (best-effort: must never fail the core action).
-  const until = next.paidUntil ? formatPaidUntil(next.paidUntil) : "";
-  const NOTIFICATION_BODY: Record<Action, string> = {
-    subscribe: `გამოწერა გააქტიურდა ✅ ხვალიდან ყოველდღე მოვალთ. ვადა: ${until}.`,
-    renew: `თვე განახლდა ✅ სერვისი აქტიურია ${until}-მდე.`,
-    pause: "სერვისი შეჩერდა 🌙 დაბრუნებისას ერთი ღილაკით განაახლებთ, პაუზის დღეები დაგიბრუნდებათ.",
-    resume: `სერვისი განახლდა ✅ ხვალიდან ისევ ყოველდღე მოვალთ. ვადა: ${until}.`,
-    cancel: `გამოწერა აღარ განახლდება. ვიზიტები ${until}-მდე ჩვეულებრივ გაგრძელდება.`,
-    uncancel: `გამოწერა გრძელდება ✅ ვადა: ${until}.`,
+  // ── Tell the client, best-effort: never fail the core action ───────────────
+  //
+  // 📣 Which of these six costs a text message is decided in the catalogue, not
+  // here. Four of them are things the client did themselves a second ago in the
+  // app and were shown a confirmation for, so they stay on the free channel;
+  // the two that involve money handed over are receipts and go by SMS.
+  //
+  // ⚠️ `subscribe` and `renew` are the same handler above but NOT the same
+  // event. The first is somebody's first day and has to say when we will come;
+  // the second is a receipt for a month they already understand.
+  const paidUntil = next.paidUntil ?? nowISO;
+  const EVENT: Record<Action, EventInput> = {
+    subscribe: { name: "activated", uid, paidUntil },
+    renew: { name: "payment", uid, paidUntil },
+    pause: { name: "paused", uid, at: nowISO },
+    resume: { name: "resumed", uid, paidUntil },
+    cancel: { name: "canceling", uid, paidUntil },
+    uncancel: { name: "uncanceling", uid, paidUntil },
   };
+
   try {
-    const notification: AppNotification = {
-      userId: uid,
-      type: "subscription",
-      body: NOTIFICATION_BODY[action],
-      createdAt: nowISO,
-      read: false,
-    };
-    await admin.db.collection("notifications").add(notification);
+    const event = buildEvent(EVENT[action]);
+    await notifyUser(admin.db, uid, {
+      ...event,
+      scheduledAt: deliverAt(now, event.policy),
+    });
   } catch {
-    // swallow — subscription already succeeded
+    // swallow — the subscription itself already succeeded, and a receipt that
+    // could not be delivered is not a reason to tell the client their payment
+    // failed.
   }
 
   return NextResponse.json({ subscription: next });

@@ -8,19 +8,20 @@ import {
   doc,
   updateDoc,
 } from "firebase/firestore";
-import { formatGeorgianTime } from "@/lib/date";
 import { auth, db } from "@/lib/firebase";
-import { notify } from "@/lib/notifications";
+import { FAIL_REASON_LABEL } from "@/lib/pickupReasons";
 import type { Pickup, PickupFailReason } from "@/types";
 
 export type PickupWithId = Pickup & { id: string };
 
-/** User-facing labels for failure reasons (shared by staff + portal). */
-export const FAIL_REASON_LABEL: Record<PickupFailReason, string> = {
-  no_bag: "პაკეტი არ იყო კართან",
-  no_access: "შესასვლელი ვერ გაიღო",
-  other: "სხვა მიზეზი",
-};
+/**
+ * User-facing labels for failure reasons (shared by staff + portal).
+ *
+ * Re-exported, not defined here: the SMS layer needs the same words on the
+ * server, and this module imports the client Firebase SDK. See
+ * `@/lib/pickupReasons`.
+ */
+export { FAIL_REASON_LABEL };
 
 /** UTC bounds of a given day — matches the generator, which keys on UTC dates. */
 export function dayBoundsUTC(day: Date) {
@@ -124,12 +125,40 @@ export async function markPickupDone(pickup: PickupWithId): Promise<void> {
     completedAt,
   });
 
-  const time = formatGeorgianTime(completedAt);
-  void notify(
-    pickup.userId,
-    "pickup_done",
-    `ვიზიტი შესრულებულია ${time}-ზე`,
-  );
+  void notifyPickup(pickup.id);
+}
+
+/**
+ * Ask the server to tell the client about a finished visit.
+ *
+ * ⚠️ Fire and forget, and deliberately so. The courier is standing in a
+ * stairwell on whatever signal Vake has today; the visit is already recorded,
+ * and making them wait on a notification - which may now involve an SMS gateway
+ * - would put a third party between them and the next door.
+ *
+ * Nothing about the visit is sent: the route reads the pickup itself, so a
+ * message can only ever describe what is actually in the database. Whether it
+ * costs a text message is decided there too, in the event catalogue.
+ */
+function notifyPickup(pickupId: string): Promise<void> {
+  const user = auth.currentUser;
+  if (!user) return Promise.resolve();
+  return user
+    .getIdToken()
+    .then((token) =>
+      fetch("/api/pickups/notify", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ pickupId }),
+      }),
+    )
+    .then(
+      () => undefined,
+      () => undefined, // never surfaced: see the docstring
+    );
 }
 
 /**
@@ -149,11 +178,7 @@ export async function markPickupFailed(
     completedAt: new Date().toISOString(),
   });
 
-  void notify(
-    pickup.userId,
-    "pickup_failed",
-    `დღეს ვიზიტი ვერ შესრულდა: ${FAIL_REASON_LABEL[reason]}${note.trim() ? ` · „${note.trim()}"` : ""}`,
-  );
+  void notifyPickup(pickup.id);
 }
 
 /** What one daily run did. Mirrors `DailyRunResult` in the API route. */
@@ -164,6 +189,8 @@ export interface DailyRunResult {
   reminded: number;
   /** Visits cancelled because the client paused or lapsed after generation. */
   withdrawn: number;
+  /** How many of the above actually reached a phone. */
+  texted: number;
 }
 
 /**

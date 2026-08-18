@@ -11,7 +11,7 @@ import {
   orderBy,
   updateDoc,
 } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { auth, db } from "@/lib/firebase";
 import type { Building, BuildingStatus } from "@/types";
 
 export type BuildingWithId = Building & { id: string };
@@ -65,12 +65,59 @@ export async function createBuilding(data: Building): Promise<string> {
   return ref.id;
 }
 
-/** Open or re-close a building (admin only): `forming` ⇄ `live`. */
+/**
+ * Re-close a building (admin only): `live` → `forming`.
+ *
+ * ⚠️ Closing only. Opening moved to `openBuilding` below, because it now
+ * notifies every neighbour who was waiting and that must not be triggerable
+ * from a browser. Closing is only ever the undo of an accidental opening
+ * (FOUNDER_DECISIONS #6 gates it to buildings with no active subscribers), so
+ * it stays a plain write.
+ */
 export function setBuildingStatus(
   id: string,
   status: BuildingStatus,
 ): Promise<void> {
   return updateDoc(doc(db, "buildings", id), { status });
+}
+
+/** What opening a building did: who was waiting, and who was actually reached. */
+export interface OpenBuildingResult {
+  opened: boolean;
+  waiting?: number;
+  notified?: number;
+  alreadyLive?: boolean;
+}
+
+/**
+ * Open a building and tell the neighbours who have been waiting.
+ *
+ * Server-side (`/api/buildings/open`) because it spends money: every person on
+ * that waiting list gets a text message. The recipient list is computed there
+ * from the database, never sent from here.
+ */
+export async function openBuilding(id: string): Promise<OpenBuildingResult> {
+  const user = auth.currentUser;
+  if (!user) throw new Error("არ ხართ ავტორიზებული.");
+
+  const token = await user.getIdToken();
+  const res = await fetch("/api/buildings/open", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ buildingId: id }),
+  });
+
+  if (!res.ok) {
+    const data = (await res.json().catch(() => ({}))) as {
+      error?: string;
+      detail?: string;
+    };
+    throw new Error(data.detail ?? data.error ?? "open_failed");
+  }
+  return res.json() as Promise<OpenBuildingResult>;
 }
 
 /** Delete a building (admin only). */

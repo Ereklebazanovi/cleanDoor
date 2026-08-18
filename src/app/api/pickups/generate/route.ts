@@ -1,10 +1,13 @@
 import { NextResponse } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import type { Firestore } from "firebase-admin/firestore";
-import { daysLeft, formatPaidUntil, isPaidUp } from "@/lib/billing";
+import { daysLeft, isPaidUp } from "@/lib/billing";
 import { coerceSettings, SETTINGS_DOC } from "@/lib/settings";
 import { getAdmin } from "@/lib/firebaseAdmin";
-import type { AppNotification, Pickup, Subscription, User } from "@/types";
+import { buildEvent, type EventInput } from "@/lib/sms/events";
+import { deliverAt } from "@/lib/sms/schedule";
+import { notifyUser } from "@/lib/server/notify";
+import type { Pickup, Subscription, User } from "@/types";
 
 export const runtime = "nodejs";
 
@@ -37,6 +40,8 @@ export interface DailyRunResult {
   reminded: number;
   /** Visits cancelled because the client paused or lapsed after generation. */
   withdrawn: number;
+  /** How many of the above actually reached a phone. */
+  texted: number;
 }
 
 /**
@@ -202,23 +207,26 @@ async function runDaily(
   let expired = 0;
   let reminded = 0;
   let withdrawn = 0;
+  let texted = 0;
   const queue = new BatchQueue(db);
 
   /** Who is owed a visit today, and who stopped being owed one in this run. */
   const owedToday = new Set<string>();
   const lapsedNow = new Set<string>();
 
-  /** Queue an in-app notification alongside the state change that caused it. */
-  const queueNotification = (userId: string, body: AppNotification["body"]) => {
-    const notification: AppNotification = {
-      userId,
-      type: "subscription",
-      body,
-      createdAt: dateISO,
-      read: false,
-    };
-    return queue.set(db.collection("notifications").doc(), notification);
-  };
+  /**
+   * Notifications are COLLECTED here and sent after the batch, not inside it.
+   *
+   * They used to be plain writes queued alongside the state change that caused
+   * them, which was right when the only cost was a document. Now each one may
+   * reach an SMS gateway in Tbilisi, and doing that inside the loop would make
+   * the courier's route wait on a third party: fifteen lapsed subscribers at a
+   * second each is fifteen seconds of a function that has a timeout.
+   *
+   * So the run does its own work first, commits, and only then talks to anyone
+   * else. If every message failed, the day would still be correctly built.
+   */
+  const outbox: EventInput[] = [];
 
   for (const sub of activeSubs.docs) {
     const userId = sub.id;
@@ -235,12 +243,14 @@ async function runDaily(
       // which is the wrong thing to say to someone who already left.
       const leaving = subscription.cancelAtPeriodEnd === true;
       await queue.update(sub.ref, { status: leaving ? "canceled" : "past_due" });
-      await queueNotification(
-        userId,
-        leaving
-          ? "გამოწერა დასრულდა. მადლობა ნდობისთვის, დაბრუნება ნებისმიერ დროს შეგიძლიათ."
-          : "გამოწერის ვადა ამოიწურა. ვიზიტები დროებით შეჩერებულია, განახლება ერთი ღილაკითაა შესაძლებელი.",
-      );
+      // `closed` is in-app only and `expired` is not: someone who asked to
+      // leave already knows, someone who simply ran out has just lost a service
+      // they are still paying attention to. See the catalogue for both.
+      outbox.push({
+        name: leaving ? "closed" : "expired",
+        uid: userId,
+        paidUntil: subscription.paidUntil ?? dayKey,
+      });
       lapsedNow.add(userId);
       expired++;
       skipped++;
@@ -261,10 +271,12 @@ async function runDaily(
       subscription.cancelAtPeriodEnd !== true
     ) {
       await queue.update(sub.ref, { renewalNoticeFor: subscription.paidUntil });
-      await queueNotification(
-        userId,
-        `გამოწერის ვადა იწურება ${formatPaidUntil(subscription.paidUntil)}-ს. განაახლეთ, რომ საღამოს სიმშვიდე არ შეწყდეს.`,
-      );
+      outbox.push({
+        name: "renewal_due",
+        uid: userId,
+        paidUntil: subscription.paidUntil,
+        days: left,
+      });
       reminded++;
     }
 
@@ -349,7 +361,30 @@ async function runDaily(
   }
 
   await queue.flush();
-  return { created, skipped, expired, reminded, withdrawn };
+
+  // ── Now, and only now, talk to the outside world ───────────────────────────
+  //
+  // Committed state first, messages second. `allSettled` because one client's
+  // unusable phone number must not stop the notice going to the next one, and
+  // small chunks because the provider's rate limit is not documented and a
+  // hundred simultaneous requests is not a polite way to discover it.
+  const CONCURRENCY = 5;
+  for (let i = 0; i < outbox.length; i += CONCURRENCY) {
+    const results = await Promise.allSettled(
+      outbox.slice(i, i + CONCURRENCY).map((input) => {
+        const event = buildEvent(input);
+        return notifyUser(db, input.uid, {
+          ...event,
+          scheduledAt: deliverAt(now, event.policy),
+        });
+      }),
+    );
+    for (const r of results) {
+      if (r.status === "fulfilled" && r.value.sms === "sent") texted++;
+    }
+  }
+
+  return { created, skipped, expired, reminded, withdrawn, texted };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
