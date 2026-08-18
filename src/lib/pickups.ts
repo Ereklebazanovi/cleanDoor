@@ -45,6 +45,11 @@ export function todayBoundsUTC(now = new Date()) {
  * confirmed it — see the note on `db` in `@/lib/firebase`. A courier looking
  * at a route needs to know the difference between "this is the day" and "this
  * is the day as it stood when I last had signal".
+ *
+ * ⚠️ `includeMetadataChanges` is required for that flag to ever clear. Firestore
+ * re-runs a listener on DATA changes only, and the server confirming what the
+ * cache already held changes none. Without it the warning is permanent, and a
+ * permanent warning is one a courier learns to ignore.
  */
 export function subscribeDayPickups(
   day: Date,
@@ -60,6 +65,7 @@ export function subscribeDayPickups(
   );
   return onSnapshot(
     q,
+    { includeMetadataChanges: true },
     (snap) =>
       onChange(
         snap.docs.map((d) => ({ id: d.id, ...(d.data() as Pickup) })),
@@ -94,6 +100,7 @@ export function subscribeMyPickups(
   const q = query(collection(db, "pickups"), where("userId", "==", uid));
   return onSnapshot(
     q,
+    { includeMetadataChanges: true },
     (snap) =>
       onChange(
         snap.docs

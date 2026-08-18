@@ -27,6 +27,13 @@ export function subscribeSubscription(
  * first frame. It matters here because `/admin/money` turns this data into
  * irreversible writes: a stale "ვადაგასული" against someone who renewed an
  * hour ago is a month given away, and money is never returned.
+ *
+ * ⚠️ `includeMetadataChanges` is what makes that first frame end. By default
+ * Firestore only re-runs this callback when DOCUMENT DATA changes, and the
+ * server confirming what the cache already held changes no data at all - only
+ * metadata. Without the flag the warning banner appeared on the first frame and
+ * then stayed there forever, telling an admin their perfectly live screen could
+ * not be trusted. It made the safety feature indistinguishable from an outage.
  */
 export function subscribeAllSubscriptions(
   onChange: (items: SubscriptionWithId[], fromCache: boolean) => void,
@@ -34,6 +41,7 @@ export function subscribeAllSubscriptions(
 ): () => void {
   return onSnapshot(
     collection(db, "subscriptions"),
+    { includeMetadataChanges: true },
     (snap) =>
       onChange(
         snap.docs.map((d) => ({ uid: d.id, ...(d.data() as Subscription) })),
