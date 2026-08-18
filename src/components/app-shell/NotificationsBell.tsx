@@ -1,7 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Bell, CheckCircle2, CreditCard, Hourglass, XCircle } from "lucide-react";
+import {
+  Bell,
+  CheckCircle2,
+  CreditCard,
+  Hourglass,
+  Package,
+  XCircle,
+} from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import {
   subscribeNotifications,
@@ -23,6 +30,7 @@ const TYPE_ICON: Record<
   pickup_failed: { icon: XCircle, className: "text-red-500" },
   subscription: { icon: CreditCard, className: "text-foreground" },
   waitlist: { icon: Hourglass, className: "text-primary" },
+  bags: { icon: Package, className: "text-foreground" },
 };
 
 function when(iso: string): string {

@@ -16,14 +16,12 @@
 import {
   addDoc,
   collection,
-  doc,
   onSnapshot,
   orderBy,
   query,
-  updateDoc,
   where,
 } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { auth, db } from "@/lib/firebase";
 
 export type BagRequestStatus = "open" | "fulfilled";
 
@@ -102,10 +100,32 @@ export function subscribeOpenBagRequests(
   );
 }
 
-/** Admin/courier: mark a request as delivered. */
+/**
+ * Admin/courier: mark a request as delivered, and tell the client.
+ *
+ * Goes through `/api/bags/fulfil` rather than writing directly: closing the
+ * request now sends the one message the client is actually waiting for, and an
+ * action that spends the SMS balance does not belong in a browser.
+ */
 export async function fulfilBagRequest(id: string): Promise<void> {
-  await updateDoc(doc(db, "bagRequests", id), {
-    status: "fulfilled",
-    fulfilledAt: new Date().toISOString(),
+  const user = auth.currentUser;
+  if (!user) throw new Error("არ ხართ ავტორიზებული.");
+
+  const token = await user.getIdToken();
+  const res = await fetch("/api/bags/fulfil", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ requestId: id }),
   });
+
+  if (!res.ok) {
+    const data = (await res.json().catch(() => ({}))) as {
+      error?: string;
+      detail?: string;
+    };
+    throw new Error(data.detail ?? data.error ?? "fulfil_failed");
+  }
 }

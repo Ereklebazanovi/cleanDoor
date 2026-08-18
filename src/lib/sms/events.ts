@@ -1,0 +1,310 @@
+/**
+ * The event catalogue — every notification this product can send, in one place.
+ *
+ * PURE: no Firebase, no provider, no clock of its own. It turns a thing that
+ * happened into the exact words a client will read, and nothing else.
+ *
+ * 📣 This file is the answer to "which events cost money". A route says what
+ * happened; this decides whether that fact is worth a text message. When the
+ * founders change their mind about an event, the change is one field here, not
+ * an audit of five API routes.
+ *
+ * ✍️ It is also where the texts live, deliberately close together. They are
+ * read as a set by whoever approves them, and `tests/events.test.mjs` measures
+ * every one of them at its longest possible substitution. 70 UTF-16 units is
+ * one SMS; 71 is two, and two is double the money for the same sentence.
+ *
+ * Rule the catalogue was built on (founders, 2026-08-18):
+ *
+ *   SMS is for facts that live OUTSIDE the app. If the client pressed the
+ *   button themselves a second ago, they know. If it is written in the app and
+ *   they will open it anyway, the free channel is enough. Spend a message only
+ *   when not knowing would cost them money or service.
+ */
+import { formatPaidUntil } from "@/lib/billing";
+import { FAIL_REASON_LABEL } from "@/lib/pickupReasons";
+import type { DeliveryPolicy } from "@/lib/sms/schedule";
+import type { NotificationType, PickupFailReason } from "@/types";
+
+/**
+ * One rendered event, ready for `notifyUser`.
+ *
+ * Mirrors `NotifyEvent` in `@/lib/server/notify`, declared here instead of
+ * imported so this module stays free of anything that touches firebase-admin.
+ */
+export interface BuiltEvent {
+  code: string;
+  type: NotificationType;
+  inApp: string;
+  /** `null` means in-app only. That is a decision, never an oversight. */
+  sms: string | null;
+  key: string;
+  urgent?: boolean;
+  policy: DeliveryPolicy;
+}
+
+/** Everything that can happen to one person. */
+export type EventInput =
+  // ── Billing, from the daily run ────────────────────────────────────────────
+  | { name: "renewal_due"; uid: string; paidUntil: string; days: number }
+  | { name: "expired"; uid: string; paidUntil: string }
+  | { name: "closed"; uid: string; paidUntil: string }
+  // ── Billing, from /api/subscription ────────────────────────────────────────
+  | { name: "activated"; uid: string; paidUntil: string }
+  | { name: "payment"; uid: string; paidUntil: string }
+  | { name: "paused"; uid: string; at: string }
+  | { name: "resumed"; uid: string; paidUntil: string }
+  | { name: "canceling"; uid: string; paidUntil: string }
+  | { name: "uncanceling"; uid: string; paidUntil: string }
+  // ── Operations ────────────────────────────────────────────────────────────
+  | { name: "building_open"; uid: string; buildingId: string }
+  | { name: "pickup_done"; uid: string; pickupId: string; time: string }
+  | {
+      name: "pickup_failed";
+      uid: string;
+      pickupId: string;
+      reason: PickupFailReason;
+      note?: string;
+      /**
+       * How many visits in a row have now failed, this one included.
+       *
+       * Only the FIRST earns a message. A client who has stopped leaving
+       * packages out - away, ill, or simply done with the service - would
+       * otherwise be told about it every single morning, which is the same
+       * daily-noise mistake that killed the "visit completed" text.
+       */
+      streak: number;
+    }
+  | { name: "bags_dispatched"; uid: string; requestId: string };
+
+export type EventName = EventInput["name"];
+
+/** Portal link, short enough to survive inside a 70-character message. */
+const PORTAL = "cleandoor.ge/portal";
+
+/**
+ * Render one event.
+ *
+ * ⚠️ The `key` of every event must contain everything that makes it unique and
+ * NOTHING that changes between two runs of the same event. A timestamp in a key
+ * silently disables idempotency, and the symptom is a client charged twice in
+ * attention: the same sentence, twice, hours apart.
+ */
+export function buildEvent(e: EventInput): BuiltEvent {
+  switch (e.name) {
+    // ─────────────────────────────────────────────────────────────────────────
+    // Billing. The only three events where silence costs the client money.
+    // ─────────────────────────────────────────────────────────────────────────
+
+    case "renewal_due":
+      return {
+        code: "rnw",
+        type: "subscription",
+        inApp: `გამოწერის ვადა იწურება ${formatPaidUntil(e.paidUntil)}-ს. განაახლეთ, რომ საღამოს სიმშვიდე არ შეწყდეს.`,
+        // A nudge, not a fact about their account, so it does not force its way
+        // through a block the subscriber chose to set.
+        sms: `გამოწერის ვადა ${e.days} დღეში იწურება. განახლება: ${PORTAL}`,
+        // Pinned to the month it belongs to: the same paid month can never
+        // produce a second reminder however many times the run repeats.
+        key: `rnw_${e.uid}_${e.paidUntil}`,
+        policy: "midday",
+      };
+
+    case "expired":
+      return {
+        code: "exp",
+        type: "subscription",
+        inApp:
+          "გამოწერის ვადა ამოიწურა. ვიზიტები დროებით შეჩერებულია, განახლება ერთი ღილაკითაა შესაძლებელი.",
+        sms: `გამოწერის ვადა ამოიწურა. ვიზიტები შეჩერდა: ${PORTAL}`,
+        key: `exp_${e.uid}_${e.paidUntil}`,
+        // The service has actually stopped. That is a fact about the client's
+        // own account, not marketing, and it goes through a block.
+        urgent: true,
+        policy: "midday",
+      };
+
+    case "closed":
+      return {
+        code: "cls",
+        type: "subscription",
+        inApp:
+          "გამოწერა დასრულდა. მადლობა ნდობისთვის, დაბრუნება ნებისმიერ დროს შეგიძლიათ.",
+        // 🚫 They asked to leave and we confirmed it at the time. Texting
+        // someone about a decision they already made and told us about is
+        // arguing with them at our own expense.
+        sms: null,
+        key: `cls_${e.uid}_${e.paidUntil}`,
+        policy: "midday",
+      };
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Payment. Under Plan B the client transfers money and a human records it
+    // afterwards, so the confirmation is a RECEIPT for money already sent - the
+    // one message a client is actively waiting for.
+    // ─────────────────────────────────────────────────────────────────────────
+
+    case "activated":
+      return {
+        code: "act",
+        type: "subscription",
+        inApp: `გამოწერა გააქტიურდა ✅ ხვალიდან ყოველდღე მოვალთ. ვადა: ${formatPaidUntil(e.paidUntil)}.`,
+        // The visit window is spelled out because this is the first one: it is
+        // the only time a subscriber does not yet know when to expect us.
+        sms: "გამოწერა გააქტიურდა. ხვალიდან ყოველდღე 10:00-12:00 მოვალთ.",
+        key: `act_${e.uid}_${e.paidUntil}`,
+        policy: "immediate",
+      };
+
+    case "payment":
+      return {
+        code: "pay",
+        type: "subscription",
+        inApp: `თვე განახლდა ✅ სერვისი აქტიურია ${formatPaidUntil(e.paidUntil)}-მდე.`,
+        // 📌 "ვადა: 28 სექტემბერი" and not "28 სექტემბრამდე" on purpose: the
+        // stored month names are nominative, and a colon takes them unchanged.
+        // Declining them in code would be a grammar engine nobody asked for.
+        sms: `გადახდა დაფიქსირდა. სერვისი აქტიურია. ვადა: ${formatPaidUntil(e.paidUntil)}.`,
+        key: `pay_${e.uid}_${e.paidUntil}`,
+        // A receipt for money the client has already handed over. If anything
+        // in this product earns the right to pass a block, it is this.
+        urgent: true,
+        policy: "immediate",
+      };
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 🚫 Silent by design. Every one of these is something the client did
+    // themselves, in the app, one second earlier, and was shown a confirmation
+    // for. A text would tell them what they just typed.
+    // ─────────────────────────────────────────────────────────────────────────
+
+    case "paused":
+      return {
+        code: "pau",
+        type: "subscription",
+        inApp:
+          "სერვისი შეჩერდა 🌙 დაბრუნებისას ერთი ღილაკით განაახლებთ, პაუზის დღეები დაგიბრუნდებათ.",
+        sms: null,
+        key: `pau_${e.uid}_${e.at}`,
+        policy: "immediate",
+      };
+
+    case "resumed":
+      return {
+        code: "res",
+        type: "subscription",
+        inApp: `სერვისი განახლდა ✅ ხვალიდან ისევ ყოველდღე მოვალთ. ვადა: ${formatPaidUntil(e.paidUntil)}.`,
+        sms: null,
+        key: `res_${e.uid}_${e.paidUntil}`,
+        policy: "immediate",
+      };
+
+    case "canceling":
+      return {
+        code: "can",
+        type: "subscription",
+        inApp: `გამოწერა აღარ განახლდება. ვიზიტები ${formatPaidUntil(e.paidUntil)}-მდე ჩვეულებრივ გაგრძელდება.`,
+        sms: null,
+        key: `can_${e.uid}_${e.paidUntil}`,
+        policy: "immediate",
+      };
+
+    case "uncanceling":
+      return {
+        code: "unc",
+        type: "subscription",
+        inApp: `გამოწერა გრძელდება ✅ ვადა: ${formatPaidUntil(e.paidUntil)}.`,
+        sms: null,
+        key: `unc_${e.uid}_${e.paidUntil}`,
+        policy: "immediate",
+      };
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Operations
+    // ─────────────────────────────────────────────────────────────────────────
+
+    case "building_open":
+      return {
+        code: "bop",
+        type: "waitlist",
+        inApp:
+          "თქვენი კორპუსი გაიხსნა 🎉 საკმარისი მეზობელი შეიკრიბა და სერვისის ჩართვა უკვე შეგიძლიათ.",
+        // 💰 The highest-value message in the catalogue: it is what turns a
+        // name on a waiting list into a paying subscriber. These people
+        // registered weeks ago and are certainly not opening the app today.
+        sms: `თქვენი კორპუსი გაიხსნა. სერვისის ჩართვა: ${PORTAL}`,
+        // Per building, per person. Reopening a building that was closed by
+        // mistake will not text the same neighbours twice.
+        key: `bop_${e.uid}_${e.buildingId}`,
+        policy: "immediate",
+      };
+
+    case "pickup_done":
+      return {
+        code: "pkd",
+        type: "pickup_done",
+        inApp: `ვიზიტი შესრულებულია ${e.time}-ზე`,
+        // 🚨 NEVER. At a hundred subscribers this is roughly 3000 messages a
+        // month, about 90 GEL, to tell people something they already know: the
+        // space outside their door is tidy and they can see it. The founders
+        // killed it on 2026-08-18 and it is `null` here so that no future
+        // wiring can switch it back on by accident.
+        sms: null,
+        key: `pkd_${e.pickupId}`,
+        policy: "immediate",
+      };
+
+    case "pickup_failed": {
+      const note = e.note?.trim();
+      return {
+        code: "pkf",
+        type: "pickup_failed",
+        inApp: `დღეს ვიზიტი ვერ შესრულდა: ${FAIL_REASON_LABEL[e.reason]}${note ? ` · „${note}"` : ""}`,
+        // Only the first of a run. See `streak` on the input type: telling
+        // someone every morning that their empty doorway was empty again is
+        // the daily-noise mistake, wearing a different hat.
+        sms:
+          e.streak === 1
+            ? `დღეს ვიზიტი ვერ შესრულდა. დეტალები: ${PORTAL}`
+            : null,
+        // Keyed on the visit, so a courier tapping twice sends one message.
+        key: `pkf_${e.pickupId}`,
+        policy: "immediate",
+      };
+    }
+
+    case "bags_dispatched":
+      return {
+        code: "bag",
+        type: "bags",
+        inApp: "პაკეტების ახალი ნაკრები გზაშია 📦 კურიერი უახლოეს ვიზიტზე მოგიტანთ.",
+        // The client pressed a button and then heard nothing for an unknown
+        // number of days. This message is the difference between a service that
+        // answered and one that ignored them.
+        sms: "პაკეტების ახალი ნაკრები გზაშია. კურიერი მოგიტანთ.",
+        key: `bag_${e.requestId}`,
+        policy: "immediate",
+      };
+  }
+}
+
+/**
+ * Every event name, for the test that measures all of their texts.
+ * Kept beside the catalogue so a new event cannot be added without the length
+ * guard noticing it.
+ */
+export const EVENT_NAMES: EventName[] = [
+  "renewal_due",
+  "expired",
+  "closed",
+  "activated",
+  "payment",
+  "paused",
+  "resumed",
+  "canceling",
+  "uncanceling",
+  "building_open",
+  "pickup_done",
+  "pickup_failed",
+  "bags_dispatched",
+];

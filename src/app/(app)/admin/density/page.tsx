@@ -9,6 +9,7 @@ import { StatTile } from "@/components/app-shell/StatTile";
 import {
   subscribeBuildings,
   isBuildingLive,
+  openBuilding,
   setBuildingStatus,
   type BuildingWithId,
 } from "@/lib/buildings";
@@ -339,12 +340,20 @@ function BuildingRow({ row }: { row: Row }) {
   async function flip(to: "live" | "forming") {
     setBusy(true);
     try {
-      await setBuildingStatus(building.id, to);
-      toast.success(
-        to === "live"
-          ? `„${building.name}" გაიხსნა. აბონენტებს გამოწერა შეუძლიათ.`
-          : `„${building.name}" დაიხურა (მოლოდინის სია).`,
-      );
+      if (to === "forming") {
+        await setBuildingStatus(building.id, "forming");
+        toast.success(`„${building.name}" დაიხურა (მოლოდინის სია).`);
+      } else {
+        // Opening goes through the server: it texts every neighbour who was
+        // waiting, and an action that spends money is not the browser's to
+        // take. The toast reports what actually reached a phone rather than
+        // what we hoped would, because the gap between the two is the thing
+        // worth knowing.
+        const { waiting = 0, notified = 0 } = await openBuilding(building.id);
+        toast.success(
+          `„${building.name}" გაიხსნა. მოლოდინში იყო ${waiting}, SMS მიიღო ${notified}.`,
+        );
+      }
     } catch {
       toast.error("ვერ შეიცვალა. სცადეთ თავიდან.");
     } finally {
