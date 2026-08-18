@@ -290,12 +290,27 @@ export async function notifyUser(
   // in the collection on purpose: it is the difference between "we never tried"
   // and "we tried and the gateway refused", which is exactly what the delivery
   // rate in the contract is measured against.
+  // 🎭 Two ways of not really trying, and both must be recorded as a rehearsal.
+  //
+  // `dry` is the obvious one. `not-allowlisted` is the one that nearly cost us
+  // real clients: during the allow-listed test phase the daily run reserves a
+  // message for every subscriber, discovers they are not on the test list, and
+  // would otherwise write that down as a failed attempt - spending the key. The
+  // moment the allow-list came off, every client whose reminder had been
+  // "attempted" that way would silently never receive it.
+  //
+  // Recording both as `dry` reuses the rule already in `reserve`: a rehearsal
+  // yields to a live send exactly once. So a full test week costs nothing and
+  // burns nothing.
+  const rehearsed =
+    sent.skipped === "dry" || sent.skipped === "not-allowlisted";
+
   try {
     await db
       .collection(SMS_COLLECTION)
       .doc(reference)
       .update({
-        status: sent.ok ? (sent.skipped === "dry" ? "dry" : "sent") : "failed",
+        status: rehearsed ? "dry" : sent.ok ? "sent" : "failed",
         providerCode: sent.code,
         providerMessage: sent.message,
         ...(sent.skipped ? { skipped: sent.skipped } : {}),
@@ -314,8 +329,11 @@ export async function notifyUser(
 
   return {
     ...result,
-    sms: sent.ok ? "sent" : "failed",
+    // A rehearsal reports as `disabled`, never as `sent`. The admin screen
+    // counts sends, and a dry run that claimed to have texted a hundred people
+    // would be the most convincing wrong number in the product.
+    sms: rehearsed ? "disabled" : sent.ok ? "sent" : "failed",
     reference,
-    detail: sent.ok ? undefined : sent.message,
+    detail: rehearsed || sent.ok ? undefined : sent.message,
   };
 }

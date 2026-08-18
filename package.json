@@ -16,6 +16,7 @@
     "start": "next start",
     "lint": "eslint",
     "seed": "node scripts/seed.mjs",
+    "audit:phones": "node scripts/audit-phones.mjs",
     "emulators": "firebase emulators:start --only auth,firestore --project cleandoor-9d21e",
     "sim:serve": "node scripts/sim-serve.mjs",
     "sim": "node scripts/simulate-e2e.mjs",
