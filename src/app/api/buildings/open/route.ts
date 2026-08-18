@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAdmin } from "@/lib/firebaseAdmin";
 import { buildEvent } from "@/lib/sms/events";
-import { deliverAt } from "@/lib/sms/schedule";
 import { notifyUser } from "@/lib/server/notify";
 import type { Subscription, User } from "@/types";
 
@@ -114,10 +113,7 @@ export async function POST(request: Request) {
     const results = await Promise.allSettled(
       waiting.slice(i, i + CONCURRENCY).map((uid) => {
         const event = buildEvent({ name: "building_open", uid, buildingId });
-        return notifyUser(db, uid, {
-          ...event,
-          scheduledAt: deliverAt(now, event.policy),
-        });
+        return notifyUser(db, uid, event, now);
       }),
     );
     for (const r of results) {

@@ -58,6 +58,18 @@ export interface SmsConfig {
   /** When non-empty, `live` still only sends to these numbers. */
   allowlist: string[];
   dailyCap: number;
+  /**
+   * Whether 21:00-09:00 delivery holding applies.
+   *
+   * 🧪 Exists for testing and nothing else. Nobody works only between nine and
+   * nine, and a developer checking the gateway at four in the morning would
+   * otherwise wait five hours to learn whether a key is valid. Turning it off
+   * does NOT make messages louder or more urgent; it only stops them being
+   * held, which matters to exactly one phone: the tester's own.
+   *
+   * ⚠️ Must be on in production. It is on unless explicitly set to `off`.
+   */
+  quietHours: boolean;
 }
 
 /** Read once per invocation, never at module load, so a missing key cannot break the build. */
@@ -78,6 +90,9 @@ export function smsConfig(): SmsConfig {
       .filter(Boolean),
     // A cap that is missing or nonsense must not become "no cap at all".
     dailyCap: Number.isFinite(cap) && cap > 0 ? cap : 200,
+    // Unset means ON. The safe state is the default, as everywhere else here.
+    quietHours:
+      (process.env.SMS_QUIET_HOURS ?? "").trim().toLowerCase() !== "off",
   };
 }
 

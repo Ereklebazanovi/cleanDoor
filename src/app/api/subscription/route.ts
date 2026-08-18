@@ -3,7 +3,6 @@ import { FieldValue } from "firebase-admin/firestore";
 import { getAdmin } from "@/lib/firebaseAdmin";
 import { nextPaidUntil, PLAN_ID, resumedPaidUntil } from "@/lib/billing";
 import { buildEvent, type EventInput } from "@/lib/sms/events";
-import { deliverAt } from "@/lib/sms/schedule";
 import { notifyUser } from "@/lib/server/notify";
 import type { Subscription, User } from "@/types";
 
@@ -281,10 +280,7 @@ export async function POST(request: Request) {
 
   try {
     const event = buildEvent(EVENT[action]);
-    await notifyUser(admin.db, uid, {
-      ...event,
-      scheduledAt: deliverAt(now, event.policy),
-    });
+    await notifyUser(admin.db, uid, event, now);
   } catch {
     // swallow — the subscription itself already succeeded, and a receipt that
     // could not be delivered is not a reason to tell the client their payment

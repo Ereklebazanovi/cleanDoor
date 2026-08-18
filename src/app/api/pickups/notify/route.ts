@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { getAdmin } from "@/lib/firebaseAdmin";
 import { formatGeorgianTime } from "@/lib/date";
 import { buildEvent } from "@/lib/sms/events";
-import { deliverAt } from "@/lib/sms/schedule";
 import { notifyUser } from "@/lib/server/notify";
 import type { Pickup, User } from "@/types";
 
@@ -138,10 +137,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "not_finished" }, { status: 409 });
   }
 
-  const result = await notifyUser(db, pickup.userId, {
-    ...event,
-    scheduledAt: deliverAt(now, event.policy),
-  });
+  const result = await notifyUser(db, pickup.userId, event, now);
 
   return NextResponse.json(result);
 }

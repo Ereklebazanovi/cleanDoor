@@ -31,7 +31,9 @@ import type { Firestore, Transaction } from "firebase-admin/firestore";
 import { normalisePhone } from "@/lib/phone";
 import { smsReference } from "@/lib/server/reference";
 import { sendSms, smsConfig, isConfigError, type SmsMode } from "@/lib/server/sms";
-import type { AppNotification, NotificationType, User } from "@/types";
+import { deliverAt } from "@/lib/sms/schedule";
+import type { BuiltEvent } from "@/lib/sms/events";
+import type { AppNotification, User } from "@/types";
 
 /** `sms/{reference}` — one row per message we tried to send. */
 export const SMS_COLLECTION = "sms";
@@ -64,40 +66,13 @@ export function tbilisiDayKey(now: Date): string {
 /**
  * One thing that happened, already rendered into words.
  *
- * The catalogue that turns `"renewal_due"` plus a date into this object lives
- * in its own file, so text changes never touch logic. What arrives here is
- * final: this layer does no formatting and makes no editorial decision.
+ * This is `BuiltEvent` from the catalogue, unchanged. Callers pass what
+ * `buildEvent` returned and nothing else: no formatting, no editorial decision,
+ * and - since 2026-08-19 - no delivery time either. Working out WHEN a message
+ * may arrive used to be copied into all five call sites, which meant five
+ * chances to forget it and no single place to make an exception for a test.
  */
-export interface NotifyEvent {
-  /** Three characters, for reading the provider's own campaign list. */
-  code: string;
-  /** In-app category, unchanged from the existing notification model. */
-  type: NotificationType;
-  /** The in-app body. Always written; this channel is free and always on. */
-  inApp: string;
-  /**
-   * The SMS text, or `null` for in-app only.
-   *
-   * 🚨 `null` is how "the daily visit is done" stays free. At a hundred
-   * subscribers that event alone would be about 3000 messages a month to say
-   * something the client already knows, and the founders killed it on those
-   * grounds. Encoding the decision here means it cannot be re-enabled by
-   * accident somewhere else.
-   */
-  sms: string | null;
-  /**
-   * What makes this message unique, forever.
-   *
-   * ⚠️ Must contain everything that distinguishes it and NOTHING that changes
-   * between two runs of the same event. A timestamp in here silently disables
-   * idempotency, and the symptom is a client getting the same text twice.
-   */
-  key: string;
-  /** Deliver even through a subscriber's marketing block. Per event, never global. */
-  urgent?: boolean;
-  /** Hand over now, deliver later. Unix seconds. */
-  scheduledAt?: number;
-}
+export type NotifyEvent = BuiltEvent;
 
 /** What one call did, for the caller's logs and the admin screen. */
 export interface NotifyResult {
@@ -250,6 +225,13 @@ export async function notifyUser(
     return { ...result, sms: "no-phone" };
   }
 
+  // ── When it may arrive ─────────────────────────────────────────────────────
+  //
+  // Decided here rather than by the caller, so quiet hours cannot be forgotten
+  // at one of five call sites, and so there is exactly one place where a test
+  // can be allowed to skip the wait.
+  const scheduledAt = cfg.quietHours ? deliverAt(now, event.policy) : undefined;
+
   // ── Claim it ───────────────────────────────────────────────────────────────
   const reference = smsReference(event.code, event.key);
   const dayKey = tbilisiDayKey(now);
@@ -268,7 +250,7 @@ export async function notifyUser(
       status: "reserved",
       mode: cfg.mode,
       createdAt: nowISO,
-      ...(event.scheduledAt ? { scheduledAt: event.scheduledAt } : {}),
+      ...(scheduledAt ? { scheduledAt } : {}),
     },
     cfg.mode,
   );
@@ -283,7 +265,7 @@ export async function notifyUser(
     text: event.sms,
     reference,
     urgent: event.urgent,
-    scheduledAt: event.scheduledAt,
+    scheduledAt,
   });
 
   // The row is updated with the outcome whatever it was. A failed message stays

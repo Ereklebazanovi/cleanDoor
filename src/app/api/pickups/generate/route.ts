@@ -5,7 +5,6 @@ import { daysLeft, isPaidUp } from "@/lib/billing";
 import { coerceSettings, SETTINGS_DOC } from "@/lib/settings";
 import { getAdmin } from "@/lib/firebaseAdmin";
 import { buildEvent, type EventInput } from "@/lib/sms/events";
-import { deliverAt } from "@/lib/sms/schedule";
 import { notifyUser } from "@/lib/server/notify";
 import type { Pickup, Subscription, User } from "@/types";
 
@@ -373,10 +372,7 @@ async function runDaily(
     const results = await Promise.allSettled(
       outbox.slice(i, i + CONCURRENCY).map((input) => {
         const event = buildEvent(input);
-        return notifyUser(db, input.uid, {
-          ...event,
-          scheduledAt: deliverAt(now, event.policy),
-        });
+        return notifyUser(db, input.uid, event, now);
       }),
     );
     for (const r of results) {

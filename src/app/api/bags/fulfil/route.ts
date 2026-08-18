@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAdmin } from "@/lib/firebaseAdmin";
 import { buildEvent } from "@/lib/sms/events";
-import { deliverAt } from "@/lib/sms/schedule";
 import { notifyUser } from "@/lib/server/notify";
 import type { User } from "@/types";
 
@@ -85,10 +84,7 @@ export async function POST(request: Request) {
     uid: req.userId,
     requestId,
   });
-  const result = await notifyUser(db, req.userId, {
-    ...event,
-    scheduledAt: deliverAt(now, event.policy),
-  });
+  const result = await notifyUser(db, req.userId, event, now);
 
   return NextResponse.json({ fulfilled: true, sms: result.sms });
 }
