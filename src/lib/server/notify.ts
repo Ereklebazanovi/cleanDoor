@@ -30,7 +30,7 @@
 import type { Firestore, Transaction } from "firebase-admin/firestore";
 import { normalisePhone } from "@/lib/phone";
 import { smsReference } from "@/lib/server/reference";
-import { sendSms, smsConfig, isConfigError } from "@/lib/server/sms";
+import { sendSms, smsConfig, isConfigError, type SmsMode } from "@/lib/server/sms";
 import type { AppNotification, NotificationType, User } from "@/types";
 
 /** `sms/{reference}` — one row per message we tried to send. */
@@ -135,6 +135,7 @@ async function reserve(
   dayKey: string,
   cap: number,
   row: Record<string, unknown>,
+  mode: SmsMode,
 ): Promise<Reservation> {
   const smsRef = db.collection(SMS_COLLECTION).doc(reference);
   const dayRef = db.collection(SMS_DAILY_COLLECTION).doc(dayKey);
@@ -145,7 +146,21 @@ async function reserve(
       const [existing, day] = await Promise.all([tx.get(smsRef), tx.get(dayRef)]);
 
       if (existing.exists) {
-        return { ok: false as const, why: "duplicate" as const };
+        // 🎭 A rehearsal must not consume the one right to send the real thing.
+        //
+        // `dry` runs the entire path including this reservation, which is the
+        // point: it proves the lock and the ceiling work before any money is at
+        // stake. But the row it leaves behind looks exactly like a message
+        // already sent, so switching the mode to `live` the next day would find
+        // every event "already done" and quietly send nothing. A client's
+        // renewal reminder for that month would be lost with no error anywhere.
+        //
+        // So a dry row yields to a live send, once. Two live sends still
+        // collide, which is the guarantee that actually matters.
+        const wasDry = existing.data()?.status === "dry";
+        if (!(wasDry && mode === "live")) {
+          return { ok: false as const, why: "duplicate" as const };
+        }
       }
 
       const used = (day.exists ? (day.data()?.reserved as number) : 0) ?? 0;
@@ -239,17 +254,24 @@ export async function notifyUser(
   const reference = smsReference(event.code, event.key);
   const dayKey = tbilisiDayKey(now);
 
-  const claim = await reserve(db, reference, dayKey, cfg.dailyCap, {
-    userId,
-    to,
-    code: event.code,
-    key: event.key,
-    text: event.sms,
-    status: "reserved",
-    mode: cfg.mode,
-    createdAt: nowISO,
-    ...(event.scheduledAt ? { scheduledAt: event.scheduledAt } : {}),
-  });
+  const claim = await reserve(
+    db,
+    reference,
+    dayKey,
+    cfg.dailyCap,
+    {
+      userId,
+      to,
+      code: event.code,
+      key: event.key,
+      text: event.sms,
+      status: "reserved",
+      mode: cfg.mode,
+      createdAt: nowISO,
+      ...(event.scheduledAt ? { scheduledAt: event.scheduledAt } : {}),
+    },
+    cfg.mode,
+  );
 
   if (!claim.ok) {
     return { ...result, sms: claim.why, reference, detail: claim.detail };
