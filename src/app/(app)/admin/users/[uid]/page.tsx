@@ -25,17 +25,10 @@ import {
   formatPaidUntil,
   planLabel,
 } from "@/lib/billing";
-import {
-  formatGeorgianDate,
-  formatGeorgianDateShort,
-  formatGeorgianTime,
-} from "@/lib/date";
+import { formatGeorgianDate, formatGeorgianTime } from "@/lib/date";
 import { subscribeMyPickups, FAIL_REASON_LABEL, type PickupWithId } from "@/lib/pickups";
-import { subscribeInventory, adjustBags } from "@/lib/inventory";
 import { getBuildings } from "@/lib/buildings";
-import { useSettings } from "@/context/SettingsContext";
 import type {
-  Inventory,
   Subscription,
   SubscriptionStatus,
   UserRole,
@@ -85,15 +78,12 @@ export default function AdminUserDetailPage() {
 function UserDetail() {
   const { uid } = useParams<{ uid: string }>();
   const router = useRouter();
-  const { starterBags } = useSettings();
 
   const [user, setUser] = useState<UserWithId | null>(null);
   const [loadingUser, setLoadingUser] = useState(true);
   const [sub, setSub] = useState<Subscription | null>(null);
   const [pickups, setPickups] = useState<PickupWithId[]>([]);
   const [buildingNames, setBuildingNames] = useState<Record<string, string>>({});
-  const [inventory, setInventory] = useState<Inventory | null>(null);
-  const [adjusting, setAdjusting] = useState(false);
   const [renewing, setRenewing] = useState(false);
 
   useEffect(() => {
@@ -113,7 +103,6 @@ function UserDetail() {
       }),
       subscribeSubscription(uid, setSub),
       subscribeMyPickups(uid, setPickups),
-      subscribeInventory(uid, setInventory),
     ];
     return () => unsubs.forEach((u) => u());
   }, [uid]);
@@ -123,19 +112,6 @@ function UserDetail() {
     const failed = pickups.filter((p) => p.status === "failed").length;
     return { done, failed, total: pickups.length };
   }, [pickups]);
-
-  async function onAdjust(delta: number) {
-    if (!uid) return;
-    setAdjusting(true);
-    try {
-      await adjustBags(uid, delta);
-      toast.success(delta > 0 ? `+${delta} პაკეტი დაემატა.` : "შესწორება შესრულდა.");
-    } catch {
-      toast.error("ვერ შესრულდა. სცადეთ თავიდან.");
-    } finally {
-      setAdjusting(false);
-    }
-  }
 
   /**
    * 💳 Record a received payment: one prepaid month, added to whatever is left.
@@ -348,71 +324,13 @@ function UserDetail() {
         </Section>
       </div>
 
-      {/* Inventory */}
-      <Section
-        title="პაკეტების მარაგი"
-        action={
-          <span
-            className={`rounded-full px-2.5 py-0.5 text-sm font-semibold ${
-              (inventory?.bags ?? 0) <= 5
-                ? "bg-amber-500/15 text-amber-600"
-                : "bg-emerald-500/15 text-emerald-700"
-            }`}
-          >
-            {inventory?.bags ?? 0}
-          </span>
-        }
-      >
-        <div className="flex flex-wrap items-center gap-2">
-          {/* 🎁 The free starter pack, which until now existed only as a
-              sentence in a comment: registration writes no inventory document
-              at all, so a new subscriber's balance sat at 0 and somebody had to
-              remember what "10" was. The count comes from /admin/settings, and
-              the button appears only while the balance is still empty, because
-              "starter" is a thing that happens once. */}
-          {(inventory?.bags ?? 0) === 0 && (
-            <Button
-              className="h-11"
-              disabled={adjusting}
-              onClick={() => onAdjust(starterBags)}
-            >
-              საწყისი პაკეტები (+{starterBags})
-            </Button>
-          )}
-          <Button
-            className="h-11"
-            variant={(inventory?.bags ?? 0) === 0 ? "outline" : "default"}
-            disabled={adjusting}
-            onClick={() => onAdjust(30)}
-          >
-            შეკვრა მიწოდებულია (+30)
-          </Button>
-          <Button
-            className="h-11"
-            variant="outline"
-            disabled={adjusting || (inventory?.bags ?? 0) === 0}
-            onClick={() => onAdjust(-1)}
-          >
-            ხელით შესწორება (-1)
-          </Button>
-          {inventory?.updatedAt && (
-            <span className="text-xs text-muted-foreground">
-              განახლდა:{" "}
-              {formatGeorgianDateShort(inventory.updatedAt)}
-            </span>
-          )}
-          {/* ⚠️ This used to claim the balance decrements itself on every
-              completed visit. That stopped being true when the founders
-              cancelled exact bag counting on 2026-07-19: `markPickupDone` no
-              longer touches inventory, so the number only moves when an admin
-              moves it. The panel was telling the admin a number was live when
-              it was not. */}
-          <p className="w-full text-xs text-muted-foreground">
-            აბონენტს პორტალიდან შეუძლია ახალი პაკეტების მოთხოვნა. ახალი შეკვრის
-            მიწოდების შემდეგ, დააფიქსირეთ ბალანსის შევსება (+30) აქ.
-          </p>
-        </div>
-      </Section>
+      {/* 📦 The bag-balance card stood here until 2026-08-19.
+          Exact counting was cancelled on 2026-07-19 - a number that drifts from
+          reality is worse than no number - and `markPickupDone` stopped touching
+          it the same day. What remained was a figure only an admin could move,
+          which nobody had a reason to move, displayed as though it meant
+          something. Clients now press "პაკეტები მეწურება" and the request shows
+          up on /admin, which is the whole feature. */}
 
       {/* Pickup history */}
       <Section

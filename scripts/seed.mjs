@@ -9,7 +9,7 @@
  *   - 10 buildings across every density health state (healthy / loss / ready /
  *     forming / empty)
  *   - ~58 users spread over the buildings (active / paused / waitlist)
- *   - subscriptions + bag inventory for paying users
+ *   - subscriptions for paying users
  *   - ~1 month of pickups (done + failed) plus today's queue for /staff
  *   - a few notifications for user@test.com
  *
@@ -286,12 +286,6 @@ function subscriptionDoc(
   };
 }
 
-function inventoryDoc() {
-  // ~20% low stock to exercise low-bag warnings (admin + portal).
-  const bags = chance(0.2) ? rand(0, 5) : rand(8, 30);
-  return { bags, updatedAt: new Date().toISOString(), _seed: true };
-}
-
 // ── fixed test accounts ──────────────────────────────────────────────────────
 async function ensureAccount(email, password, profile) {
   let user;
@@ -312,7 +306,7 @@ async function main() {
   console.log(`\n▶ Seeding project "${sa.project_id}" …\n`);
 
   console.log("· clearing previous seed data …");
-  for (const col of ["pickups", "notifications", "subscriptions", "inventory", "bagRequests", "users", "buildings", "leads"]) {
+  for (const col of ["pickups", "notifications", "subscriptions", "bagRequests", "users", "buildings", "leads"]) {
     const n = await deleteSeeded(col);
     if (n) console.log(`  - ${col}: removed ${n}`);
   }
@@ -372,21 +366,21 @@ async function main() {
     {
       email: "user@test.com", name: "გიორგი მომხმარებელი", phone: "555000003",
       buildingId: homeBuildingId, address: `${homeBuilding.address}, სად. 2, ბ. 15`,
-      bags: 12, today: "done",
+      today: "done",
       sub: { status: "active", daysLeft: 18, months: 4 },
       note: "ჯანსაღი აქტიური, 4 თვე ისტორია",
     },
     {
       email: "user2@test.com", name: "თამარი ვადიანი", phone: "555000005",
       buildingId: homeBuildingId, address: `${homeBuilding.address}, სად. 1, ბ. 42`,
-      bags: 4, today: "pending",
+      today: "pending",
       sub: { status: "active", daysLeft: 2, months: 3 },
       note: "ვადა 2 დღეში იწურება → შეხსენების UI",
     },
     {
       email: "user3@test.com", name: "ირაკლი ვადაგასული", phone: "555000006",
       buildingId: secondBuildingId, address: `${secondBuilding.address}, სად. 3, ბ. 7`,
-      bags: 2, today: "none", stopDaysAgo: 4,
+      today: "none", stopDaysAgo: 4,
       // Stored as `active` with a date in the past, ON PURPOSE. That is exactly
       // what a real lapse looks like the morning after: nothing runs at the
       // moment a month ends, so the document still says active until the daily
@@ -400,20 +394,20 @@ async function main() {
     {
       email: "paused@test.com", name: "ელენე პაუზაზე", phone: "555000007",
       buildingId: homeBuildingId, address: `${homeBuilding.address}, სად. 4, ბ. 3`,
-      bags: 9, today: "none", stopDaysAgo: 6,
+      today: "none", stopDaysAgo: 6,
       sub: { status: "paused", daysLeft: 11, pausedDaysAgo: 6, months: 5 },
       note: "6 დღეა პაუზაზე → resume პაუზის დღეებს დაუმატებს",
     },
     {
       email: "new@test.com", name: "სანდრო ახალი", phone: "555000008",
       buildingId: homeBuildingId, address: `${homeBuilding.address}, სად. 2, ბ. 61`,
-      bags: 10, today: "none", history: 0, sub: null,
+      today: "none", history: 0, sub: null,
       note: "ცოცხალ კორპუსში, გამოწერის გარეშე → „გამოწერის დაწყება\"",
     },
     {
       email: "waitlist@test.com", name: "ნინო მოლოდინი", phone: "555000004",
       buildingId: waitlistBuildingId, address: `${waitlistBuilding.address}, სად. 1, ბ. 8`,
-      bags: 0, today: "none", history: 0, sub: null,
+      today: "none", history: 0, sub: null,
       note: "forming კორპუსი → მოლოდინის სია + მეზობლების რაოდენობა",
     },
     {
@@ -422,7 +416,7 @@ async function main() {
       // must show "address being checked", never the full service UI.
       email: "pending@test.com", name: "ლაშა მისამართი", phone: "555000009",
       buildingId: "", address: "ბ. 22",
-      bags: 0, today: "none", history: 0, sub: null,
+      today: "none", history: 0, sub: null,
       note: "კორპუსის გარეშე → „მისამართი მოწმდება\" + ლიდი ადმინთან",
     },
   ];
@@ -441,11 +435,6 @@ async function main() {
         db.collection("subscriptions").doc(uid),
         subscriptionDoc(c.sub.status, c.sub),
       );
-    }
-    if (c.bags > 0) {
-      await writer.set(db.collection("inventory").doc(uid), {
-        bags: c.bags, updatedAt: new Date().toISOString(), _seed: true,
-      });
     }
     await seedPickups(writer, user, {
       days: c.history ?? HISTORY_DAYS_NAMED,
@@ -498,7 +487,7 @@ async function main() {
   }
 
   // Synthetic users per building.
-  console.log("· creating users, subscriptions, inventory, pickups …");
+  console.log("· creating users, subscriptions, pickups …");
   let counts = { active: 0, paused: 0, waitlist: 0, pickups: 0 };
   for (let bi = 0; bi < BUILDINGS.length; bi++) {
     const b = BUILDINGS[bi];
@@ -508,7 +497,6 @@ async function main() {
       const u = newUser(buildingId, b.address);
       await writer.set(db.collection("users").doc(u.uid), u);
       await writer.set(db.collection("subscriptions").doc(u.uid), subscriptionDoc("active"));
-      await writer.set(db.collection("inventory").doc(u.uid), inventoryDoc());
       // Every active crowd client gets today's visit, so /staff opens on a full
       // evening route rather than a handful of rows.
       await seedPickups(writer, u, { today: "auto" });
@@ -522,7 +510,6 @@ async function main() {
         db.collection("subscriptions").doc(u.uid),
         subscriptionDoc("paused", { pausedDaysAgo }),
       );
-      await writer.set(db.collection("inventory").doc(u.uid), inventoryDoc());
       await seedPickups(writer, u, { stopDaysAgo: pausedDaysAgo });
       counts.paused++;
     }

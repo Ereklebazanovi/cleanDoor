@@ -136,12 +136,9 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // inventory/{uid} — bag balance. Client-tamper-proof: only couriers/admins
-    // may write (pickup completion decrements; admin tops up).
-    match /inventory/{uid} {
-      allow read: if isSignedIn() && (request.auth.uid == uid || isCourier() || isAdmin());
-      allow write: if isCourier() || isAdmin();
-    }
+    // inventory/{uid} was declared here until 2026-08-19. The collection is gone
+    // (see the note in src/types), and an undeclared path is denied by default,
+    // so leaving the rule behind would only keep a door open onto an empty room.
 
     // bagRequests/{autoId} — "პაკეტების მოთხოვნა". Replaced exact bag counting
     // (cancelled 2026-07-19). A user may file requests for THEMSELVES only and

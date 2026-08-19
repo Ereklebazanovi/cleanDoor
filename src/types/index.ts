@@ -148,16 +148,13 @@ export interface Subscription {
 }
 
 /**
- * `inventory/{uid}` — branded bag balance per subscriber.
- * Separate from `users/{uid}` so a user cannot inflate their own balance
- * (profile self-updates are allowed; inventory writes are courier/admin only).
+ * `inventory/{uid}` existed here until 2026-08-19: an exact bag balance per
+ * subscriber. Exact counting was cancelled on 2026-07-19 (a number that drifts
+ * from reality is worse than no number) and nothing decremented it afterwards,
+ * so it survived for a month as a figure only an admin could move and nobody
+ * had a reason to. `bagRequests` replaced it: the client says "I am running
+ * out" and somebody brings more, which is the whole feature.
  */
-export interface Inventory {
-  /** Bags currently at the customer's disposal. */
-  bags: number;
-  /** ISO timestamp of the last change. */
-  updatedAt: string;
-}
 
 /** `pickups/{autoId}` */
 export interface Pickup {

@@ -20,9 +20,7 @@ import { updateMyProfile } from "@/lib/users";
 import { subscribeSubscription } from "@/lib/subscriptions";
 import { effectiveStatus, formatPaidUntil } from "@/lib/billing";
 import { formatGeorgianMonthYear } from "@/lib/date";
-import { subscribeInventory } from "@/lib/inventory";
 import type {
-  Inventory,
   Subscription,
   SubscriptionStatus,
   UserRole,
@@ -72,7 +70,6 @@ function Account() {
   const [loadingBuilding, setLoadingBuilding] = useState(true);
   const [sub, setSub] = useState<Subscription | null>(null);
   const [loadingSub, setLoadingSub] = useState(true);
-  const [inventory, setInventory] = useState<Inventory | null>(null);
 
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -107,7 +104,6 @@ function Account() {
         },
         () => setLoadingSub(false),
       ),
-      subscribeInventory(firebaseUser.uid, setInventory),
     ];
     return () => unsubs.forEach((u) => u());
   }, [firebaseUser]);
@@ -321,11 +317,6 @@ function Account() {
                     </span>{" "}
                     თვე
                   </span>
-                  {inventory && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
-                      🛍 პაკეტები: {inventory.bags}
-                    </span>
-                  )}
                 </div>
                 <Link
                   href="/portal"

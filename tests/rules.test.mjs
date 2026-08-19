@@ -338,54 +338,27 @@ describe("isolation: one client cannot see another", () => {
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 4. Bag balance — inventory is the one number a client would want to inflate.
+// 4. Bag balance — the `inventory` collection, removed 2026-08-19.
+//
+// The rule went with it, so the path is now simply undeclared. That is a
+// stronger guarantee than the rule ever gave, and "undeclared paths stay
+// closed" already proves it at the bottom of this file. Kept as one case rather
+// than none, because deleting a collection is exactly when someone might add a
+// permissive wildcard above it by accident.
 // ─────────────────────────────────────────────────────────────────────────────
 
-describe("inventory: only staff move the bag balance", () => {
-  test("a user cannot top up their own bags", async () => {
-    await assertFails(
-      updateDoc(doc(as(ALICE), "inventory", ALICE), {
-        bags: 999,
-        updatedAt: TODAY,
-      }),
-    );
+describe("inventory is gone and stays gone", () => {
+  test("nobody can write to the collection that used to exist", async () => {
+    for (const who of [anon(), as(ALICE), as(COURIER), as(ADMIN)]) {
+      await assertFails(
+        setDoc(doc(who, "inventory", ALICE), { bags: 999, updatedAt: TODAY }),
+      );
+    }
   });
 
-  test("a user reads their own balance", async () => {
-    await assertSucceeds(getDoc(doc(as(ALICE), "inventory", ALICE)));
-  });
-
-  test("a user cannot read a neighbour's balance", async () => {
-    await assertFails(getDoc(doc(as(ALICE), "inventory", BOB)));
-  });
-
-  test("a courier updates a client's balance", async () => {
-    await assertSucceeds(
-      updateDoc(doc(as(COURIER), "inventory", ALICE), {
-        bags: 20,
-        updatedAt: TODAY,
-      }),
-    );
-  });
-
-  test("an admin tops up a client who has no balance document yet", async () => {
-    // adjustBags() uses setDoc(..., { merge: true }), which is a CREATE when
-    // the document is missing — a different rule verb from the update above.
-    await assertSucceeds(
-      setDoc(
-        doc(as(ADMIN), "inventory", GHOST),
-        { bags: 10, updatedAt: TODAY },
-        { merge: true },
-      ),
-    );
-  });
-
-  test("an admin lists every balance", async () => {
-    await assertSucceeds(getDocs(collection(as(ADMIN), "inventory")));
-  });
-
-  test("a user cannot list every balance", async () => {
-    await assertFails(getDocs(collection(as(ALICE), "inventory")));
+  test("nobody can read it either", async () => {
+    await assertFails(getDoc(doc(as(ALICE), "inventory", ALICE)));
+    await assertFails(getDocs(collection(as(ADMIN), "inventory")));
   });
 });
 

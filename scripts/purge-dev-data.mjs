@@ -62,7 +62,6 @@ const USER_SCOPED = [
   { name: "notifications", field: "userId" },
   { name: "bagRequests", field: "userId" },
   { name: "subscriptions", field: null }, // doc id IS the uid
-  { name: "inventory", field: null },
 ];
 
 /** Commits in chunks: Firestore rejects a batch over 500 outright. */
