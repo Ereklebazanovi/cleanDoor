@@ -28,18 +28,9 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import {
-  AlertTriangle,
-  Banknote,
-  CalendarClock,
-  CheckCircle2,
-  ChevronRight,
-  CloudOff,
-  Search,
-} from "lucide-react";
+import { CheckCircle2, ChevronRight, CloudOff, Search } from "lucide-react";
 import { AuthGate } from "@/components/AuthGate";
 import { PageHeading } from "@/components/app-shell/PageHeading";
-import { StatTile } from "@/components/app-shell/StatTile";
 import { subscribeUsers, type UserWithId } from "@/lib/users";
 import {
   runSubscriptionAction,
@@ -92,8 +83,6 @@ type Row = {
   left: number | null;
   buildingName: string;
   collectable: boolean;
-  /** Their last recorded payment falls in the current calendar month. */
-  paidThisMonth: boolean;
   /** Never paid, and their building is open, so they can pay today. */
   firstPayment: boolean;
 };
@@ -199,10 +188,6 @@ function Money() {
 
   const rows = useMemo<Row[]>(() => {
     const byUid = new Map(subs.map((s) => [s.uid, s]));
-    // Local calendar month on purpose: the founders think in Tbilisi months.
-    // (The daily generator keys its day in UTC, which is a different job.)
-    const now = new Date();
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
     return clients
       .map((user) => {
         const sub = byUid.get(user.uid);
@@ -220,12 +205,6 @@ function Money() {
           // their street yet. `isCollectable` draws the same line and explains
           // it at length; this is that line, for one chip.
           firstPayment: state === "none" && (building?.live ?? false),
-          // One client counted once, not one payment counted once: only the
-          // LAST payment is stored, so this answers "who has paid this month",
-          // which is the question being asked anyway.
-          paidThisMonth:
-            !!sub?.lastPaymentAt &&
-            new Date(sub.lastPaymentAt).getTime() >= monthStart,
         };
       })
       .sort(
@@ -240,15 +219,13 @@ function Money() {
     let expiring = 0;
     let first = 0;
     let active = 0;
-    let paidThisMonth = 0;
     for (const r of rows) {
       if (r.state === "past_due") pastDue++;
       if (r.state === "expiring") expiring++;
       if (r.state === "active") active++;
       if (r.firstPayment) first++;
-      if (r.paidThisMonth) paidThisMonth++;
     }
-    return { pastDue, expiring, first, active, paidThisMonth };
+    return { pastDue, expiring, first, active };
   }, [rows]);
 
   const counts: Record<Filter, number> = {
@@ -331,35 +308,22 @@ function Money() {
         </div>
       )}
 
-      <div className="grid grid-cols-3 gap-2">
-        {/* 💸 The ₾ amounts came off these tiles on 2026-09-05, and the
-            three-line disclaimer under them went with them.
+      {/* 💸 A row of three tiles stood here and was deleted on 2026-09-06.
 
-            Nothing records what actually arrived in the bank, so every total
-            was people multiplied by the standard rate: a discounted Early
-            Access month counted as a full one. The footnote said so honestly
-            and at length, which is the tell. A number that needs a paragraph
-            of apology is a number that should not be on the screen.
+          It counted lapsed, expiring and paid-this-month. Once the filters
+          below became one chip per state, two of those three numbers were
+          printed twice on one screen, a finger's width apart and in the same
+          words, and the copy on the chips could be tapped. A number shown
+          twice is not twice as visible; it is a screen a third longer.
 
-            The people-counts were always the exact part, and they are what an
-            admin acts on: three clients to chase, not 210 ₾ to chase. */}
-        <StatTile
-          icon={AlertTriangle}
-          label={BILLING_STATE.past_due.label}
-          value={totals.pastDue}
-          accent={totals.pastDue > 0 ? "danger" : undefined}
-        />
-        <StatTile
-          icon={CalendarClock}
-          label={`${BILLING_STATE.expiring.label} ${renewalNoticeDays} დღეში`}
-          value={totals.expiring}
-        />
-        <StatTile
-          icon={Banknote}
-          label="ამ თვეში გადაიხადა"
-          value={totals.paidThisMonth}
-        />
-      </div>
+          (The ₾ amounts had already gone on 2026-09-05, with the three-line
+          disclaimer that explained why they could not be trusted.)
+
+          The third tile, "ამ თვეში გადაიხადა", went with the row rather than
+          alone: it counted payments RECORDED since the first of the month,
+          which is not the same set as the people who are paid up, and two
+          almost-identical figures are worse than one. If a monthly total is
+          ever wanted again, it belongs in a report, not above a work queue. */}
 
       <div className="relative mt-4">
         <Search className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -372,24 +336,39 @@ function Money() {
       </div>
 
       <div className="mt-3 flex flex-wrap gap-2">
-        {(Object.keys(FILTER_LABEL) as Filter[]).map((f) => (
-          <button
-            key={f}
-            type="button"
-            onClick={() => setFilter(f)}
-            className={cn(
-              "min-h-9 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors",
-              filter === f
-                ? "border-transparent bg-foreground text-background"
-                : "bg-background text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {FILTER_LABEL[f]}
-            <span className="ml-1.5 font-num tabular-nums opacity-70">
-              {counts[f]}
-            </span>
-          </button>
-        ))}
+        {(Object.keys(FILTER_LABEL) as Filter[]).map((f) => {
+          /* 🔴 The one number that has to be seen without being looked for.
+             It used to be a tile with a red accent; the tiles are gone, so
+             the colour moved onto the count rather than disappearing with
+             them. Only while the chip is unselected: a selected chip is
+             already black-on-white and the red would fight it. */
+          const urgent = f === "past_due" && counts.past_due > 0;
+          return (
+            <button
+              key={f}
+              type="button"
+              onClick={() => setFilter(f)}
+              className={cn(
+                "min-h-9 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors",
+                filter === f
+                  ? "border-transparent bg-foreground text-background"
+                  : urgent
+                    ? "border-red-500/30 bg-red-500/5 text-red-600 dark:text-red-400"
+                    : "bg-background text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {FILTER_LABEL[f]}
+              <span
+                className={cn(
+                  "ml-1.5 font-num tabular-nums",
+                  filter === f || urgent ? "font-semibold" : "opacity-70",
+                )}
+              >
+                {counts[f]}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       <div className="mt-4">
