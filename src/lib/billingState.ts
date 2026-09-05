@@ -35,7 +35,7 @@ export const BILLING_STATE: Record<
 > = {
   // Lapsed first: an unpaid month is money already lost, every day it sits.
   past_due: {
-    label: "ვადაგასული",
+    label: "ვადა ამოიწურა",
     badge: "bg-red-500/15 text-red-600",
     priority: 0,
   },

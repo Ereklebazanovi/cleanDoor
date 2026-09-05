@@ -53,7 +53,7 @@ import { OfflineNotice } from "@/components/app-shell/OfflineNotice";
 const STATUS_LABEL: Record<SubscriptionStatus, string> = {
   active: "აქტიური",
   paused: "შეჩერებული",
-  past_due: "გადახდის ვადაგადაცილება",
+  past_due: "ვადა ამოიწურა",
   canceled: "გაუქმებული",
 };
 
@@ -351,7 +351,7 @@ function Portal() {
             <p className="mt-3 text-base font-semibold">
               {todayPickup.failReason
                 ? FAIL_REASON_LABEL[todayPickup.failReason]
-                : "გაუთვალისწინებელი მიზეზი"}
+                : "მიზეზი დაზუსტდება"}
             </p>
             {todayPickup.note && (
               <p className="mt-1 text-sm text-muted-foreground">
@@ -425,7 +425,7 @@ function Portal() {
               მოლოდინის სია
             </p>
             <p className="mt-3 font-heading text-2xl tracking-tight">
-              {pendingBuilding ? "მისამართი მოწმდება" : "მოლოდინის რეჟიმი"}
+              {pendingBuilding ? "მისამართი მოწმდება" : "კორპუსი ჯერ არ გახსნილა"}
             </p>
             <p className="mt-2 text-sm text-muted-foreground">
               {pendingBuilding
@@ -452,12 +452,12 @@ function Portal() {
               {sub ? "დღევანდელი განრიგი" : "სტატუსი"}
             </p>
             <p className="mt-3 font-heading text-2xl tracking-tight">
-              {sub ? "ვიზიტი მზადდება" : "გამოწერა არააქტიურია"}
+              {sub ? "ვიზიტი მზადდება" : "სერვისი ჯერ არ დაწყებულა"}
             </p>
             <p className="mt-2 text-sm text-muted-foreground">
               {sub
                 ? "დღის ვიზიტები დილით იგეგმება და აქ გამოჩნდება."
-                : "სერვისის მისაღებად, გთხოვთ გააქტიუროთ გამოწერა."}
+                : "დაიწყეთ გამოწერა და ვიზიტები მომდევნო დღიდან დაიწყება."}
             </p>
           </div>
         )}
@@ -566,17 +566,17 @@ function Portal() {
               )}
               {subStatus === "active" && !sub.cancelAtPeriodEnd && (
                 <Button variant="outline" disabled={busy} onClick={() => act("pause")}>
-                  {busy ? "…" : "შვებულება (Pause)"}
+                  {busy ? "…" : "დროებით შეჩერება"}
                 </Button>
               )}
               {subStatus === "paused" && (
                 <Button disabled={busy} onClick={() => act("resume")}>
-                  {busy ? "…" : "განახლება (Resume)"}
+                  {busy ? "…" : "სერვისის განახლება"}
                 </Button>
               )}
               {subStatus === "canceled" && (
                 <Button disabled={busy} onClick={() => act("subscribe")}>
-                  {busy ? "…" : "გამოწერის აღდგენა"}
+                  {busy ? "…" : "თვის განახლება"}
                 </Button>
               )}
 

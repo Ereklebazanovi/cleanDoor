@@ -57,7 +57,7 @@ const ROLE_LABEL: Record<UserRole, string> = {
 const STATUS_LABEL: Record<SubscriptionStatus, string> = {
   active: "აქტიური",
   paused: "შეჩერებული",
-  past_due: "ვადაგადაცილება",
+  past_due: "ვადა ამოიწურა",
   canceled: "გაუქმებული",
 };
 
@@ -260,7 +260,7 @@ function UserDetail() {
                           if (left === null) return null;
                           return left > 0
                             ? `${left} დღე`
-                            : `ვადაგადაცილება ${-left} დღე`;
+                            : `${-left} დღით ადრე ამოიწურა`;
                         })()}
                       </span>
                     </>

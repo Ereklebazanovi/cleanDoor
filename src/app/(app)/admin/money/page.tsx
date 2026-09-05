@@ -306,7 +306,7 @@ function Money() {
             admin acts on: three clients to chase, not 210 ₾ to chase. */}
         <StatTile
           icon={AlertTriangle}
-          label="ვადა გაუვიდა"
+          label="ვადა ამოიწურა"
           value={totals.pastDue}
           accent={totals.pastDue > 0 ? "danger" : undefined}
         />

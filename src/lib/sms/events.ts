@@ -101,7 +101,11 @@ export function buildEvent(e: EventInput): BuiltEvent {
       return {
         code: "rnw",
         type: "subscription",
-        inApp: `გამოწერის ვადა იწურება ${formatPaidUntil(e.paidUntil)}-ს. განაახლეთ, რომ საღამოს სიმშვიდე არ შეწყდეს.`,
+        // The last line in the product still selling an evening service.
+        // The visits moved to 10:00-12:00; this went on saying otherwise to
+        // the one person who would notice, on the message that asks them for
+        // money.
+        inApp: `გამოწერის ვადა იწურება ${formatPaidUntil(e.paidUntil)}-ს. განაახლეთ, რომ ვიზიტები არ შეწყდეს.`,
         // A nudge, not a fact about their account, so it does not force its way
         // through a block the subscriber chose to set.
         sms: `გამოწერის ვადა ${e.days} დღეში იწურება. განახლება: ${PORTAL}`,

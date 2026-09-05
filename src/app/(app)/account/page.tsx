@@ -40,7 +40,7 @@ const ROLE_LABEL: Record<UserRole, string> = {
 const STATUS_LABEL: Record<SubscriptionStatus, string> = {
   active: "აქტიური",
   paused: "შეჩერებული",
-  past_due: "გადახდის ვადაგადაცილება",
+  past_due: "ვადა ამოიწურა",
   canceled: "გაუქმებული",
 };
 
@@ -310,13 +310,7 @@ function Account() {
                       </span>
                     </span>
                   )}
-                  <span className="text-sm text-muted-foreground">
-                    გადახდილი:{" "}
-                    <span className="font-medium text-foreground tabular-nums">
-                      {sub.paidMonths}
-                    </span>{" "}
-                    თვე
-                  </span>
+
                 </div>
                 <Link
                   href="/portal"
@@ -329,8 +323,7 @@ function Account() {
             ) : (
               <div className="grid gap-3">
                 <p className="text-sm text-muted-foreground">
-                  გამოწერა არააქტიურია. სერვისის მისაღებად, გთხოვთ გააქტიუროთ
-                  თქვენი გამოწერა.
+                  სერვისი ჯერ არ დაწყებულა.
                 </p>
                 <Link
                   href="/portal"
