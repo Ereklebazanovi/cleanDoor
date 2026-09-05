@@ -23,6 +23,11 @@ import {
 } from "@/lib/pickups";
 import { getBuildings, type BuildingWithId } from "@/lib/buildings";
 import {
+  fulfilBagRequest,
+  subscribeOpenBagRequests,
+  type BagRequestWithId,
+} from "@/lib/bagRequests";
+import {
 
   walkingRouteUrl,
   MAX_ROUTE_STOPS,
@@ -96,6 +101,21 @@ function Staff() {
   // Problem-reporting panel state (one open at a time).
   const [problemId, setProblemId] = useState<string | null>(null);
   const [savingProblem, setSavingProblem] = useState(false);
+
+  /**
+   * 📦 Open package requests, so the roll can be handed over at the door.
+   *
+   * Until 2026-09-06 an admin closed these from a desk and the client was
+   * texted that a courier was on the way with them, which nobody was. The act
+   * belongs to whoever is standing at the flat, so it is here.
+   *
+   * Errors are swallowed like the buildings fetch above: the day's route is
+   * this screen's job and must render without them. The same query already
+   * runs on `/admin`, so a broken index would be visible there first.
+   */
+  const [bagRequests, setBagRequests] = useState<BagRequestWithId[]>([]);
+  const [bagBusyId, setBagBusyId] = useState<string | null>(null);
+  useEffect(() => subscribeOpenBagRequests(setBagRequests, () => {}), []);
 
   useEffect(() => {
     getBuildings().then(setBuildings).catch(() => {});
@@ -186,6 +206,24 @@ function Staff() {
     [remainingStops],
   );
 
+  /**
+   * Which of today's flats also get a roll of packages, keyed by client.
+   *
+   * Restricted to people who are actually on the route. A request from
+   * somebody with no visit today (paused, or the paid month ran out) cannot be
+   * delivered on foot, so counting it here would have the courier leave home
+   * carrying a package for a door they are not walking to. Those stay on the
+   * admin's card, which is where somebody can ring them.
+   */
+  const bagByUser = useMemo(() => {
+    const onRoute = new Set(pickups.map((p) => p.userId));
+    return new Map(
+      bagRequests
+        .filter((r) => onRoute.has(r.userId))
+        .map((r) => [r.userId, r.id] as [string, string]),
+    );
+  }, [bagRequests, pickups]);
+
   const pending = pickups.filter((p) => p.status === "pending").length;
   const done = pickups.filter((p) => p.status === "done").length;
   const failed = pickups.filter((p) => p.status === "failed").length;
@@ -208,6 +246,32 @@ function Staff() {
       );
     } finally {
       setUploadingId(null);
+    }
+  }
+
+  /**
+   * Hand the roll of packages over, and let the client know it happened.
+   *
+   * ⚠️ NOT offline-tolerant, unlike the two buttons around it. A visit is
+   * closed with a Firestore write, which the SDK keeps on disk and sends when
+   * signal returns; this one is an HTTP call to a route that spends the SMS
+   * balance, and it either lands now or not at all. So the failure is said out
+   * loud instead of being queued behind the courier's back: the request stays
+   * open, appears again tomorrow, and can be closed from anywhere with signal.
+   */
+  async function onHandOverBags(requestId: string) {
+    setBagBusyId(requestId);
+    try {
+      await fulfilBagRequest(requestId);
+      toast.success("პაკეტები ჩაბარებულია. აბონენტს შეტყობინება გაეგზავნა.");
+    } catch {
+      toast.error(
+        typeof navigator !== "undefined" && !navigator.onLine
+          ? "კავშირი არ არის. პაკეტები კავშირის აღდგენის შემდეგ მონიშნეთ."
+          : "ვერ შესრულდა. სცადეთ თავიდან.",
+      );
+    } finally {
+      setBagBusyId(null);
     }
   }
 
@@ -250,6 +314,21 @@ function Staff() {
           კავშირი არ არის. სია ბოლო ცნობილი მდგომარეობითაა. მონიშვნა
           იმუშავებს და კავშირის აღდგენისთანავე თვითონ გაიგზავნება.
         </OfflineNotice>
+      )}
+
+      {/* 📦 What to carry, said before the walk rather than at the first door.
+
+          A courier who learns about the packages when they are already in the
+          stairwell has left them at home. The count is the whole message, so
+          it sits above the day and disappears entirely on days with none. */}
+      {isToday && bagByUser.size > 0 && (
+        <div className="mb-4 rounded-lg border border-amber-500/40 bg-amber-500/5 px-3 py-2.5 text-sm">
+          📦 დასარიგებელია:{" "}
+          <span className="font-num font-semibold tabular-nums">
+            {bagByUser.size}
+          </span>{" "}
+          შეკვრა
+        </div>
       )}
 
       {/* Day progress */}
@@ -370,12 +449,20 @@ function Staff() {
           {route.map(({ buildingId, items, building }, index) => {
             const stopAddress = building?.address || building?.name || "";
             const allDone = items.every((p) => p.status !== "pending");
-            const collapsed = allDone && !expandedDone[buildingId];
+            // 📦 A finished stop still owing packages stays open. Collapsing
+            // it would hide the only button that closes the request, and the
+            // courier is standing at that door right now.
+            const owesBags =
+              isToday && items.some((p) => bagByUser.has(p.userId));
+            const collapsed =
+              allDone && !owesBags && !expandedDone[buildingId];
             const settled = items.filter((i) => i.status !== "pending").length;
             return (
               <section
                 key={buildingId}
-                className={`overflow-hidden rounded-xl border bg-card ${allDone ? "opacity-70" : ""}`}
+                className={`overflow-hidden rounded-xl border bg-card ${
+                  allDone && !owesBags ? "opacity-70" : ""
+                }`}
               >
                 {/* Stop header: which building, how far, how much is left. */}
                 <div className="flex items-center gap-2 px-3 py-2.5">
@@ -400,9 +487,18 @@ function Staff() {
                       {building?.district && (
                         <> · {DISTRICT_LABEL[building.district]}</>
                       )}
+                      {/* Which stop the packages belong to, so the count at
+                          the top of the screen has an address. */}
+                      {owesBags && (
+                        <span className="text-amber-700"> · 📦 პაკეტები</span>
+                      )}
                     </span>
                   </span>
-                  {allDone ? (
+                  {/* A stop that still owes packages keeps the navigation
+                      link rather than a collapse toggle: it cannot fold away
+                      while there is something left to hand over, so a button
+                      offering to fold it would do nothing. */}
+                  {allDone && !owesBags ? (
                     <button
                       type="button"
                       onClick={() =>
@@ -439,24 +535,53 @@ function Staff() {
                       const unit = unitOf(p.addressSnapshot, building?.address);
                       const busy = uploadingId === p.id;
 
+                      /* 📦 One deliberate tap, on the row of the flat it
+                         belongs to, and only on rows that asked for packages.
+
+                         Not folded into "აღებულია": a visit is closed at every
+                         door and packages are handed over at perhaps one, so
+                         one button doing both would report a handover that did
+                         not happen on all the others. That false report is the
+                         entire bug this replaces.
+
+                         It survives a completed visit on purpose. The tap
+                         order at a door is nobody's business but the courier's,
+                         and closing the visit first must not take the packages
+                         button away with it. */
+                      const bagRequestId = isToday
+                        ? bagByUser.get(p.userId) ?? null
+                        : null;
+                      const bagButton = bagRequestId && (
+                        <Button
+                          variant="outline"
+                          className="mt-2 h-14 w-full border-amber-500/40 bg-amber-500/5 text-base"
+                          disabled={bagBusyId === bagRequestId}
+                          onClick={() => onHandOverBags(bagRequestId)}
+                        >
+                          {bagBusyId === bagRequestId
+                            ? "…"
+                            : "პაკეტები ჩავაბარე"}
+                        </Button>
+                      );
+
                       /* A settled visit is a receipt: the flat and the time it
                          happened, nothing to act on. Kept small so the stops
                          that still need walking to stay the loudest thing. */
                       if (p.status === "done") {
                         return (
-                          <li
-                            key={p.id}
-                            className="flex items-center gap-2.5 px-3 py-2.5"
-                          >
-                            <CheckCircle2 className="size-4 shrink-0 text-emerald-600" />
-                            <span className="min-w-0 flex-1 truncate font-num text-sm tabular-nums">
-                              {unit}
-                            </span>
-                            <span className="shrink-0 font-num text-sm text-muted-foreground tabular-nums">
-                              {p.completedAt
-                                ? formatGeorgianTime(p.completedAt)
-                                : "✓"}
-                            </span>
+                          <li key={p.id} className="px-3 py-2.5">
+                            <div className="flex items-center gap-2.5">
+                              <CheckCircle2 className="size-4 shrink-0 text-emerald-600" />
+                              <span className="min-w-0 flex-1 truncate font-num text-sm tabular-nums">
+                                {unit}
+                              </span>
+                              <span className="shrink-0 font-num text-sm text-muted-foreground tabular-nums">
+                                {p.completedAt
+                                  ? formatGeorgianTime(p.completedAt)
+                                  : "✓"}
+                              </span>
+                            </div>
+                            {bagButton}
                           </li>
                         );
                       }
@@ -574,6 +699,11 @@ function Staff() {
                               </Button>
                             </div>
                           )}
+
+                          {/* Last, so the reason list stays attached to the
+                              button that opened it. On an ordinary row this
+                              still sits directly under the two big ones. */}
+                          {bagButton}
                         </li>
                       );
                     })}

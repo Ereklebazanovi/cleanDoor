@@ -16,6 +16,8 @@
 import {
   addDoc,
   collection,
+  deleteDoc,
+  doc,
   onSnapshot,
   orderBy,
   query,
@@ -74,7 +76,12 @@ export function subscribeMyBagRequests(
 }
 
 /**
- * Admin: every open request, oldest first (that is the order to serve them).
+ * Every open request, oldest first (that is the order to serve them).
+ *
+ * Read by BOTH panels since 2026-09-06, for two different questions. The
+ * courier asks "which door do I hand a roll to today" and matches these
+ * against the day's route. The admin asks "is anything stuck", which is the
+ * same list read for how long it has been sitting.
  *
  * ⚠️ Filtering on `status` while ordering by `createdAt` needs a COMPOSITE
  * index, declared in `firestore.indexes.json`. Nothing local will tell you if
@@ -101,10 +108,16 @@ export function subscribeOpenBagRequests(
 }
 
 /**
- * Admin/courier: mark a request as delivered, and tell the client.
+ * Courier: hand the roll over at the door, and tell the client.
+ *
+ * ⚠️ THE COURIER'S, since 2026-09-06, and that is the point of the whole
+ * change. An admin used to press this from a desk, which sent "the set is on
+ * its way, the courier will bring it" at a moment when nobody was carrying
+ * anything. The button now lives on `/staff`, on the row of the flat, and is
+ * pressed by the person standing at that flat.
  *
  * Goes through `/api/bags/fulfil` rather than writing directly: closing the
- * request now sends the one message the client is actually waiting for, and an
+ * request sends the one message the client is actually waiting for, and an
  * action that spends the SMS balance does not belong in a browser.
  */
 export async function fulfilBagRequest(id: string): Promise<void> {
@@ -128,4 +141,22 @@ export async function fulfilBagRequest(id: string): Promise<void> {
     };
     throw new Error(data.detail ?? data.error ?? "fulfil_failed");
   }
+}
+
+/**
+ * Admin: void a request that nobody can deliver.
+ *
+ * 🗑 The escape hatch for the queue, and deliberately a DELETE rather than a
+ * second way to close one. A client who pauses their subscription stops
+ * getting visits, so the courier never reaches their door and their request
+ * would sit open for as long as the pause lasts. An admin's card would then
+ * show a number that never clears, which is how the low-stock list before it
+ * taught everybody to ignore alerts.
+ *
+ * Straight to Firestore, unlike `fulfilBagRequest`: nothing was delivered, so
+ * there is nothing to tell the client and no SMS to spend. The rule already
+ * allowed it (`allow delete: if isAdmin()`), which is why this needs no route.
+ */
+export async function cancelBagRequest(id: string): Promise<void> {
+  await deleteDoc(doc(db, "bagRequests", id));
 }

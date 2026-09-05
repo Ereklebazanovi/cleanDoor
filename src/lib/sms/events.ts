@@ -301,11 +301,18 @@ export function buildEvent(e: EventInput): BuiltEvent {
       return {
         code: "bag",
         type: "bags",
-        inApp: "პაკეტების ახალი ნაკრები გზაშია 📦 კურიერი უახლოეს ვიზიტზე მოგიტანთ.",
-        // The client pressed a button and then heard nothing for an unknown
-        // number of days. This message is the difference between a service that
-        // answered and one that ignored them.
-        sms: "პაკეტების ახალი ნაკრები გზაშია. კურიერი მოგიტანთ.",
+        inApp: "ახალი პაკეტები მოწოდებულია.",
+        // 📦 A RECEIPT, not a promise, and that is the whole of the 2026-09-06
+        // change. It used to say the set was "on its way" and that the courier
+        // would bring it, and an admin at a desk sent it: the one thing it
+        // asserted, that somebody was carrying packages, was the one thing
+        // nobody had done. It now fires when the courier closes the request at
+        // the door, so it can only report what has already happened.
+        //
+        // The client is not left in silence in between: the portal reads
+        // "მოთხოვნა მიღებულია" from the moment they press the button, and that
+        // is what answers the question they actually asked.
+        sms: "ახალი პაკეტები მოწოდებულია.",
         key: `bag_${e.requestId}`,
         policy: "immediate",
       };

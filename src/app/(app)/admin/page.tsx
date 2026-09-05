@@ -29,7 +29,7 @@ import {
   type PickupWithId,
 } from "@/lib/pickups";
 import {
-  fulfilBagRequest,
+  cancelBagRequest,
   subscribeOpenBagRequests,
   type BagRequestWithId,
 } from "@/lib/bagRequests";
@@ -59,6 +59,21 @@ export default function AdminDashboardPage() {
       <Dashboard />
     </AuthGate>
   );
+}
+
+/**
+ * How long a package request has been sitting.
+ *
+ * The one number an admin can act on now that handing the packages over is
+ * the courier's. One or two days is the service working: the request came in
+ * after this morning's round and goes out on the next. A week means the client
+ * is getting no visits at all, and the fix for that is a phone call.
+ */
+function waitingLabel(createdAt: string): string {
+  const days = Math.floor(
+    (Date.now() - new Date(createdAt).getTime()) / 86_400_000,
+  );
+  return days < 1 ? "დღეს მოვიდა" : `${days} დღეა ელოდება`;
 }
 
 function Dashboard() {
@@ -99,16 +114,16 @@ function Dashboard() {
   useEffect(() => subscribeOpenBagRequests(setBagRequests), []);
 
   /**
-   * Which request is waiting to be confirmed. One dialog for the whole list
+   * Which request is waiting to be voided. One dialog for the whole list
    * rather than one per row, matching /admin/money: at a hundred requests that
    * would be a hundred portals mounted to confirm a single act.
    */
   const [bagTarget, setBagTarget] = useState<BagRequestWithId | null>(null);
 
-  async function onFulfilBags(id: string) {
+  async function onCancelBags(id: string) {
     try {
-      await fulfilBagRequest(id);
-      toast.success("მონიშნულია მიწოდებულად. კლიენტს SMS გაეგზავნა.");
+      await cancelBagRequest(id);
+      toast.success("მოთხოვნა გაუქმდა.");
     } catch {
       toast.error("ვერ შესრულდა. სცადეთ თავიდან.");
     }
@@ -322,7 +337,18 @@ function Dashboard() {
       {/* 🛍 Bag requests: clients who pressed the button and are waiting.
           This is the queue that replaced the automatic low-stock alert below,
           which was driven by a per-pickup countdown the founders cancelled.
-          A request is an explicit ask, so it is the reliable signal. */}
+          A request is an explicit ask, so it is the reliable signal.
+
+          ⚠️ VISIBILITY, not an action, since 2026-09-06. The button here used
+          to close a request and text the client that a courier was on the way
+          with their packages, pressed by an admin at a desk with nobody
+          carrying anything. Handing them over happens at a door, so it moved
+          to `/staff`, where the person at that door is standing.
+
+          What is left is the question an admin can actually answer: has one of
+          these been sitting too long. A request outlives the day when the
+          client has no visits to receive it on (paused, or the paid month ran
+          out), and the only cure for that is a phone call. */}
       {bagRequests.length > 0 && (
         <Card className="mt-6 border-amber-500/30">
           <CardHeader>
@@ -331,8 +357,9 @@ function Dashboard() {
               პაკეტების მოთხოვნა ({bagRequests.length})
             </CardTitle>
             <CardDescription>
-              მიაწოდეთ ახალი შეკვრა უახლოეს ვიზიტთან ერთად, შემდეგ მონიშნეთ
-              შესრულებულად.
+              შეკვრას ასისტენტი აბარებს უახლოეს ვიზიტზე და თვითონვე ნიშნავს
+              ჩაბარებულად. თუ მოთხოვნა დიდხანს ჩერდება, კლიენტს ვიზიტი არ აქვს:
+              დაურეკეთ ან გააუქმეთ.
             </CardDescription>
           </CardHeader>
           <CardContent className="grid gap-2">
@@ -350,16 +377,20 @@ function Dashboard() {
                     {r.addressSnapshot || "-"}
                   </span>
                 </Link>
-                {/* Confirmed since 2026-08-19: this button stopped being a
-                    status change and started spending money. It also sits in a
-                    dense list whose neighbouring element is a link, which on a
-                    phone is exactly where a thumb lands by accident. */}
+                <span className="shrink-0 text-xs text-muted-foreground">
+                  {waitingLabel(r.createdAt)}
+                </span>
+                {/* Quiet on purpose. It voids a request rather than completing
+                    one, so it must never look like the way to finish the job:
+                    an admin reaching for it out of habit would delete the only
+                    thing telling the courier to carry packages tomorrow. */}
                 <Button
                   size="sm"
-                  variant="outline"
+                  variant="ghost"
+                  className="shrink-0 text-muted-foreground"
                   onClick={() => setBagTarget(r)}
                 >
-                  მიწოდებულია
+                  გაუქმება
                 </Button>
               </div>
             ))}
@@ -417,25 +448,27 @@ function Dashboard() {
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>პაკეტები მიწოდებულია?</AlertDialogTitle>
+            <AlertDialogTitle>გავაუქმოთ მოთხოვნა?</AlertDialogTitle>
             <AlertDialogDescription>
               {bagTarget && (
                 <>
-                  „{userNames[bagTarget.userId] ?? "კლიენტი"}“ მიიღებს SMS-ს,
-                  რომ ნაკრები გზაშია. მოთხოვნა დაიხურება და უკან აღდგენა
-                  შეუძლებელია.
+                  „{userNames[bagTarget.userId] ?? "კლიენტი"}“-ის მოთხოვნა
+                  წაიშლება და ასისტენტს აღარ გამოუჩნდება. კლიენტს შეტყობინება
+                  არ ეგზავნება და უკან აღდგენა შეუძლებელია. გამოიყენეთ მაშინ,
+                  როცა ჩაბარება ვერ მოხერხდება: მაგალითად, კლიენტი პაუზაზეა და
+                  ვიზიტები შეჩერებული აქვს.
                 </>
               )}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>გაუქმება</AlertDialogCancel>
+            <AlertDialogCancel>არა</AlertDialogCancel>
             <AlertDialogAction
               onClick={() => {
-                if (bagTarget) void onFulfilBags(bagTarget.id);
+                if (bagTarget) void onCancelBags(bagTarget.id);
               }}
             >
-              დადასტურება
+              წაშლა
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
