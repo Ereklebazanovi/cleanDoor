@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
-  AlertTriangle,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -32,7 +31,6 @@ import { orderByDistrictAndStreet, DISTRICT_LABEL } from "@/lib/districts";
 import { formatGeorgianDate, formatGeorgianTime } from "@/lib/date";
 import type { Geo, PickupFailReason } from "@/types";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardContent } from "@/components/ui/card";
 
@@ -97,8 +95,6 @@ function Staff() {
 
   // Problem-reporting panel state (one open at a time).
   const [problemId, setProblemId] = useState<string | null>(null);
-  const [reason, setReason] = useState<PickupFailReason>("no_bag");
-  const [note, setNote] = useState("");
   const [savingProblem, setSavingProblem] = useState(false);
 
   useEffect(() => {
@@ -215,17 +211,18 @@ function Staff() {
     }
   }
 
-  function openProblem(pickupId: string) {
-    setProblemId(pickupId);
-    setReason("no_bag");
-    setNote("");
+  function openProblem(id: string) {
+    setProblemId(id);
   }
 
-  async function submitProblem(pickup: PickupWithId) {
+  async function submitProblem(
+    pickup: PickupWithId,
+    why: PickupFailReason,
+  ) {
     setSavingProblem(true);
     setError(null);
     try {
-      await markPickupFailed(pickup, reason, note);
+      await markPickupFailed(pickup, why, "");
       setProblemId(null);
       toast("პრობლემა დაფიქსირდა. აბონენტი მიზეზს უკვე ხედავს.");
     } catch (e) {
@@ -392,7 +389,10 @@ function Staff() {
                     {allDone ? <CheckCircle2 className="size-4" /> : index + 1}
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate font-medium">
+                    {/* The street, at reading size. It was `font-medium` at
+                        14px, the same weight as the counter under it, on a
+                        screen used outdoors at arm's length while walking. */}
+                    <span className="block truncate text-lg font-semibold leading-tight">
                       {buildingNames[buildingId] ?? buildingId ?? "უცნობი კორპუსი"}
                     </span>
                     <span className="font-num text-xs text-muted-foreground tabular-nums">
@@ -470,9 +470,13 @@ function Staff() {
                               button that used to crop it. */}
                           <div className="flex items-baseline gap-2">
                             {p.status === "failed" && (
-                              <XCircle className="size-4 shrink-0 self-center text-red-500" />
+                              <XCircle className="size-5 shrink-0 self-center text-red-500" />
                             )}
-                            <span className="min-w-0 flex-1 font-num text-base font-semibold tabular-nums">
+                            {/* Entrance and flat, the single thing being
+                                looked for on a landing. 24px, because at 16px
+                                it lost to the building name above it and to
+                                two buttons below. */}
+                            <span className="min-w-0 flex-1 font-num text-2xl font-bold tabular-nums">
                               {unit}
                             </span>
                           </div>
@@ -487,17 +491,18 @@ function Staff() {
                           )}
 
                           {isToday ? (
-                            /* 44px tall: this is tapped one-handed, in a
-                               stairwell, with the other hand full. */
+                            /* Two buttons, both full size, 56px tall.
+
+                               The problem one was a 44px square carrying only
+                               a warning triangle: the same target as its
+                               neighbour but a fraction of the surface, and
+                               unlabelled, on the screen where a mis-tap costs
+                               a visit. Somebody holding a phone one-handed in
+                               a stairwell should not have to aim. */
                             <div className="mt-2.5 flex gap-2">
-                              {/* Outline, not filled. A filled button per row
-                                  turned an evening's route into a wall of
-                                  nineteen black slabs; the flat number is what
-                                  the courier scans for, and it cannot compete
-                                  with that much ink. The target stays 44px. */}
                               <Button
                                 variant="outline"
-                                className="h-11 flex-1"
+                                className="h-14 flex-1 text-base"
                                 disabled={busy}
                                 onClick={() => onComplete(p)}
                               >
@@ -505,20 +510,19 @@ function Staff() {
                                   ? "…"
                                   : p.status === "failed"
                                     ? "ხელახლა"
-                                    : "შესრულდა"}
+                                    : "აღებულია"}
                               </Button>
                               {p.status === "pending" && (
                                 <Button
                                   variant="outline"
-                                  aria-label="პრობლემის დაფიქსირება"
-                                  className="size-11 shrink-0"
+                                  className="h-14 flex-1 text-base"
                                   onClick={() =>
                                     problemId === p.id
                                       ? setProblemId(null)
                                       : openProblem(p.id)
                                   }
                                 >
-                                  <AlertTriangle className="size-4 text-amber-500" />
+                                  პრობლემა
                                 </Button>
                               )}
                             </div>
@@ -528,53 +532,46 @@ function Staff() {
                             </p>
                           )}
 
-                          {/* Problem panel */}
+                          {/* Two reasons, two big buttons, nothing else.
+
+                              It was three chips and a free-text comment. The
+                              comment was never going to be typed one-handed on
+                              a landing, and "სხვა მიზეზი" recorded a failure
+                              that tells whoever reads it later nothing at all.
+
+                              The remaining two are NOT a style choice. The
+                              refund policy returns money when the company fails
+                              to deliver "for reasons attributable to it", and
+                              these are the two sides of that line: a missing
+                              package is the client's, a door that would not
+                              open is ours. One button for both would leave
+                              nothing to answer a refund claim with, and the
+                              bank reads that page. */}
                           {problemId === p.id && p.status === "pending" && isToday && (
-                            <div className="mt-3 grid gap-2 rounded-lg bg-muted/50 p-3">
-                              <div className="flex flex-wrap gap-1.5">
-                                {(
-                                  Object.entries(FAIL_REASON_LABEL) as [
-                                    PickupFailReason,
-                                    string,
-                                  ][]
-                                ).map(([value, label]) => (
-                                  <button
-                                    key={value}
-                                    type="button"
-                                    onClick={() => setReason(value)}
-                                    className={`min-h-9 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
-                                      reason === value
-                                        ? "border-transparent bg-foreground text-background"
-                                        : "bg-background text-muted-foreground hover:text-foreground"
-                                    }`}
-                                  >
-                                    {label}
-                                  </button>
-                                ))}
-                              </div>
-                              <Input
-                                placeholder="კომენტარი (არასავალდებულო)"
-                                value={note}
-                                maxLength={200}
-                                onChange={(e) => setNote(e.target.value)}
-                              />
-                              <div className="flex gap-2">
-                                <Button
-                                  variant="destructive"
-                                  className="h-11 flex-1"
-                                  disabled={savingProblem}
-                                  onClick={() => submitProblem(p)}
-                                >
-                                  {savingProblem ? "…" : "ვერ შესრულდა"}
-                                </Button>
-                                <Button
-                                  variant="ghost"
-                                  className="h-11"
-                                  onClick={() => setProblemId(null)}
-                                >
-                                  გაუქმება
-                                </Button>
-                              </div>
+                            <div className="mt-2 grid gap-2">
+                              <Button
+                                variant="outline"
+                                className="h-14 w-full justify-start text-base"
+                                disabled={savingProblem}
+                                onClick={() => submitProblem(p, "no_bag")}
+                              >
+                                {FAIL_REASON_LABEL.no_bag}
+                              </Button>
+                              <Button
+                                variant="outline"
+                                className="h-14 w-full justify-start text-base"
+                                disabled={savingProblem}
+                                onClick={() => submitProblem(p, "no_access")}
+                              >
+                                {FAIL_REASON_LABEL.no_access}
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                className="h-11 w-full"
+                                onClick={() => setProblemId(null)}
+                              >
+                                გაუქმება
+                              </Button>
                             </div>
                           )}
                         </li>
