@@ -97,3 +97,47 @@ export async function runSubscriptionAction(
   const data = (await res.json()) as { subscription: Subscription };
   return data.subscription;
 }
+
+/**
+ * Take back the last recorded payment. Admin only, enforced on the server.
+ *
+ * ⏪ Restores the subscription to exactly what it was before that payment,
+ * rather than subtracting thirty days from what it is now. Those are the same
+ * date only when the client paid early; after a lapse the payment counted
+ * thirty days from the day it was recorded, and the date it replaced is gone
+ * unless it was kept.
+ *
+ * Returns `null` when the reversal removed the subscription entirely, which
+ * is what happens to a first payment: the client goes back to having none.
+ * That is why this is not `runSubscriptionAction` with another argument.
+ */
+export async function reverseLastPayment(
+  uid: string,
+): Promise<Subscription | null> {
+  const user = auth.currentUser;
+  if (!user) throw new Error("არ ხართ ავტორიზებული.");
+
+  const token = await user.getIdToken();
+  const res = await fetch("/api/subscription", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ action: "reverse", uid }),
+  });
+
+  if (!res.ok) {
+    const data = (await res.json().catch(() => ({}))) as { error?: string };
+    // The one error worth translating: it is what a second click produces,
+    // and "nothing_to_reverse" on screen would read as a fault rather than
+    // as the guard doing its job.
+    if (data.error === "nothing_to_reverse") {
+      throw new Error("გასაუქმებელი გადახდა არ არის. ერთი ჩანაწერი ერთხელ უქმდება.");
+    }
+    throw new Error(data.error ?? "reverse_failed");
+  }
+
+  const data = (await res.json()) as { subscription: Subscription | null };
+  return data.subscription;
+}

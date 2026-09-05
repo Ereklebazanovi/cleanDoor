@@ -145,6 +145,31 @@ export interface Subscription {
    * Keeps the daily generator from re-sending the same warning every morning.
    */
   renewalNoticeFor?: string;
+  /**
+   * Everything this subscription was immediately before the last payment, so
+   * that payment can be taken back exactly.
+   *
+   * ⏪ Recording a payment is the most repeated act in the product, about a
+   * hundred a month, and until 2026-09-05 it had no undo: a wrong row clicked
+   * meant editing the database by hand. The obvious fix, subtracting thirty
+   * days, is WRONG. `nextPaidUntil` does not add thirty days to the stored date
+   * when the month had already lapsed; it counts thirty from today, and no
+   * arithmetic recovers the date it replaced. So the old values are kept rather
+   * than recomputed.
+   *
+   * Its presence is also the permission: one payment, one undo. Reversing
+   * consumes it, which is what stops a double-click erasing two months.
+   */
+  previousBilling?: {
+    /** False when there was no subscription at all; reversing deletes the doc. */
+    existed: boolean;
+    /** The whole previous document, verbatim. `null` when it did not exist. */
+    doc: Subscription | null;
+    /** ISO instant the payment being undone was recorded. */
+    at: string;
+    /** uid of whoever recorded it. */
+    by: string;
+  };
 }
 
 /**

@@ -15,7 +15,9 @@ type Action =
   | "pause"
   | "resume"
   | "cancel"
-  | "uncancel";
+  | "uncancel"
+  /** Take back the last recorded payment. Admin only. */
+  | "reverse";
 const ACTIONS: Action[] = [
   "subscribe",
   "renew",
@@ -23,6 +25,7 @@ const ACTIONS: Action[] = [
   "resume",
   "cancel",
   "uncancel",
+  "reverse",
 ];
 
 /**
@@ -110,6 +113,58 @@ export async function POST(request: Request) {
     const snap = await ref.get();
     const current = snap.exists ? (snap.data() as Subscription) : null;
 
+    // ⏪ Undo, handled before the switch because it is the one action that may
+    // DELETE the document, and a merging write cannot express removal.
+    //
+    // Restores the exact document the last payment replaced rather than
+    // subtracting a month from the current one. Those are different dates
+    // whenever the payment followed a lapse, and only one of them ever existed.
+    if (action === "reverse") {
+      // Admin-only ALWAYS, including on their own account. `byAdmin` is false
+      // when the ids match, so relying on it would leave any client able to
+      // rewrite their own billing history through this endpoint.
+      const caller = await admin.db.collection("users").doc(callerUid).get();
+      if (!caller.exists || (caller.data() as User).role !== "admin") {
+        return NextResponse.json({ error: "forbidden" }, { status: 403 });
+      }
+
+      const prev = current?.previousBilling;
+      if (!current || !prev) {
+        // Nothing recorded, or the last payment has already been taken back.
+        // This is the guard that makes a double-click harmless.
+        return NextResponse.json(
+          { error: "nothing_to_reverse" },
+          { status: 409 },
+        );
+      }
+
+      if (prev.existed && prev.doc) {
+        // `set` WITHOUT merge, on purpose: a merge would leave behind every
+        // field the payment added, including the undo record itself.
+        await ref.set(prev.doc);
+      } else {
+        // There was no subscription before this payment, so the honest
+        // restoration is no subscription. The client returns to the state a
+        // registered person has before they ever pay.
+        await ref.delete();
+      }
+
+      // In-app only. The client may already have had an SMS saying the month
+      // was paid, and a second text correcting the first is noise on top of a
+      // mistake. Whoever needs telling is told by a person.
+      try {
+        const event = buildEvent({ name: "payment_reversed", uid, at: nowISO });
+        await notifyUser(admin.db, uid, event, now);
+      } catch {
+        // The reversal itself already succeeded.
+      }
+
+      return NextResponse.json({
+        reversed: true,
+        subscription: prev.existed ? prev.doc : null,
+      });
+    }
+
     switch (action) {
       case "subscribe":
       case "renew": {
@@ -167,11 +222,33 @@ export async function POST(request: Request) {
           lastPaymentAt: nowISO,
           ...(byAdmin ? { lastPaymentBy: callerUid } : {}),
         };
+        // ⏪ What this payment is about to overwrite, kept verbatim so it can
+        // be put back. NOT recomputed on the way out: `nextPaidUntil` counts
+        // thirty days from TODAY when the month had already lapsed, so
+        // subtracting thirty afterwards lands on a date that never existed.
+        //
+        // Its presence is also the permission to undo, and reversing spends
+        // it. One payment, one undo, however many times the button is hit.
+        //
+        // The stored copy drops its OWN undo record. Keeping it would nest a
+        // payment inside a payment inside a payment, and a client renewing
+        // for two years would eventually hit Firestore's depth limit. One
+        // level is all an undo needs: the mistake being corrected is always
+        // the one just made.
+        const priorDoc = { ...(current ?? {}) } as Partial<Subscription>;
+        delete priorDoc.previousBilling;
+        const previousBilling = {
+          existed: !!current,
+          doc: current ? (priorDoc as Subscription) : null,
+          at: nowISO,
+          by: callerUid,
+        };
         // A fresh month means the previous "your month is ending" notice is
         // spent, a payment while paused lifts the pause, and paying again is
         // the plainest possible statement that the client is not leaving.
         write = {
           ...next,
+          previousBilling,
           pausedAt: FieldValue.delete(),
           renewalNoticeFor: FieldValue.delete(),
           cancelAtPeriodEnd: FieldValue.delete(),
@@ -269,7 +346,10 @@ export async function POST(request: Request) {
   // event. The first is somebody's first day and has to say when we will come;
   // the second is a receipt for a month they already understand.
   const paidUntil = next.paidUntil ?? nowISO;
-  const EVENT: Record<Action, EventInput> = {
+  // `reverse` is absent on purpose: it returned above, having written its own
+  // notification. Excluding it here keeps the compiler checking that every
+  // OTHER action still has something to say to the client.
+  const EVENT: Record<Exclude<Action, "reverse">, EventInput> = {
     subscribe: { name: "activated", uid, paidUntil },
     renew: { name: "payment", uid, paidUntil },
     pause: { name: "paused", uid, at: nowISO },

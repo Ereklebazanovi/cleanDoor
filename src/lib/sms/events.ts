@@ -52,6 +52,7 @@ export type EventInput =
   // ── Billing, from /api/subscription ────────────────────────────────────────
   | { name: "activated"; uid: string; paidUntil: string }
   | { name: "payment"; uid: string; paidUntil: string }
+  | { name: "payment_reversed"; uid: string; at: string }
   | { name: "paused"; uid: string; at: string }
   | { name: "resumed"; uid: string; paidUntil: string }
   | { name: "canceling"; uid: string; paidUntil: string }
@@ -169,6 +170,25 @@ export function buildEvent(e: EventInput): BuiltEvent {
         // A receipt for money the client has already handed over. If anything
         // in this product earns the right to pass a block, it is this.
         urgent: true,
+        policy: "immediate",
+      };
+
+    case "payment_reversed":
+      return {
+        code: "rev",
+        type: "subscription",
+        inApp:
+          "გადახდის ჩანაწერი გაუქმდა. თუ თანხა ნამდვილად გადარიცხეთ, დაგვიკავშირდით.",
+        // 🔇 In-app only, and this is the one case where silence is the kind
+        // thing. A reversal almost always means an admin clicked the wrong
+        // row, so the person about to be corrected is someone who never paid
+        // and just received a text saying they had. A second message about
+        // the first is noise stacked on a mistake; whoever genuinely needs
+        // telling gets a phone call from a human.
+        sms: null,
+        // Keyed on the instant of the reversal: two corrections on the same
+        // account are two separate events and both belong in the feed.
+        key: `rev_${e.uid}_${e.at}`,
         policy: "immediate",
       };
 
@@ -299,6 +319,7 @@ export const EVENT_NAMES: EventName[] = [
   "closed",
   "activated",
   "payment",
+  "payment_reversed",
   "paused",
   "resumed",
   "canceling",

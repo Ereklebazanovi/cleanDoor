@@ -15,6 +15,7 @@ import { AuthGate } from "@/components/AuthGate";
 import { BrandLoader } from "@/components/app-shell/BrandLoader";
 import { subscribeUser, type UserWithId } from "@/lib/users";
 import {
+  reverseLastPayment,
   runSubscriptionAction,
   subscribeSubscription,
 } from "@/lib/subscriptions";
@@ -85,6 +86,7 @@ function UserDetail() {
   const [pickups, setPickups] = useState<PickupWithId[]>([]);
   const [buildingNames, setBuildingNames] = useState<Record<string, string>>({});
   const [renewing, setRenewing] = useState(false);
+  const [reversing, setReversing] = useState(false);
 
   useEffect(() => {
     getBuildings()
@@ -138,6 +140,31 @@ function UserDetail() {
       toast.error(e instanceof Error ? e.message : "ვერ შესრულდა.");
     } finally {
       setRenewing(false);
+    }
+  }
+
+  /**
+   * ⏪ Undo the last recorded payment.
+   *
+   * Exists because recording one is the most repeated act in the product and
+   * had no undo at all: a wrong row clicked meant editing the database by
+   * hand. It restores the exact prior state rather than subtracting a month,
+   * and the server allows it once per payment, so a double-click is harmless.
+   */
+  async function onReversePayment() {
+    if (!uid) return;
+    setReversing(true);
+    try {
+      const restored = await reverseLastPayment(uid);
+      toast.success(
+        restored?.paidUntil
+          ? `გადახდა გაუქმდა. ვადა დაბრუნდა: ${formatPaidUntil(restored.paidUntil)}.`
+          : "გადახდა გაუქმდა. გამოწერა მოიხსნა.",
+      );
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "ვერ შესრულდა.");
+    } finally {
+      setReversing(false);
     }
   }
 
@@ -318,6 +345,53 @@ function UserDetail() {
                 <span className="text-xs text-muted-foreground">
                   ფული არ ბრუნდება. დარჩენილი დღეები ახალ თვეს ემატება.
                 </span>
+
+                {/* ⏪ Only while there is something to take back. The server
+                    spends the undo record on use, so this disappears by
+                    itself once the correction has been made: the button is
+                    the state, and there is nothing to keep in sync. */}
+                {sub?.previousBilling && (
+                  <AlertDialog>
+                    <AlertDialogTrigger
+                      render={
+                        <Button
+                          variant="ghost"
+                          className="h-11 text-muted-foreground"
+                          disabled={reversing}
+                        >
+                          {reversing ? "…" : "ბოლო გადახდის გაუქმება"}
+                        </Button>
+                      }
+                    />
+                    <AlertDialogContent>
+                      <AlertDialogHeader>
+                        <AlertDialogTitle>
+                          გავაუქმოთ ბოლო გადახდა?
+                        </AlertDialogTitle>
+                        <AlertDialogDescription>
+                          „{user.name}“-ის გამოწერა დაბრუნდება იმ
+                          მდგომარეობაში, რაც {formatGeorgianDate(sub.previousBilling.at)}-ს
+                          გადახდის ჩაწერამდე იყო.
+                          {sub.previousBilling.existed
+                            ? " ვადა და გადახდილი თვეები დაბრუნდება."
+                            : " გამოწერა სრულად მოიხსნება, რადგან ეს პირველი გადახდა იყო."}
+                          {" "}
+                          გამოიყენეთ მაშინ, როცა გადახდა შეცდომით ჩაიწერა.
+                          <strong className="mt-2 block font-medium">
+                            კლიენტს გადახდის SMS უკვე მიუვიდა. თუ საჭიროა,
+                            დაურეკეთ.
+                          </strong>
+                        </AlertDialogDescription>
+                      </AlertDialogHeader>
+                      <AlertDialogFooter>
+                        <AlertDialogCancel>არა</AlertDialogCancel>
+                        <AlertDialogAction onClick={onReversePayment}>
+                          გაუქმება
+                        </AlertDialogAction>
+                      </AlertDialogFooter>
+                    </AlertDialogContent>
+                  </AlertDialog>
+                )}
               </div>
             )}
           </div>

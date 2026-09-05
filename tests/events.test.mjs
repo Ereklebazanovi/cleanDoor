@@ -42,6 +42,7 @@ const WORST = {
   closed: { name: "closed", uid: UID, paidUntil: WORST_DATE },
   activated: { name: "activated", uid: UID, paidUntil: WORST_DATE },
   payment: { name: "payment", uid: UID, paidUntil: WORST_DATE },
+  payment_reversed: { name: "payment_reversed", uid: UID, at: WORST_DATE },
   paused: { name: "paused", uid: UID, at: WORST_DATE },
   resumed: { name: "resumed", uid: UID, paidUntil: WORST_DATE },
   canceling: { name: "canceling", uid: UID, paidUntil: WORST_DATE },
@@ -134,6 +135,16 @@ describe("the events that must never cost money", () => {
 
   test("somebody who chose to leave is not argued with", () => {
     assert.equal(buildEvent(WORST.closed).sms, null);
+  });
+
+  test("a correction is not announced by text", () => {
+    // A reversal almost always means an admin clicked the wrong row, so the
+    // person being corrected is somebody who never paid and has just been
+    // texted that they had. A second message about the first is noise
+    // stacked on a mistake, and the in-app note is still written.
+    const built = buildEvent(WORST.payment_reversed);
+    assert.equal(built.sms, null);
+    assert.ok(built.inApp.length > 0);
   });
 
   test("only the first failure in a run is texted", () => {

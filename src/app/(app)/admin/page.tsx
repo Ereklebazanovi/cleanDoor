@@ -111,7 +111,7 @@ function Dashboard() {
       // between them is the number of clients we believed we had warned and had
       // not, because their number was unusable or the gateway refused.
       setGenResult(
-        `✅ შეიქმნა ${created}, გამოტოვდა ${skipped}.` +
+        `✅ შეიქმნა ${created}, გამოტოვებულია ${skipped}.` +
           (expired ? ` ვადა ამოეწურა: ${expired}.` : "") +
           (reminded ? ` შეხსენება გაეგზავნა: ${reminded}.` : "") +
           (withdrawn ? ` გაუქმდა (პაუზა/ვადა): ${withdrawn}.` : "") +
