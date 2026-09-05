@@ -11,6 +11,11 @@ import {
 } from "@/lib/buildings";
 import { subscribeUsers, type UserWithId } from "@/lib/users";
 import {
+  DISTRICT_LABEL,
+  NO_DISTRICT_LABEL,
+  orderByDistrictAndStreet,
+} from "@/lib/districts";
+import {
   subscribeAllSubscriptions,
   type SubscriptionWithId,
 } from "@/lib/subscriptions";
@@ -87,12 +92,26 @@ export function BuildingsList() {
       })
       // Closed buildings first, and among them the fullest: that is the order
       // an admin reads the list in, because it is the order of the question
-      // "which one do I open next".
+      // "which one do I open next". Open ones fall back to the courier's own
+      // order, so the two screens describe the day the same way round.
       .sort((a, b) => {
         if (a.live !== b.live) return a.live ? 1 : -1;
-        return b.waiting - a.waiting || b.active - a.active;
+        if (!a.live) return b.waiting - a.waiting || b.active - a.active;
+        return 0;
       });
   }, [buildings, users, subs]);
+
+  // Applied after the open/closed split so the open half reads as a route.
+  const ordered = useMemo(
+    () =>
+      rows.filter((r) => !r.live).concat(
+        orderByDistrictAndStreet(
+          rows.filter((r) => r.live),
+          (r) => r.building,
+        ),
+      ),
+    [rows],
+  );
 
   async function onOpen(b: BuildingWithId) {
     setBusy(b.id);
@@ -128,7 +147,7 @@ export function BuildingsList() {
 
   return (
     <div className="grid gap-2">
-      {rows.map(({ building, live, waiting, active }) => (
+      {ordered.map(({ building, live, waiting, active }) => (
         <div
           key={building.id}
           className="flex flex-col gap-3 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between"
@@ -136,6 +155,12 @@ export function BuildingsList() {
           <div className="min-w-0">
             <p className="truncate font-medium">{building.name}</p>
             <p className="mt-0.5 text-sm text-muted-foreground">
+              <span className="mr-1.5">
+                {building.district
+                  ? DISTRICT_LABEL[building.district]
+                  : NO_DISTRICT_LABEL}
+                {" ·"}
+              </span>
               {live ? (
                 <>
                   ღიაა · {active} აბონენტი

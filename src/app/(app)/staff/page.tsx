@@ -24,13 +24,11 @@ import {
 } from "@/lib/pickups";
 import { getBuildings, type BuildingWithId } from "@/lib/buildings";
 import {
-  haversineKm,
-  formatDistance,
-  nearestNeighborOrder,
-  walkingKm,
+
   walkingRouteUrl,
   MAX_ROUTE_STOPS,
 } from "@/lib/routing";
+import { orderByDistrictAndStreet, DISTRICT_LABEL } from "@/lib/districts";
 import { formatGeorgianDate, formatGeorgianTime } from "@/lib/date";
 import type { Geo, PickupFailReason } from "@/types";
 import { Button } from "@/components/ui/button";
@@ -150,60 +148,42 @@ function Staff() {
     return () => unsubscribe();
   }, [day]);
 
-  // Group by building, then order stops as a nearest-neighbor walking route.
+  // Group by building, then walk them district by district and up the street.
   //
-  // Built with a plain loop rather than `.map()`: each leg is measured from the
-  // stop before it, and carrying that "previous point" through a callback meant
-  // reassigning a variable mid-render, which React's compiler rightly refuses.
-  const { route, remainingKm, remainingStops } = useMemo(() => {
+  // 🚶 This was a nearest-neighbour chain over coordinates until 2026-09-05,
+  // with a walked-distance estimate on every stop. The map that produced those
+  // coordinates is gone. What replaced it is what a person would have said out
+  // loud: do Vake, then Saburtalo, and go up the street. A courier walking the
+  // same doorways every morning knew the order by the end of week one anyway.
+  const { route, remainingStops } = useMemo(() => {
     const byBuilding = new Map<string, PickupWithId[]>();
     for (const p of pickups) {
       const arr = byBuilding.get(p.buildingId) ?? [];
       arr.push(p);
       byBuilding.set(p.buildingId, arr);
     }
-    const geoOf = (id: string) =>
-      buildings.find((b) => b.id === id)?.geo ?? null;
 
-    // Stable alphabetical base so no-geo buildings keep a sensible order.
-    const ids = [...byBuilding.keys()].sort((a, b) =>
-      (buildingNames[a] ?? a).localeCompare(buildingNames[b] ?? b),
+    const buildingOf = (id: string) => buildings.find((b) => b.id === id) ?? null;
+    const orderedIds = orderByDistrictAndStreet(
+      [...byBuilding.keys()],
+      buildingOf,
     );
-    const orderedIds = nearestNeighborOrder(ids, geoOf, courierLoc);
 
-    const stops: {
-      buildingId: string;
-      items: PickupWithId[];
-      geo: Geo | null;
-      /** Walked, not straight: see `walkingKm`. */
-      distanceKm: number | null;
-    }[] = [];
+    const stops = orderedIds.map((buildingId) => ({
+      buildingId,
+      items: byBuilding.get(buildingId)!,
+      building: buildingOf(buildingId),
+    }));
 
-    let previous: Geo | null = courierLoc;
-    let left = 0;
-    const pendingGeos: Geo[] = [];
+    // Only what is still ahead: once a stop is closed the courier is standing
+    // at it, so it does not belong in the link to the rest of the day.
+    const pendingAddresses = stops
+      .filter((st) => st.items.some((i) => i.status === "pending"))
+      .map((st) => st.building?.address || st.building?.name || "")
+      .filter(Boolean);
 
-    for (const buildingId of orderedIds) {
-      const geo = geoOf(buildingId);
-      const items = byBuilding.get(buildingId)!;
-      const straight = geo && previous ? haversineKm(previous, geo) : null;
-      const distanceKm = straight === null ? null : walkingKm(straight);
-      const unfinished = items.some((i) => i.status === "pending");
-
-      // Only what is still ahead. Once a stop is closed the courier is
-      // standing at it, so the walk they already did is not "remaining".
-      if (unfinished) {
-        if (distanceKm !== null) left += distanceKm;
-        if (geo) pendingGeos.push(geo);
-      }
-
-      stops.push({ buildingId, items, geo, distanceKm });
-      if (geo) previous = geo;
-    }
-
-    return { route: stops, remainingKm: left, remainingStops: pendingGeos };
-  }, [pickups, buildings, buildingNames, courierLoc]);
-
+    return { route: stops, remainingStops: pendingAddresses };
+  }, [pickups, buildings]);
   /** One tap that hands the whole rest of the evening to Google Maps. */
   const routeUrl = useMemo(
     () => walkingRouteUrl(remainingStops),
@@ -360,11 +340,7 @@ function Staff() {
                     ? `დარჩა ${remainingStops.length} გაჩერება`
                     : "მარშრუტი დასრულებულია"}
                 </span>
-                {remainingKm > 0 && (
-                  <span className="font-num text-sm text-muted-foreground tabular-nums">
-                    ~{formatDistance(remainingKm)}
-                  </span>
-                )}
+
               </div>
 
               {isToday && routeUrl && remainingStops.length > 1 && (
@@ -394,9 +370,8 @@ function Staff() {
               </p>
             </div>
           )}
-          {route.map(({ buildingId, items, distanceKm }, index) => {
-            const building = buildings.find((b) => b.id === buildingId);
-            const geo = building?.geo;
+          {route.map(({ buildingId, items, building }, index) => {
+            const stopAddress = building?.address || building?.name || "";
             const allDone = items.every((p) => p.status !== "pending");
             const collapsed = allDone && !expandedDone[buildingId];
             const settled = items.filter((i) => i.status !== "pending").length;
@@ -422,8 +397,8 @@ function Staff() {
                     </span>
                     <span className="font-num text-xs text-muted-foreground tabular-nums">
                       {settled}/{items.length}
-                      {distanceKm !== null && !allDone && (
-                        <> · ~{formatDistance(distanceKm)}</>
+                      {building?.district && (
+                        <> · {DISTRICT_LABEL[building.district]}</>
                       )}
                     </span>
                   </span>
@@ -441,12 +416,12 @@ function Staff() {
                       {collapsed ? "ნახვა" : "დაკეცვა"}
                     </button>
                   ) : (
-                    geo && (
+                    stopAddress && (
                       <a
                         // 🚶 Walking, explicitly. Without the mode Google plans
                         // by car, and Vake's one-way streets then send someone
                         // on foot around a block they could walk across.
-                        href={walkingRouteUrl([geo]) ?? undefined}
+                        href={walkingRouteUrl([stopAddress]) ?? undefined}
                         target="_blank"
                         rel="noreferrer"
                         aria-label="ნავიგაცია კორპუსამდე"

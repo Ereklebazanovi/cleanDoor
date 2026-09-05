@@ -1,171 +1,125 @@
 /**
- * Clean Door — the courier's route and the hand-off to Google Maps.
+ * Clean Door — the link that hands the courier's day to Google Maps.
  *
- * 🚶 The link this file guards is the only thing standing between a courier
- * and walking the wrong way. Before these tests it omitted `travelmode`, so
- * Google planned by CAR: in Vake, where most streets are one-way, that routes
- * someone on foot around a block they could have crossed. It also carried one
- * building at a time, which meant coming back into the app after every stop.
+ * 🚶 This file used to test haversine distances, a walking-detour factor and a
+ * nearest-neighbour chain. All of it went on 2026-09-05 with the map that
+ * produced the coordinates. What is left is one URL and one ordering rule, and
+ * both matter for a reason a test can state:
  *
- * The privacy assertion at the bottom matters as much as the routing ones.
- * This URL leaves our app and lands in Google's, so what it is allowed to
- * contain is a decision, not an implementation detail: building coordinates
- * only, which is what a street address already is. No name, no flat, no
- * client. If someone later adds a label "so the courier can see where they are
- * going", that test is what should stop them.
+ *   · `travelmode=walking`, because without it Google plans by car, and Vake's
+ *     one-way streets then send someone on foot around a block they could
+ *     have walked across.
+ *   · Vake first, then Saburtalo, and up the street inside each. That is how a
+ *     person would describe the day out loud.
  *
  * Run with: npm run test:routing
  */
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import {
-  haversineKm,
-  formatDistance,
-  nearestNeighborOrder,
-  walkingKm,
-  walkingRouteUrl,
-  WALKING_DETOUR,
-  MAX_ROUTE_STOPS,
-} from "@/lib/routing.ts";
+import { walkingRouteUrl, MAX_ROUTE_STOPS } from "@/lib/routing.ts";
+import { orderByDistrictAndStreet, DISTRICT_LABEL } from "@/lib/districts.ts";
 
-/** Real points in the service area, roughly 700m apart along ჭავჭავაძე. */
-const CHAVCHAVADZE = { lat: 41.7095, lng: 44.7622 };
-const VAZHA = { lat: 41.7255, lng: 44.7489 };
-const SABURTALO = { lat: 41.7331, lng: 44.7561 };
-
-describe("distance", () => {
-  test("measures the real gap between two Tbilisi points", () => {
-    const km = haversineKm(CHAVCHAVADZE, VAZHA);
-    // ~2.1km through the air. Loose bounds: this asserts the maths is not
-    // off by a factor, not that the numbers are surveyed.
-    assert.ok(km > 1.8 && km < 2.4, `expected ~2.1km, got ${km}`);
-  });
-
-  test("is symmetric and zero for the same point", () => {
-    assert.equal(haversineKm(VAZHA, VAZHA), 0);
-    assert.equal(
-      haversineKm(VAZHA, SABURTALO).toFixed(6),
-      haversineKm(SABURTALO, VAZHA).toFixed(6),
-    );
-  });
-
-  test("walking is longer than the straight line", () => {
-    // ⚠️ The correction the courier's estimate rests on. Reporting the straight
-    // line as a walk understated every evening by about a third, and they plan
-    // around that number.
-    const straight = haversineKm(CHAVCHAVADZE, VAZHA);
-    assert.ok(walkingKm(straight) > straight);
-    assert.equal(walkingKm(straight), straight * WALKING_DETOUR);
-  });
-
-  test("reads as metres under a kilometre and never as zero", () => {
-    assert.equal(formatDistance(0.35), "350 მ");
-    assert.equal(formatDistance(1.24), "1.2 კმ");
-    // A stop in the same courtyard is still a stop you walk to.
-    assert.equal(formatDistance(0.0001), "1 მ");
-  });
-});
-
-describe("stop order", () => {
-  test("starts from the courier and takes the nearest each time", () => {
-    const stops = [
-      { id: "far", geo: SABURTALO },
-      { id: "near", geo: CHAVCHAVADZE },
-      { id: "mid", geo: VAZHA },
-    ];
-    const ordered = nearestNeighborOrder(
-      stops,
-      (s) => s.geo,
-      // Standing next to the ჭავჭავაძე building.
-      { lat: 41.7096, lng: 44.7623 },
-    );
-    assert.deepEqual(
-      ordered.map((s) => s.id),
-      ["near", "mid", "far"],
-    );
-  });
-
-  test("buildings without coordinates keep their order and go last", () => {
-    // A building an admin has not placed on the map yet must not vanish from
-    // the queue: the flats in it still have to be visited.
-    const stops = [
-      { id: "unplaced-a", geo: null },
-      { id: "placed", geo: VAZHA },
-      { id: "unplaced-b", geo: null },
-    ];
-    const ordered = nearestNeighborOrder(stops, (s) => s.geo, CHAVCHAVADZE);
-    assert.deepEqual(
-      ordered.map((s) => s.id),
-      ["placed", "unplaced-a", "unplaced-b"],
-    );
-  });
-
-  test("survives having no location fix at all", () => {
-    const stops = [{ id: "a", geo: VAZHA }, { id: "b", geo: SABURTALO }];
-    const ordered = nearestNeighborOrder(stops, (s) => s.geo, null);
-    assert.equal(ordered.length, 2, "every stop must still be in the list");
-  });
-});
-
-describe("the Google Maps hand-off", () => {
-  test("always asks for walking directions", () => {
-    // 🚶 REGRESSION. The original link had no travelmode, so Google defaulted
-    // to driving.
-    const url = walkingRouteUrl([VAZHA]);
-    assert.match(url, /travelmode=walking/);
-  });
-
-  test("sends one stop as the destination, with no waypoints", () => {
-    const url = new URL(walkingRouteUrl([VAZHA]));
-    assert.equal(url.searchParams.get("destination"), "41.7255,44.7489");
-    assert.equal(url.searchParams.get("waypoints"), null);
-  });
-
-  test("sends the whole route in order: last is the destination", () => {
-    const url = new URL(
-      walkingRouteUrl([CHAVCHAVADZE, VAZHA, SABURTALO]),
-    );
-    assert.equal(url.searchParams.get("destination"), "41.7331,44.7561");
-    assert.equal(
-      url.searchParams.get("waypoints"),
-      "41.7095,44.7622|41.7255,44.7489",
-      "the earlier stops become waypoints, in order",
-    );
-  });
-
-  test("truncates rather than producing a link Google will refuse", () => {
-    const many = Array.from({ length: MAX_ROUTE_STOPS + 5 }, (_, i) => ({
-      lat: 41.71 + i / 1000,
-      lng: 44.76,
-    }));
-    const url = new URL(walkingRouteUrl(many));
-    const waypoints = url.searchParams.get("waypoints").split("|");
-    assert.equal(
-      waypoints.length + 1,
-      MAX_ROUTE_STOPS,
-      "destination plus waypoints must stay within the cap",
-    );
-  });
-
-  test("no stops means no link", () => {
-    // The button is hidden rather than pointed at an empty map.
+describe("walkingRouteUrl", () => {
+  test("nothing to walk to", () => {
     assert.equal(walkingRouteUrl([]), null);
+    assert.equal(walkingRouteUrl(["", "   "]), null);
   });
 
-  test("🔒 carries coordinates and nothing else", () => {
-    // The one assertion that is about people rather than routing. This URL
-    // leaves for Google; a client's name or flat number must never ride along.
-    const url = new URL(walkingRouteUrl([CHAVCHAVADZE, VAZHA]));
-    assert.deepEqual(
-      [...url.searchParams.keys()].sort(),
-      ["api", "destination", "travelmode", "waypoints"],
-      "an unexpected parameter here is a data leak, not a feature",
-    );
-    for (const [, value] of url.searchParams) {
-      assert.ok(
-        /^[0-9a-z.,|-]+$/i.test(value),
-        `"${value}" is not a coordinate, a mode or a flag`,
-      );
-    }
+  test("one stop is a destination with no waypoints", () => {
+    const url = walkingRouteUrl(["ყაზბეგის 15"]);
+    assert.ok(url.includes("api=1"));
+    assert.ok(url.includes("travelmode=walking"));
+    assert.ok(!url.includes("waypoints="));
+  });
+
+  test("walking mode is always present", () => {
+    // The one property worth a test of its own: losing it is invisible on the
+    // screen and wrong on the street.
+    assert.ok(walkingRouteUrl(["ა", "ბ", "გ"]).includes("travelmode=walking"));
+  });
+
+  test("the last stop is the destination, the rest are waypoints", () => {
+    const url = walkingRouteUrl(["პირველი", "მეორე", "მესამე"]);
+    assert.ok(url.includes(`destination=${encodeURIComponent("მესამე, თბილისი")}`));
+    assert.ok(url.includes(encodeURIComponent("პირველი, თბილისი")));
+    assert.ok(url.includes("%7C"), "waypoints are pipe-separated");
+  });
+
+  test("the city is appended, so a short street name is not another city's", () => {
+    assert.ok(walkingRouteUrl(["ყაზბეგის 15"]).includes(encodeURIComponent("თბილისი")));
+  });
+
+  test("more stops than Google accepts are capped, not dropped silently", () => {
+    // Google truncates an over-long route without saying so: the link opens on
+    // a walk that is missing its tail.
+    const many = Array.from({ length: MAX_ROUTE_STOPS + 5 }, (_, i) => `ქუჩა ${i}`);
+    const url = walkingRouteUrl(many);
+    const pipes = (url.match(/%7C/g) ?? []).length;
+    assert.equal(pipes, MAX_ROUTE_STOPS - 2, "one join per waypoint pair");
+  });
+
+  test("blank entries do not become empty stops", () => {
+    const url = walkingRouteUrl(["ყაზბეგის 15", "  ", "ვაჟა-ფშაველას 71"]);
+    assert.ok(!url.includes("%7C%2C"), "no waypoint made of just a comma");
+  });
+});
+
+describe("orderByDistrictAndStreet", () => {
+  const b = (district, address) => ({ district, address, name: address });
+
+  test("Vake before Saburtalo", () => {
+    const items = [b("saburtalo", "ყაზბეგის 15"), b("vake", "აბაშიძის 24")];
+    const out = orderByDistrictAndStreet(items, (x) => x);
+    assert.equal(out[0].address, "აბაშიძის 24");
+  });
+
+  test("inside a district, up the street in Georgian order", () => {
+    const items = [
+      b("vake", "ჭავჭავაძის 37"),
+      b("vake", "აბაშიძის 24"),
+      b("vake", "ვაჟა-ფშაველას 71"),
+    ];
+    const out = orderByDistrictAndStreet(items, (x) => x).map((x) => x.address);
+    // localeCompare with "ka", not code points: `<` puts these in an order no
+    // Georgian speaker would recognise.
+    assert.deepEqual(out, [
+      "აბაშიძის 24",
+      "ვაჟა-ფშაველას 71",
+      "ჭავჭავაძის 37",
+    ]);
+  });
+
+  test("a building with no district goes LAST, not first", () => {
+    // An incomplete record at the top of the route is a walk in the wrong
+    // direction before the day has started.
+    const items = [
+      b(undefined, "უბნის გარეშე"),
+      b("saburtalo", "ყაზბეგის 15"),
+      b("vake", "აბაშიძის 24"),
+    ];
+    const out = orderByDistrictAndStreet(items, (x) => x).map((x) => x.address);
+    assert.equal(out[out.length - 1], "უბნის გარეშე");
+  });
+
+  test("a stop whose building is missing keeps its place", () => {
+    // The courier still has to be told about it; dropping or promoting it are
+    // both worse than leaving it where it was.
+    const items = ["a", "b"];
+    const out = orderByDistrictAndStreet(items, () => null);
+    assert.deepEqual(out, ["a", "b"]);
+  });
+
+  test("the input array is not mutated", () => {
+    const items = [b("saburtalo", "ბ"), b("vake", "ა")];
+    const copy = [...items];
+    orderByDistrictAndStreet(items, (x) => x);
+    assert.deepEqual(items, copy);
+  });
+});
+
+describe("district labels", () => {
+  test("both districts have Georgian names", () => {
+    assert.equal(DISTRICT_LABEL.vake, "ვაკე");
+    assert.equal(DISTRICT_LABEL.saburtalo, "საბურთალო");
   });
 });

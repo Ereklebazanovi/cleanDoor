@@ -1,9 +1,11 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { AuthGate } from "@/components/AuthGate";
 import { PageHeading } from "@/components/app-shell/PageHeading";
 import { BuildingsList } from "@/components/admin/BuildingsList";
-import { BuildingsManager } from "@/components/admin/BuildingsManager";
+import { BuildingForm } from "@/components/admin/BuildingForm";
+import { subscribeBuildings, type BuildingWithId } from "@/lib/buildings";
 
 /**
  * Buildings, all of it, on one screen.
@@ -15,16 +17,25 @@ import { BuildingsManager } from "@/components/admin/BuildingsManager";
 export default function AdminBuildingsPage() {
   return (
     <AuthGate allow={["admin"]}>
-      <div className="p-4 md:p-8">
-        <PageHeading
-          title="კორპუსები"
-          description="კორპუსი იხსნება მაშინ, როცა იქ საკმარისი მეზობელი დაგროვდება. გახსნის შემდეგ ისინი მიიღებენ SMS-ს და შეძლებენ გამოწერას."
-        />
-        <BuildingsList />
-        <div className="mt-10 border-t pt-6">
-          <BuildingsManager />
-        </div>
-      </div>
+      <Buildings />
     </AuthGate>
+  );
+}
+
+function Buildings() {
+  const [buildings, setBuildings] = useState<BuildingWithId[]>([]);
+  useEffect(() => subscribeBuildings(setBuildings), []);
+
+  return (
+    <div className="p-4 md:p-8">
+      <PageHeading
+        title="კორპუსები"
+        description="კორპუსი იხსნება მაშინ, როცა იქ საკმარისი მეზობელი დაგროვდება. გახსნის შემდეგ ისინი მიიღებენ SMS-ს და შეძლებენ გამოწერას."
+      />
+      <BuildingsList />
+      <div className="mt-10 border-t pt-6">
+        <BuildingForm buildings={buildings} />
+      </div>
+    </div>
   );
 }

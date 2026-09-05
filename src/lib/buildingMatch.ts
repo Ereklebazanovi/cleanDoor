@@ -22,8 +22,6 @@
  * really are two buildings, and no rule can tell that apart from a mistake, so
  * the human decides and the machine only points.
  */
-import type { Geo } from "@/types";
-import { haversineKm } from "@/lib/routing";
 
 /**
  * Words that say what KIND of road something is. They carry no identity: a
@@ -50,6 +48,8 @@ const ROAD_WORDS = new Set([
   "st",
   "block",
 ]);
+
+import type { District } from "@/lib/districts";
 
 /** Georgian letters, used to tell an initial apart from an entrance letter. */
 const GEORGIAN = /^[Ⴀ-ჿ]+$/;
@@ -142,18 +142,14 @@ export interface DuplicateHit<T> {
   distanceM: number | null;
 }
 
-/**
- * Basically the same point. Deliberately tighter than the ~30m between two
- * entrances of one building, so a real second entrance never trips it.
- */
-const SAME_SPOT_M = 15;
-/** Close enough that a similar name is probably not a coincidence. */
-const NEARBY_M = 300;
+/* 15m and 300m thresholds stood here until 2026-09-05, for "basically the
+   same point" and "close enough that a similar name is not a coincidence".
+   They measured coordinates, which buildings no longer carry. */
 
 export const DUPLICATE_REASON_LABEL: Record<DuplicateReason, string> = {
   "same-name": "იგივე სახელი, სხვანაირად დაწერილი",
   "same-spot": "თითქმის იმავე ადგილას",
-  "similar-nearby": "მსგავსი სახელი, ახლოს",
+  "similar-nearby": "მსგავსი სახელი, იმავე უბანში",
 };
 
 /**
@@ -165,8 +161,8 @@ export const DUPLICATE_REASON_LABEL: Record<DuplicateReason, string> = {
  * in two languages. So both run, plus a weaker "similar name AND nearby" for
  * the cases where a first name is spelled out in one record and not the other.
  */
-export function findDuplicates<T extends { id: string; name: string; geo?: Geo }>(
-  candidate: { name: string; geo: Geo | null },
+export function findDuplicates<T extends { id: string; name: string; district?: District }>(
+  candidate: { name: string; district?: District },
   existing: T[],
   /** Ignored when editing a building, so it cannot match itself. */
   excludeId?: string,
@@ -180,10 +176,12 @@ export function findDuplicates<T extends { id: string; name: string; geo?: Geo }
   for (const b of existing) {
     if (b.id === excludeId) continue;
 
-    const distanceM =
-      candidate.geo && b.geo && typeof b.geo.lat === "number"
-        ? Math.round(haversineKm(candidate.geo, b.geo) * 1000)
-        : null;
+    // ⚠️ Coordinates were the second signal here until 2026-09-05: two
+    // records within a few metres of each other were almost certainly one
+    // building. The map that produced them is gone, so this is now a name
+    // check alone. It catches less, and that is the honest trade: it never
+    // blocked a save anyway, it only ever asked "did you mean this one?".
+    const distanceM = null;
 
     // Identical once road words are stripped. The strongest signal there is,
     // and it holds at any distance: the pair that started all this described
@@ -198,12 +196,20 @@ export function findDuplicates<T extends { id: string; name: string; geo?: Geo }
     const otherEntrance = entranceOf(b.name);
     if (entrance && otherEntrance && entrance !== otherEntrance) continue;
 
-    if (distanceM !== null && distanceM <= SAME_SPOT_M) {
-      hits.push({ building: b, reason: "same-spot", distanceM });
-      continue;
-    }
-
-    if (distanceM !== null && distanceM <= NEARBY_M) {
+    // 🏙️ The district stands in for distance since 2026-09-05.
+    //
+    // The rule it replaces was "similar name AND within a few hundred
+    // metres", and the point of the second half was to tell a real duplicate
+    // apart from two genuinely different streets that happen to share a word.
+    // A district does the same job at a coarser grain: same district is not
+    // proof, but different districts is proof enough of the opposite, and
+    // this check never blocked a save. It asks a question.
+    //
+    // When either side has no district we still ask, because a missing field
+    // is not evidence that they are different.
+    const sameArea =
+      !candidate.district || !b.district || candidate.district === b.district;
+    if (sameArea) {
       const otherNums = numbersIn(b.name);
       const otherWords = keyWords(b.name);
       const sharesNumber = nums.some((n) => otherNums.includes(n));

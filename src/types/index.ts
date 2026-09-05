@@ -10,6 +10,8 @@
 // Shared unions
 // ─────────────────────────────────────────────────────────────────────────────
 
+import type { District } from "@/lib/districts";
+
 /** Access level, drives role-based UI and Firestore Security Rules. */
 export type UserRole = "user" | "courier" | "admin";
 
@@ -72,7 +74,24 @@ export interface Building {
   /** Display name, e.g. "ჭავჭავაძის 37, კორპუსი B". */
   name: string;
   address: string;
-  geo: Geo;
+  /**
+   * Vake or Saburtalo. Together with the address this is the whole of what
+   * the courier's route is ordered by, since 2026-09-05.
+   *
+   * Optional because five buildings predate the field. A missing district
+   * sorts to the END of the day rather than the start: an incomplete record
+   * should not send somebody walking the wrong way first thing.
+   */
+  district?: District;
+  /**
+   * ⚠️ LEGACY. Coordinates were placed on a Leaflet map until 2026-09-05,
+   * when the map was removed: its tile provider began demanding an API key,
+   * and an admin dropping a pin could not verify what they had dropped.
+   *
+   * Nothing reads this any more. Kept on the type so the five documents that
+   * still carry it are described honestly rather than silently ignored.
+   */
+  geo?: Geo;
   /**
    * Waitlist gate. New buildings start `forming`; an admin opens them to `live`.
    * Optional for backward compatibility: legacy docs without it are treated as

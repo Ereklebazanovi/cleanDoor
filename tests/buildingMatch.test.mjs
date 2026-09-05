@@ -90,9 +90,11 @@ describe("findDuplicates: the pairs that were actually in the database", () => {
     assert.equal(hits[0].reason, "same-name");
   });
 
-  test("ჭავჭავაძის გამზ. 37, კორპ. A is caught even 1.5km away", () => {
-    // The record that proved distance alone is not enough: one of the two was
-    // mistyped, so they sit far apart while describing the same entrance.
+  test("ჭავჭავაძის გამზ. 37, კორპ. A is caught however far apart", () => {
+    // The record that proved distance alone was never enough: one of the two
+    // was mistyped, so they sat 1.5km apart while describing one entrance.
+    // The name check caught it then and still does, now that the coordinates
+    // it sat beside have been deleted along with the map.
     const hits = findDuplicates(
       { name: "ჭავჭავაძის გამზ. 37, კორპ. A", geo: CHAV_FAR },
       existing,
@@ -100,10 +102,9 @@ describe("findDuplicates: the pairs that were actually in the database", () => {
     assert.equal(hits.length, 1);
     assert.equal(hits[0].building.id, "c1");
     assert.equal(hits[0].reason, "same-name");
-    assert.ok(hits[0].distanceM > 1000);
   });
 
-  test("a bare ჭავჭავაძის 37 is caught as similar and nearby", () => {
+  test("a bare ჭავჭავაძის 37 is caught as similar, in the same district", () => {
     const hits = findDuplicates({ name: "ჭავჭავაძის 37", geo: CHAV_A }, existing);
     assert.ok(hits.length >= 1);
     assert.ok(hits.some((h) => h.building.id === "c1"));
