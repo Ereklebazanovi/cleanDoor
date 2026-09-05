@@ -35,12 +35,21 @@ export const BILLING_STATE: Record<
 > = {
   // Lapsed first: an unpaid month is money already lost, every day it sits.
   past_due: {
-    label: "ვადა ამოიწურა",
+    // 🗣 The founders' words, chosen 2026-09-06 for the filters on
+    // `/admin/money` and applied here so a chip and the badge on the row it
+    // returns cannot say the same thing twice in different words. That is the
+    // whole reason these labels live in one file.
+    //
+    // ⚠️ The CLIENT still reads "ვადა ამოიწურა" in the portal, on the account
+    // page and in the SMS catalogue. Those are a separate audience with their
+    // own maps, and rewording a text message is measured work (70 units to an
+    // SMS), so it belongs with the message-tone pass, not here.
+    label: "ვადაგასული",
     badge: "bg-red-500/15 text-red-600",
     priority: 0,
   },
   expiring: {
-    label: "ვადა იწურება",
+    label: "იწურება",
     badge: "bg-amber-500/15 text-amber-700",
     priority: 1,
   },
@@ -55,7 +64,9 @@ export const BILLING_STATE: Record<
     priority: 3,
   },
   active: {
-    label: "აქტიური",
+    // Not "აქტიური": that describes a row in a database. What an admin wants
+    // to know about this person is that their money is in.
+    label: "გადახდილი",
     badge: "bg-emerald-500/15 text-emerald-700",
     priority: 4,
   },

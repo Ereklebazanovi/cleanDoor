@@ -94,20 +94,32 @@ type Row = {
   collectable: boolean;
   /** Their last recorded payment falls in the current calendar month. */
   paidThisMonth: boolean;
+  /** Never paid, and their building is open, so they can pay today. */
+  firstPayment: boolean;
 };
 
-type Filter = "queue" | "past_due" | "expiring" | "paid" | "all";
+/**
+ * The five chips, in the order a subscriber passes through them.
+ *
+ * 🧭 Set by the founders on 2026-09-06, and the shape is the point. What was
+ * here before was "გადასახდელი", a UNION of everyone who owed anything, sitting
+ * next to "ვადა ამოიწურა", which was one third of it. Two chips read alike,
+ * one contained the other, and their counts disagreed for a reason nobody
+ * could see. So the union is gone and each chip is now exactly one state:
+ * a person appears under one of them, never two.
+ *
+ * The chip an admin cannot find anybody in is therefore a real answer, not a
+ * filtering accident.
+ */
+type Filter = "first" | "past_due" | "expiring" | "paid" | "all";
 
 const FILTER_LABEL: Record<Filter, string> = {
-  queue: "გადასახდელი",
+  // Registered, their building is open, and no payment has ever been recorded.
+  first: "პირველი გადახდა",
   past_due: BILLING_STATE.past_due.label,
   expiring: BILLING_STATE.expiring.label,
-  // 💵 Added 2026-09-06. The tile above has counted "paid this month" since
-  // this screen was built, and it was the one number with no list behind it:
-  // an admin could see that eleven people had paid and had no way to find out
-  // which eleven. It is also the only chip that answers "am I finished",
-  // which is the question actually being asked at the end of a morning.
-  paid: "გადახდილი",
+  // Paid up and not near the end: the people nothing has to be done about.
+  paid: BILLING_STATE.active.label,
   all: "ყველა",
 };
 
@@ -138,7 +150,16 @@ function Money() {
   const [error, setError] = useState<string | null>(null);
   const [fromCache, setFromCache] = useState(false);
   const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState<Filter>("queue");
+  /**
+   * Opens on everyone, and that is a change of 2026-09-06.
+   *
+   * It used to open on the collection queue, which was the right default while
+   * one chip held everybody who owed anything. Now that each chip is a single
+   * state, any of them as a default would HIDE two thirds of the work behind a
+   * tap. "ყველა" hides nothing, and the list is sorted worst-first, so the
+   * people to chase are still the first thing under the thumb.
+   */
+  const [filter, setFilter] = useState<Filter>("all");
   const [target, setTarget] = useState<Row | null>(null);
   const [busyUid, setBusyUid] = useState<string | null>(null);
 
@@ -194,6 +215,11 @@ function Money() {
           left: sub ? daysLeft(sub) : null,
           buildingName: building?.name ?? "კორპუსის გარეშე",
           collectable: isCollectable(state, building?.live ?? false),
+          // A subscription-less account in a `forming` building is a
+          // WAITLISTER, not a first payment waiting to be taken: nobody walks
+          // their street yet. `isCollectable` draws the same line and explains
+          // it at length; this is that line, for one chip.
+          firstPayment: state === "none" && (building?.live ?? false),
           // One client counted once, not one payment counted once: only the
           // LAST payment is stored, so this answers "who has paid this month",
           // which is the question being asked anyway.
@@ -212,35 +238,34 @@ function Money() {
   const totals = useMemo(() => {
     let pastDue = 0;
     let expiring = 0;
-    let queue = 0;
+    let first = 0;
+    let active = 0;
     let paidThisMonth = 0;
     for (const r of rows) {
       if (r.state === "past_due") pastDue++;
       if (r.state === "expiring") expiring++;
-      if (r.collectable) queue++;
+      if (r.state === "active") active++;
+      if (r.firstPayment) first++;
       if (r.paidThisMonth) paidThisMonth++;
     }
-    return { pastDue, expiring, queue, paidThisMonth };
+    return { pastDue, expiring, first, active, paidThisMonth };
   }, [rows]);
 
   const counts: Record<Filter, number> = {
-    queue: totals.queue,
+    first: totals.first,
     past_due: totals.pastDue,
     expiring: totals.expiring,
-    // Deliberately the same number as the tile above it. Two figures on one
-    // screen counting the same people by different rules is how an admin
-    // stops trusting either.
-    paid: totals.paidThisMonth,
+    paid: totals.active,
     all: rows.length,
   };
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return rows.filter((r) => {
-      if (filter === "queue" && !r.collectable) return false;
+      if (filter === "first" && !r.firstPayment) return false;
       if (filter === "past_due" && r.state !== "past_due") return false;
       if (filter === "expiring" && r.state !== "expiring") return false;
-      if (filter === "paid" && !r.paidThisMonth) return false;
+      if (filter === "paid" && r.state !== "active") return false;
       if (!q) return true;
       return (
         r.user.name.toLowerCase().includes(q) ||
@@ -320,13 +345,13 @@ function Money() {
             admin acts on: three clients to chase, not 210 ₾ to chase. */}
         <StatTile
           icon={AlertTriangle}
-          label="ვადა ამოიწურა"
+          label={BILLING_STATE.past_due.label}
           value={totals.pastDue}
           accent={totals.pastDue > 0 ? "danger" : undefined}
         />
         <StatTile
           icon={CalendarClock}
-          label={`ვადა იწურება ${renewalNoticeDays} დღეში`}
+          label={`${BILLING_STATE.expiring.label} ${renewalNoticeDays} დღეში`}
           value={totals.expiring}
         />
         <StatTile
@@ -525,7 +550,7 @@ function EmptyState({
   }
   // An empty queue is the good outcome, so it is worth saying plainly rather
   // than showing the same grey "nothing here" as a failed search.
-  if (filter === "queue" || filter === "past_due") {
+  if (filter === "past_due") {
     return (
       <div className="grid place-items-center gap-2 py-10 text-center">
         <CheckCircle2 className="size-6 text-emerald-600" />
@@ -536,10 +561,27 @@ function EmptyState({
       </div>
     );
   }
+  // Each of the remaining chips is one state, so "nobody here" means something
+  // specific every time. A single grey sentence for all of them would throw
+  // away the one thing the new filters were built to say.
+  if (filter === "first") {
+    return (
+      <p className="py-8 text-center text-sm text-muted-foreground">
+        ახალი კლიენტი, ვისაც პირველი გადახდა აკლია, არ არის.
+      </p>
+    );
+  }
+  if (filter === "expiring") {
+    return (
+      <p className="py-8 text-center text-sm text-muted-foreground">
+        უახლოეს დღეებში ვადა არავის ეწურება.
+      </p>
+    );
+  }
   if (filter === "paid") {
     return (
       <p className="py-8 text-center text-sm text-muted-foreground">
-        ამ თვეში გადახდა ჯერ არავის ჩაწერია.
+        გადახდილი გამოწერა ჯერ არავის აქვს.
       </p>
     );
   }
