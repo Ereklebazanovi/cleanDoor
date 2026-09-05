@@ -280,16 +280,6 @@ function Portal() {
 
   const waitlisted = !buildingLive && !(subStatus === "active");
 
-  /**
-   * Whether the status card at the top is already the "month ran out" card.
-   *
-   * It carries its own renew button, and the subscription card below carries
-   * one too, so without this the screen offers the same filled action twice and
-   * the eye has to pick. One primary action per screen: the card that owns the
-   * moment keeps the button, the other one steps back.
-   */
-  const expiryCardShown =
-    !loadingPickups && !loadingSub && !todayPickup && subStatus === "past_due";
 
   // Social proof: once we know the user is on a waitlist, fetch how many
   // neighbours have registered to the same building (server-computed, since
@@ -409,13 +399,12 @@ function Portal() {
                 ? `სერვისი აქტიური იყო ${formatPaidUntil(sub.paidUntil)}-მდე. განაახლეთ თვე და ვიზიტები მომდევნო დღიდან გაგრძელდება.`
                 : "განაახლეთ თვე და ვიზიტები მომდევნო დღიდან გაგრძელდება."}
             </p>
-            <Button
-              className="mt-4"
-              disabled={busy}
-              onClick={() => act("renew")}
-            >
-              {busy ? "…" : "თვის განახლება"}
-            </Button>
+            {/* ⏳ No self-service renewal while nothing can charge a card.
+                The button granted a free month; see the note in
+                /api/subscription. It returns when TBC does. */}
+            <p className="mt-4 text-sm text-muted-foreground">
+              განახლებისთვის დაგვიკავშირდით. ბარათით გადახდა მალე ჩაირთვება.
+            </p>
           </div>
         ) : waitlisted ? (
           /* მოლოდინის სია: კორპუსი ჯერ არ გახსნილა */
@@ -539,11 +528,7 @@ function Portal() {
                 </p>
               )}
 
-              {(endingSoon || (subStatus === "past_due" && !expiryCardShown)) && (
-                <Button disabled={busy} onClick={() => act("renew")}>
-                  {busy ? "…" : "თვის განახლება"}
-                </Button>
-              )}
+
 
               {/* Bags: a button, not a balance.
                   Exact counting was cancelled on 2026-07-19 because the number
@@ -574,11 +559,7 @@ function Portal() {
                   {busy ? "…" : "სერვისის განახლება"}
                 </Button>
               )}
-              {subStatus === "canceled" && (
-                <Button disabled={busy} onClick={() => act("subscribe")}>
-                  {busy ? "…" : "თვის განახლება"}
-                </Button>
-              )}
+
 
               {/* Leaving.
                   A product that hides the exit is not premium, it is sticky,
@@ -626,13 +607,18 @@ function Portal() {
             </>
           ) : waitlisted ? (
             <div className="rounded-md bg-primary/10 px-3 py-2.5 text-sm text-foreground">
-              თქვენი მისამართი ამჟამად მოლოდინის რეჟიმშია. სერვისის გააქტიურების შემდეგ
-              აქ შეძლებთ გამოწერის დაწყებას.
+              თქვენი მისამართი ამჟამად მოლოდინის რეჟიმშია. კორპუსის
+              გააქტიურებისთანავე შეტყობინებას მიიღებთ.
             </div>
           ) : (
-            <Button disabled={busy} onClick={() => act("subscribe")}>
-              {busy ? "…" : "გამოწერის დაწყება"}
-            </Button>
+            /* ⏳ Early Access: the building is open but the bank is not.
+               This said "გამოწერის დაწყება" and did exactly that, for free.
+               Saying so plainly is better than a button that lies, and the
+               person is already on a list somebody is working through. */
+            <div className="rounded-md bg-primary/10 px-3 py-2.5 text-sm text-foreground">
+              თქვენი კორპუსი გაიხსნა. ბარათით გადახდა მალე ჩაირთვება და
+              შეტყობინებას მიიღებთ.
+            </div>
           )}
           {error && <p className="text-sm text-destructive">{error}</p>}
         </div>

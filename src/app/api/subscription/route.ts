@@ -168,6 +168,24 @@ export async function POST(request: Request) {
     switch (action) {
       case "subscribe":
       case "renew": {
+        // 💳 Admin only, until the bank can take a card.
+        //
+        // These two actions grant a paid month, and under Plan B nothing
+        // charges anybody: the money arrives outside the app and a human
+        // records it. A client calling this for themselves therefore gave
+        // themselves thirty free days, an SMS saying we would arrive
+        // tomorrow, and a place on the courier's route. That is exactly
+        // what happened during the 2026-09-05 walkthrough.
+        //
+        // The portal no longer offers the button, but the endpoint is
+        // reachable without it and billing state must never depend on the
+        // client having behaved.
+        //
+        // ⏳ When TBC is live this reopens to the client, because by then
+        // the bank will have taken the money before this line is reached.
+        if (!byAdmin) {
+          return NextResponse.json({ error: "admin_only" }, { status: 403 });
+        }
         if (action === "renew" && !current) {
           return NextResponse.json(
             { error: "no_subscription" },
