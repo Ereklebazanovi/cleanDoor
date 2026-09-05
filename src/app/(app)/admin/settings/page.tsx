@@ -54,7 +54,18 @@ type SettingKey = keyof AppSettings;
 
 /** Rendered in this order. Driven by the bounds table so a setting added there
  *  appears here without a second list to keep in step. */
-const SETTING_KEYS = Object.keys(SETTINGS_BOUNDS) as SettingKey[];
+/**
+ * The settings a founder is actually shown.
+ *
+ * ⚠️ Not every key in `SETTINGS_BOUNDS`. `viable` was the density threshold,
+ * and the screen it decided things on was deleted on 2026-09-05; the number
+ * now changes nothing while still inviting somebody to tune it, which is the
+ * worst kind of control. It stays in the data model, where `coerceSettings`
+ * keeps clamping whatever is stored, and off the screen, where it lies.
+ */
+const SETTING_KEYS = (Object.keys(SETTINGS_BOUNDS) as SettingKey[]).filter(
+  (k) => k !== "viable",
+);
 
 export default function AdminSettingsPage() {
   return (

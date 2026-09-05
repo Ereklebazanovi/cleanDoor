@@ -14,9 +14,14 @@
  *
  * Kept in one file so the pins, the legend and the table cannot drift apart.
  */
-import type { Health } from "@/lib/density";
-
-export type PinTone = Health;
+/**
+ * ⚠️ Declared here since 2026-09-05 rather than imported from `@/lib/density`,
+ * which was deleted with the density map. The five states no longer appear on
+ * any screen an admin reads; they survive only as pin colours on the picker
+ * used to place a new building, where they are decoration rather than a
+ * verdict. Left alone rather than unpicked a fortnight before launch.
+ */
+export type PinTone = "healthy" | "loss" | "ready" | "forming" | "empty";
 
 export const TONE_ORDER: PinTone[] = [
   "healthy",

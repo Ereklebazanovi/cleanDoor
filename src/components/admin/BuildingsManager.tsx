@@ -5,7 +5,6 @@ import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Building2, MapPin, TriangleAlert } from "lucide-react";
 import { BuildingMap, type MapBuilding } from "@/components/map/BuildingMap";
-import { MapLegend } from "@/components/map/MapLegend";
 import { usableGeo } from "@/lib/geo";
 import {
   findDuplicates,
@@ -237,9 +236,9 @@ export function BuildingsManager() {
         <CardHeader>
           <CardTitle className="text-lg">ახალი კორპუსი</CardTitle>
           <CardDescription>
-            ახალი კორპუსი ემატება „მოლოდინის რეჟიმში“. მისი გააქტიურება ხდება
-            „სიმჭიდროვის“ გვერდიდან. მდებარეობა რუკაზე მოინიშნება: სწორედ ის
-            აჯგუფებს მეზობლებს და წყვეტს, ლოკაცია გასახსნელად მზადაა თუ არა.
+            ახალი კორპუსი ემატება დახურულ რეჟიმში: მაცხოვრებლები ჯერ მოლოდინის
+            სიაში ჩადგებიან. გახსნა ზემოთ, სიიდან ხდება. რუკაზე მონიშვნა
+            კურიერს მარშრუტის დალაგებაში ეხმარება.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -278,7 +277,6 @@ export function BuildingsManager() {
                   draft={point}
                 />
               </div>
-              <MapLegend tones={["healthy", "forming"]} withDraft />
               <p className="text-xs text-muted-foreground">
                 {point ? (
                   <span className="tabular-nums">

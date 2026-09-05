@@ -6,7 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   Banknote,
   Building2,
-  Gauge,
+
   History,
   House,
   Inbox,
@@ -34,7 +34,6 @@ const NAV: Record<UserRole, NavItem[]> = {
     // the month, and until TBC calls the webhook it is the only way money
     // enters the system.
     { href: "/admin/money", label: "ფული", icon: Banknote },
-    { href: "/admin/density", label: "სიმჭიდროვე", icon: Gauge },
     { href: "/admin/buildings", label: "კორპუსები", icon: Building2 },
     { href: "/admin/users", label: "აბონენტები", icon: Users },
     { href: "/admin/leads", label: "ადრეული წვდომა", icon: Inbox },

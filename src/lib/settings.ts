@@ -31,7 +31,7 @@ export interface AppSettings {
   /**
    * How many serviced homes justify sending an assistant to a building every
    * evening. Drives the density map, the "open it" verdict and the progress
-   * bars. See `@/lib/density`.
+   * bars, until that screen was deleted on 2026-09-05.
    */
   viable: number;
   /**
@@ -62,6 +62,13 @@ export const DEFAULT_SETTINGS: AppSettings = {
  * The range each setting is allowed to take, and why it stops where it does.
  *
  * Bounds rather than free numbers because the panel is aimed at people who do
+ * ⚠️ `viable` is no longer shown at /admin/settings. The density map it drove
+ * was deleted on 2026-09-05, so the number decided nothing while still
+ * inviting a founder to tune it. The field stays in the model rather than
+ * being ripped out a fortnight before launch, and `coerceSettings` keeps
+ * clamping it, so a stored value can neither break a screen nor surprise
+ * anyone who opens the document.
+ *
  * not read stack traces. A `viable` of 0 marks every empty building "ready to
  * open"; a `renewalNoticeDays` larger than the cycle warns every client every
  * day from the moment they pay. Both are typos, not decisions, and the app
