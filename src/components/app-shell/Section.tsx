@@ -34,7 +34,19 @@ export function Section({
   return (
     <section className={cn("mt-8", className)}>
       <div className="flex items-baseline justify-between gap-3 border-t pt-3">
-        <h2 className="font-plate text-[0.7rem] tracking-[0.18em] text-muted-foreground">
+        {/* 🔤 Plain and readable since 2026-09-05.
+
+            This was `font-plate` at 11px with 0.18em of letter-spacing:
+            BPG Nino Mtavruli, the engraved-plate face, in Georgian
+            majuscule. On the landing page that is the brand. Here it was
+            the heading of every section of every screen in all three
+            roles, set smaller than the body text it introduced and spaced
+            far enough apart to have to be spelled out.
+
+            An internal tool is opened tired, on a phone, to get something
+            done. It should be dull and legible, and the brand stays where
+            somebody is deciding whether to buy. */}
+        <h2 className="text-sm font-semibold text-foreground">
           {title}
         </h2>
         {action}

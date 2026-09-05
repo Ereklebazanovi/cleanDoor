@@ -94,7 +94,7 @@ function Leads() {
             <div className="overflow-x-auto">
               <Table>
                 <TableHeader>
-                  <TableRow className="[&>th]:text-xs [&>th]:font-medium [&>th]:uppercase [&>th]:tracking-wider [&>th]:text-muted-foreground">
+                  <TableRow className="[&>th]:text-sm [&>th]:font-medium [&>th]:text-muted-foreground">
                     <TableHead className="w-0">#</TableHead>
                     <TableHead>სახელი</TableHead>
                     <TableHead>ელ. ფოსტა</TableHead>

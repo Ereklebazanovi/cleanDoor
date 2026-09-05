@@ -326,7 +326,7 @@ function Portal() {
         ) : todayPickup?.status === "done" ? (
           /* შესრულდა: მელნის ბარათი, ლაიმის აქცენტი, დრო არის გმირი */
           <div className="bg-foreground p-7 text-background">
-            <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-background/60">
+            <p className="flex items-center gap-2 text-sm font-medium text-background/60">
               <CheckCircle2 className="size-4 text-brass-ink" />
               ვიზიტი შესრულებულია
             </p>
@@ -344,7 +344,7 @@ function Portal() {
         ) : todayPickup?.status === "failed" ? (
           /* ვერ შესრულდა: პრობლემა + გეგმა, არა განგაში */
           <div className="border-l-4 border-l-red-500 bg-card p-7">
-            <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-red-600 dark:text-red-400">
+            <p className="flex items-center gap-2 text-sm font-medium text-red-600 dark:text-red-400">
               <XCircle className="size-4" />
               დღეს ვიზიტი ვერ შესრულდა
             </p>
@@ -365,7 +365,7 @@ function Portal() {
         ) : todayPickup ? (
           /* მოლოდინში: მშვიდი + ცოცხალი პულსი */
           <div className="bg-card p-7">
-            <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+            <p className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
               <span className="relative flex size-2.5">
                 <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-75" />
                 <span className="relative inline-flex size-2.5 rounded-full bg-primary" />
@@ -382,7 +382,7 @@ function Portal() {
           </div>
         ) : subStatus === "paused" ? (
           <div className="bg-card p-7">
-            <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+            <p className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
               <Moon className="size-4" />
               პაუზა
             </p>
@@ -397,7 +397,7 @@ function Portal() {
         ) : subStatus === "past_due" ? (
           /* ვადა ამოიწურა: ფაქტი და ერთი გამოსავალი, არა საყვედური */
           <div className="bg-card p-7">
-            <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+            <p className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
               <CalendarClock className="size-4" />
               გამოწერის ვადა
             </p>
@@ -420,7 +420,7 @@ function Portal() {
         ) : waitlisted ? (
           /* მოლოდინის სია: კორპუსი ჯერ არ გახსნილა */
           <div className="bg-card p-7">
-            <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+            <p className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
               <Hourglass className="size-4 text-primary" />
               მოლოდინის სია
             </p>
@@ -447,7 +447,7 @@ function Portal() {
           </div>
         ) : (
           <div className="bg-card p-7">
-            <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+            <p className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
               <PackageOpen className="size-4" />
               {sub ? "დღევანდელი განრიგი" : "სტატუსი"}
             </p>

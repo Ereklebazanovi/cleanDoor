@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import {
@@ -14,8 +14,14 @@ import { AuthGate } from "@/components/AuthGate";
 import { PageHeading } from "@/components/app-shell/PageHeading";
 import { StatTile } from "@/components/app-shell/StatTile";
 import { useAuth } from "@/context/AuthContext";
-import { subscribeBuildings } from "@/lib/buildings";
-import { subscribeUsers } from "@/lib/users";
+import { subscribeBuildings, isBuildingLive } from "@/lib/buildings";
+import {
+  subscribeAllSubscriptions,
+  type SubscriptionWithId,
+} from "@/lib/subscriptions";
+import { billingStateOf, isCollectable } from "@/lib/billingState";
+import { useSettings } from "@/context/SettingsContext";
+import { subscribeUsers, type UserWithId } from "@/lib/users";
 import {
   subscribeTodayPickups,
   generateTodayPickups,
@@ -57,19 +63,32 @@ export default function AdminDashboardPage() {
 
 function Dashboard() {
   const { profile } = useAuth();
-  const [buildings, setBuildings] = useState(0);
+  const { renewalNoticeDays } = useSettings();
+  const [buildingList, setBuildingList] = useState<
+    { id: string; name: string; live: boolean }[]
+  >([]);
+  const [clients, setClients] = useState<UserWithId[]>([]);
+  const [subs, setSubs] = useState<SubscriptionWithId[]>([]);
   const [userNames, setUserNames] = useState<Record<string, string>>({});
-  const [userCount, setUserCount] = useState(0);
   const [todayPickups, setTodayPickups] = useState<PickupWithId[]>([]);
   const [genBusy, setGenBusy] = useState(false);
   const [genResult, setGenResult] = useState<string | null>(null);
 
-  useEffect(() => subscribeBuildings((l) => setBuildings(l.length)), []);
+  useEffect(
+    () =>
+      subscribeBuildings((l) =>
+        setBuildingList(
+          l.map((b) => ({ id: b.id, name: b.name, live: isBuildingLive(b) })),
+        ),
+      ),
+    [],
+  );
+  useEffect(() => subscribeAllSubscriptions((l) => setSubs(l)), []);
   useEffect(
     () =>
       subscribeUsers((l) => {
         // The tile counts clients only; staff accounts are not "customers".
-        setUserCount(l.filter((u) => u.role === "user").length);
+        setClients(l.filter((u) => u.role === "user"));
         setUserNames(Object.fromEntries(l.map((u) => [u.uid, u.name])));
       }),
     [],
@@ -94,6 +113,44 @@ function Dashboard() {
       toast.error("ვერ შესრულდა. სცადეთ თავიდან.");
     }
   }
+
+  /**
+   * The whole of an admin's daily work, as three numbers.
+   *
+   * 🧭 The dashboard showed state: five buildings, three clients, 0/0 visits.
+   * All true, none of it an instruction, and a founder who opened it had to
+   * work out what any of it asked of them. These are the only three things
+   * anybody does in this panel, so they are what it opens with.
+   */
+  const todo = useMemo(() => {
+    const byUid = new Map(subs.map((s) => [s.uid, s]));
+    const live = new Set(buildingList.filter((b) => b.live).map((b) => b.id));
+
+    let toCollect = 0;
+    // Waiting neighbours per CLOSED building: the number that decides whether
+    // opening it is worth a courier's walk.
+    const waiting = new Map<string, number>();
+    for (const u of clients) {
+      const sub = byUid.get(u.uid);
+      const state = billingStateOf(sub, { noticeDays: renewalNoticeDays });
+      if (isCollectable(state, live.has(u.buildingId))) toCollect++;
+      if (u.buildingId && !live.has(u.buildingId)) {
+        waiting.set(u.buildingId, (waiting.get(u.buildingId) ?? 0) + 1);
+      }
+    }
+
+    const fullest = [...waiting.entries()].sort((a, b) => b[1] - a[1])[0];
+    return {
+      toCollect,
+      building: fullest
+        ? {
+            name:
+              buildingList.find((b) => b.id === fullest[0])?.name ?? "კორპუსი",
+            waiting: fullest[1],
+          }
+        : null,
+    };
+  }, [clients, subs, buildingList, renewalNoticeDays]);
 
   const done = todayPickups.filter((p) => p.status === "done").length;
   const failedToday = todayPickups.filter((p) => p.status === "failed");
@@ -145,12 +202,68 @@ function Dashboard() {
         description={profile ? `მოგესალმებით, ${profile.name}` : undefined}
       />
 
+      {/* 🧭 What to do now, before any numbers.
+
+          Each row is a job, a count and a link to the screen that finishes
+          it. When there is nothing, it says so in one sentence instead of
+          leaving three zeroes to be interpreted. */}
+      <div className="mb-6 grid gap-2">
+        {todo.toCollect === 0 && !todo.building && failedToday.length === 0 ? (
+          <p className="rounded-lg border bg-card px-4 py-4 text-sm text-muted-foreground">
+            დღეს გასაკეთებელი არაფერია.
+          </p>
+        ) : (
+          <>
+            {todo.toCollect > 0 && (
+              <Link
+                href="/admin/money"
+                className="flex items-center justify-between gap-3 rounded-lg border bg-card px-4 py-3.5 transition-colors hover:bg-muted/50"
+              >
+                <span className="text-sm">
+                  <span className="font-num text-lg font-semibold tabular-nums">
+                    {todo.toCollect}
+                  </span>{" "}
+                  კლიენტს გადახდა არ აქვს ჩაწერილი
+                </span>
+                <span className="shrink-0 text-sm text-muted-foreground">ფული</span>
+              </Link>
+            )}
+            {todo.building && (
+              <Link
+                href="/admin/buildings"
+                className="flex items-center justify-between gap-3 rounded-lg border bg-card px-4 py-3.5 transition-colors hover:bg-muted/50"
+              >
+                <span className="min-w-0 text-sm">
+                  „{todo.building.name}“-ში{" "}
+                  <span className="font-num font-semibold tabular-nums">
+                    {todo.building.waiting}
+                  </span>{" "}
+                  მეზობელი ელოდება
+                </span>
+                <span className="shrink-0 text-sm text-muted-foreground">
+                  კორპუსები
+                </span>
+              </Link>
+            )}
+            {failedToday.length > 0 && (
+              <p className="rounded-lg border border-red-500/30 bg-red-500/5 px-4 py-3.5 text-sm">
+                დღეს{" "}
+                <span className="font-num font-semibold tabular-nums">
+                  {failedToday.length}
+                </span>{" "}
+                ვიზიტი ვერ შესრულდა. სია ქვემოთაა.
+              </p>
+            )}
+          </>
+        )}
+      </div>
+
       {/* Three across even on a phone. Stacked, these three numbers filled a
           screen and a half before the admin reached a single thing they could
           act on. */}
       <div className="grid grid-cols-3 gap-3">
-        <StatTile icon={Building2} label="კორპუსი" value={buildings} />
-        <StatTile icon={Users} label="კლიენტი" value={userCount} />
+        <StatTile icon={Building2} label="კორპუსი" value={buildingList.length} />
+        <StatTile icon={Users} label="კლიენტი" value={clients.length} />
         <StatTile
           icon={Truck}
           label={`დღეს შესრულდა · ${formatGeorgianDate(new Date())}`}
@@ -166,7 +279,7 @@ function Dashboard() {
           founder has no chance. One sentence removes the whole question. */}
       {todayPickups.length === 0 && (
         <p className="mt-3 text-sm text-muted-foreground">
-          {userCount === 0
+          {clients.length === 0
             ? "ჯერ არცერთი კლიენტი არ დარეგისტრირებულა."
             : "დღეს ვიზიტი არ არის დაგეგმილი, რადგან არავის აქვს გადახდილი გამოწერა. გადახდის ჩაწერის შემდეგ ვიზიტები ავტომატურად გაჩნდება."}
         </p>

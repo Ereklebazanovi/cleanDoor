@@ -134,7 +134,7 @@ function FullHistory() {
           </div>
         ) : (
           <div className="bg-foreground p-6 text-background">
-            <p className="text-xs font-medium uppercase tracking-wider text-background/60">
+            <p className="text-sm font-medium text-background/60">
               შესრულებული ვიზიტი
             </p>
             <div className="mt-1 flex items-end gap-3">
@@ -211,7 +211,7 @@ function FullHistory() {
           <div className="grid gap-6">
             {groups.map(([key, items]) => (
               <section key={key}>
-                <h2 className="mb-2 px-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                <h2 className="mb-2 px-1 text-sm font-medium text-muted-foreground">
                   {monthLabel(key)}
                 </h2>
                 <ul className="grid gap-1">
