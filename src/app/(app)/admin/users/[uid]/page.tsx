@@ -28,7 +28,7 @@ import {
 } from "@/lib/billing";
 import { formatGeorgianDate, formatGeorgianTime } from "@/lib/date";
 import { subscribeMyPickups, FAIL_REASON_LABEL, type PickupWithId } from "@/lib/pickups";
-import { getBuildings } from "@/lib/buildings";
+import { getBuildings, isBuildingLive } from "@/lib/buildings";
 import type {
   Subscription,
   SubscriptionStatus,
@@ -85,14 +85,19 @@ function UserDetail() {
   const [sub, setSub] = useState<Subscription | null>(null);
   const [pickups, setPickups] = useState<PickupWithId[]>([]);
   const [buildingNames, setBuildingNames] = useState<Record<string, string>>({});
+  /** Which buildings are open, so "no subscription" can say WHY. */
+  const [openBuildings, setOpenBuildings] = useState<Set<string>>(new Set());
   const [renewing, setRenewing] = useState(false);
   const [reversing, setReversing] = useState(false);
 
   useEffect(() => {
     getBuildings()
-      .then((list) =>
-        setBuildingNames(Object.fromEntries(list.map((b) => [b.id, b.name]))),
-      )
+      .then((list) => {
+        setBuildingNames(Object.fromEntries(list.map((b) => [b.id, b.name])));
+        setOpenBuildings(
+          new Set(list.filter(isBuildingLive).map((b) => b.id)),
+        );
+      })
       .catch(() => {});
   }, []);
 
@@ -298,8 +303,28 @@ function UserDetail() {
                 </dd>
               </dl>
             ) : (
-              <p className="text-sm text-muted-foreground">
-                გამოწერა არ აქვს.
+              /* "გამოწერა არ აქვს" covered three unrelated situations and
+                 distinguished none of them: a neighbour still waiting for
+                 their building to open, somebody who can pay today and has
+                 not, and an account with no building at all. Only the middle
+                 one is money owed, and only the first is nothing to worry
+                 about. The admin had to open another screen to tell which. */
+              <p className="text-sm">
+                {!user.buildingId ? (
+                  <span className="text-muted-foreground">
+                    კორპუსი მითითებული არ არის. სანამ არ მიება, გამოწერა ვერ
+                    გააქტიურდება.
+                  </span>
+                ) : openBuildings.has(user.buildingId) ? (
+                  <span className="font-medium text-amber-700">
+                    გადასახდელი. კორპუსი ღიაა, გადახდა ჯერ არ დაფიქსირებულა.
+                  </span>
+                ) : (
+                  <span className="text-muted-foreground">
+                    მოლოდინის სიაშია. კორპუსი ჯერ დახურულია, ამიტომ გადახდა
+                    ჯერ არ ეკუთვნის.
+                  </span>
+                )}
               </p>
             )}
 
@@ -342,9 +367,6 @@ function UserDetail() {
                     </AlertDialogFooter>
                   </AlertDialogContent>
                 </AlertDialog>
-                <span className="text-xs text-muted-foreground">
-                  ფული არ ბრუნდება. დარჩენილი დღეები ახალ თვეს ემატება.
-                </span>
 
                 {/* ⏪ Only while there is something to take back. The server
                     spends the undo record on use, so this disappears by

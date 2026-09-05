@@ -57,14 +57,23 @@ type SettingKey = keyof AppSettings;
 /**
  * The settings a founder is actually shown.
  *
- * ⚠️ Not every key in `SETTINGS_BOUNDS`. `viable` was the density threshold,
- * and the screen it decided things on was deleted on 2026-09-05; the number
- * now changes nothing while still inviting somebody to tune it, which is the
- * worst kind of control. It stays in the data model, where `coerceSettings`
- * keeps clamping whatever is stored, and off the screen, where it lies.
+ * ⚠️ Not every key in `SETTINGS_BOUNDS`. Two of the three decide nothing any
+ * more and were taken off the screen on 2026-09-05:
+ *
+ *   `viable`       the density threshold, whose map and health verdicts were
+ *                  deleted the same day.
+ *   `starterBags`  the free packages a new client gets. Exact bag counting
+ *                  was cancelled on 2026-07-19 and the button that read this
+ *                  number went with the inventory card. Ten packages is now
+ *                  something a courier carries, not something software knows.
+ *
+ * Both stay in the data model, where `coerceSettings` keeps clamping whatever
+ * is stored, and off the screen, where they would be controls that lie. A
+ * number a founder can tune and that changes nothing is worse than no number.
  */
+const HIDDEN: SettingKey[] = ["viable", "starterBags"];
 const SETTING_KEYS = (Object.keys(SETTINGS_BOUNDS) as SettingKey[]).filter(
-  (k) => k !== "viable",
+  (k) => !HIDDEN.includes(k),
 );
 
 export default function AdminSettingsPage() {
