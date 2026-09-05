@@ -110,14 +110,25 @@ function Dashboard() {
       // `texted` is reported separately from `reminded` on purpose: the gap
       // between them is the number of clients we believed we had warned and had
       // not, because their number was unusable or the gateway refused.
+      // "შეიქმნა 0, გამოტოვებულია 0" is the truth and tells a human nothing.
+      // Zero created is the healthy answer once the schedule has already run,
+      // and zero of everything means there is nobody to visit at all. Both
+      // read as a fault unless the sentence says which one happened.
+      const nothingAtAll =
+        created === 0 && skipped === 0 && expired === 0 && reminded === 0;
       setGenResult(
-        `✅ შეიქმნა ${created}, გამოტოვებულია ${skipped}.` +
-          (expired ? ` ვადა ამოეწურა: ${expired}.` : "") +
-          (reminded ? ` შეხსენება გაეგზავნა: ${reminded}.` : "") +
-          (withdrawn ? ` გაუქმდა (პაუზა/ვადა): ${withdrawn}.` : "") +
-          (texted ? ` SMS გაიგზავნა: ${texted}.` : ""),
+        nothingAtAll
+          ? "აქტიური გამოწერა არავის აქვს, ამიტომ ვიზიტი არ დაგეგმილა."
+          : created === 0
+            ? `დღე უკვე აწყობილია: ${skipped} ვიზიტი ადგილზეა.`
+            : `დაემატა ${created} ვიზიტი.` +
+              (skipped ? ` უკვე არსებობდა: ${skipped}.` : "") +
+              (expired ? ` ვადა ამოეწურა: ${expired}.` : "") +
+              (reminded ? ` შეხსენება გაეგზავნა: ${reminded}.` : "") +
+              (withdrawn ? ` გაუქმდა (პაუზა/ვადა): ${withdrawn}.` : "") +
+              (texted ? ` SMS: ${texted}.` : ""),
       );
-      toast.success(`დღის ვიზიტები მზადაა: ${created} ახალი.`);
+      toast.success("შემოწმება დასრულდა.");
     } catch (err) {
       toast.error(
         err instanceof Error ? err.message : "გენერაცია ვერ მოხერხდა.",
@@ -142,10 +153,24 @@ function Dashboard() {
         <StatTile icon={Users} label="კლიენტი" value={userCount} />
         <StatTile
           icon={Truck}
-          label={`ვიზიტი · ${formatGeorgianDate(new Date())}`}
+          label={`დღეს შესრულდა · ${formatGeorgianDate(new Date())}`}
           value={`${done}/${todayPickups.length}`}
         />
       </div>
+
+      {/* 🈳 What zero means, said out loud.
+
+          Every tile above reads "0" until somebody is actually paying, and a
+          screen of zeroes looks broken rather than empty. The developer who
+          built this could not tell the difference on his own product; a
+          founder has no chance. One sentence removes the whole question. */}
+      {todayPickups.length === 0 && (
+        <p className="mt-3 text-sm text-muted-foreground">
+          {userCount === 0
+            ? "ჯერ არცერთი კლიენტი არ დარეგისტრირებულა."
+            : "დღეს ვიზიტი არ არის დაგეგმილი, რადგან არავის აქვს გადახდილი გამოწერა. გადახდის ჩაწერის შემდეგ ვიზიტები ავტომატურად გაჩნდება."}
+        </p>
+      )}
 
       {/* ⚠ Operational alerts: today's failures need attention. */}
       {failedToday.length > 0 && (
@@ -245,24 +270,31 @@ function Dashboard() {
           admin who believes the service depends on their morning click is an
           admin who cannot take a day off. "შეიქმნა 0" is the healthy answer
           now, which is exactly backwards from what it used to mean. */}
-      <Card className="mt-6">
-        <CardHeader>
-          <CardTitle className="text-lg">დღის ვიზიტების გენერაცია</CardTitle>
-          <CardDescription>
-            ეს ყოველ დილას <strong>ავტომატურად სრულდება</strong> 08:00-ზე:
-            იქმნება დღის ვიზიტები, მოწმდება გამოწერების ვადა და იგზავნება
-            შეხსენებები. ღილაკი მხოლოდ შესამოწმებლად და ხელახლა გასაშვებადაა.
-            თუ „შეიქმნა 0“ წერია, ესე იგი დილის გაშვებამ უკვე ყველაფერი
-            გააკეთა.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-wrap items-center gap-3">
-          <Button className="h-11" onClick={onGenerate} disabled={genBusy}>
-            {genBusy ? "მიმდინარეობს…" : "დღის ვიზიტების გენერაცია"}
+      {/* Demoted to a footnote on 2026-09-05. It was the largest card on the
+          founders' main screen and it is the one thing they never need: the
+          day builds itself at 08:00. A prominent button implies a duty, and
+          an admin who believes the service depends on their morning click is
+          an admin who cannot take a day off. */}
+      <div className="mt-10 border-t pt-4">
+        <p className="text-xs text-muted-foreground">
+          ტექნიკური. დღის ვიზიტები ავტომატურად იქმნება ყოველ დილას 08:00-ზე.
+          ეს ღილაკი მხოლოდ მაშინაა საჭირო, თუ დილის გაშვება რაიმე მიზეზით
+          ჩავარდა.
+        </p>
+        <div className="mt-2 flex flex-wrap items-center gap-3">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={onGenerate}
+            disabled={genBusy}
+          >
+            {genBusy ? "მიმდინარეობს…" : "დღის ხელახლა აწყობა"}
           </Button>
-          {genResult && <span className="text-sm">{genResult}</span>}
-        </CardContent>
-      </Card>
+          {genResult && (
+            <span className="text-xs text-muted-foreground">{genResult}</span>
+          )}
+        </div>
+      </div>
 
       <AlertDialog
         open={bagTarget !== null}
