@@ -1,4 +1,4 @@
-/** Pickups — courier-facing queue and the admin generation trigger. */
+/** Pickups — the courier-facing queue and the two ways a visit is closed. */
 import {
   collection,
   query,
@@ -188,48 +188,12 @@ export async function markPickupFailed(
   void notifyPickup(pickup.id);
 }
 
-/** What one daily run did. Mirrors `DailyRunResult` in the API route. */
-export interface DailyRunResult {
-  created: number;
-  skipped: number;
-  expired: number;
-  reminded: number;
-  /** Visits cancelled because the client paused or lapsed after generation. */
-  withdrawn: number;
-  /** How many of the above actually reached a phone. */
-  texted: number;
-}
-
-/**
- * Trigger the server-side daily run: today's visits, plus the billing month
- * they depend on (lapsed subscriptions closed, ending ones warned).
- *
- * ⏰ The schedule owns this now (`vercel.json`, 04:00 UTC = 08:00 Tbilisi).
- * Calling it by hand is for testing and repair, not for daily operation: a
- * service that runs 365 days a year cannot depend on someone remembering.
- *
- * Safe to call twice. A pickup's id is `{userId}_{YYYY-MM-DD}`, so a second
- * run finds today's already there.
- */
-export async function generateTodayPickups(): Promise<DailyRunResult> {
-  const user = auth.currentUser;
-  if (!user) throw new Error("არ ხართ ავტორიზებული.");
-
-  const token = await user.getIdToken();
-  const res = await fetch("/api/pickups/generate", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${token}` },
-  });
-
-  if (!res.ok) {
-    const data = (await res.json().catch(() => ({}))) as {
-      error?: string;
-      detail?: string;
-    };
-    throw new Error(data.detail ?? data.error ?? "generate_failed");
-  }
-  return res.json() as Promise<DailyRunResult>;
-}
+/* ⏰ `generateTodayPickups()` and its `DailyRunResult` lived here and were
+   deleted on 2026-09-06 with the admin button that was their only caller.
+   Three things built the day - the 08:00 schedule, that button, and the
+   safety net below - and only two of them were ever needed. The route itself
+   (`POST /api/pickups/generate`) is unchanged and still answers to the cron
+   and to curl, which is all a repair actually requires. */
 
 /**
  * The safety net, called when a courier opens today's queue.

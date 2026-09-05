@@ -92,14 +92,22 @@ type Row = {
   left: number | null;
   buildingName: string;
   collectable: boolean;
+  /** Their last recorded payment falls in the current calendar month. */
+  paidThisMonth: boolean;
 };
 
-type Filter = "queue" | "past_due" | "expiring" | "all";
+type Filter = "queue" | "past_due" | "expiring" | "paid" | "all";
 
 const FILTER_LABEL: Record<Filter, string> = {
   queue: "გადასახდელი",
   past_due: BILLING_STATE.past_due.label,
   expiring: BILLING_STATE.expiring.label,
+  // 💵 Added 2026-09-06. The tile above has counted "paid this month" since
+  // this screen was built, and it was the one number with no list behind it:
+  // an admin could see that eleven people had paid and had no way to find out
+  // which eleven. It is also the only chip that answers "am I finished",
+  // which is the question actually being asked at the end of a morning.
+  paid: "გადახდილი",
   all: "ყველა",
 };
 
@@ -170,6 +178,10 @@ function Money() {
 
   const rows = useMemo<Row[]>(() => {
     const byUid = new Map(subs.map((s) => [s.uid, s]));
+    // Local calendar month on purpose: the founders think in Tbilisi months.
+    // (The daily generator keys its day in UTC, which is a different job.)
+    const now = new Date();
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
     return clients
       .map((user) => {
         const sub = byUid.get(user.uid);
@@ -182,6 +194,12 @@ function Money() {
           left: sub ? daysLeft(sub) : null,
           buildingName: building?.name ?? "კორპუსის გარეშე",
           collectable: isCollectable(state, building?.live ?? false),
+          // One client counted once, not one payment counted once: only the
+          // LAST payment is stored, so this answers "who has paid this month",
+          // which is the question being asked anyway.
+          paidThisMonth:
+            !!sub?.lastPaymentAt &&
+            new Date(sub.lastPaymentAt).getTime() >= monthStart,
         };
       })
       .sort(
@@ -192,10 +210,6 @@ function Money() {
   }, [clients, subs, buildings, renewalNoticeDays]);
 
   const totals = useMemo(() => {
-    // Local calendar month on purpose: the founders think in Tbilisi months.
-    // (The daily generator keys its day in UTC, which is a different job.)
-    const now = new Date();
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
     let pastDue = 0;
     let expiring = 0;
     let queue = 0;
@@ -204,15 +218,7 @@ function Money() {
       if (r.state === "past_due") pastDue++;
       if (r.state === "expiring") expiring++;
       if (r.collectable) queue++;
-      // One client counted once, not one payment counted once: only the LAST
-      // payment is stored, so this answers "who has paid this month", which is
-      // the question being asked anyway.
-      if (
-        r.sub?.lastPaymentAt &&
-        new Date(r.sub.lastPaymentAt).getTime() >= monthStart
-      ) {
-        paidThisMonth++;
-      }
+      if (r.paidThisMonth) paidThisMonth++;
     }
     return { pastDue, expiring, queue, paidThisMonth };
   }, [rows]);
@@ -221,6 +227,10 @@ function Money() {
     queue: totals.queue,
     past_due: totals.pastDue,
     expiring: totals.expiring,
+    // Deliberately the same number as the tile above it. Two figures on one
+    // screen counting the same people by different rules is how an admin
+    // stops trusting either.
+    paid: totals.paidThisMonth,
     all: rows.length,
   };
 
@@ -230,6 +240,7 @@ function Money() {
       if (filter === "queue" && !r.collectable) return false;
       if (filter === "past_due" && r.state !== "past_due") return false;
       if (filter === "expiring" && r.state !== "expiring") return false;
+      if (filter === "paid" && !r.paidThisMonth) return false;
       if (!q) return true;
       return (
         r.user.name.toLowerCase().includes(q) ||
@@ -269,7 +280,10 @@ function Money() {
   return (
     <div className="p-4 md:p-8">
       <PageHeading
-        title="ფული"
+        /* "ფული" was the founders' word for this screen and it was replaced on
+           2026-09-06: it names the substance rather than the act, and this
+           panel is where payments are recorded, not where money is kept. */
+        title="გადახდები"
         /* Instructed the admin to open a bank statement and walk the whole
            list against it, which at a hundred clients is a hundred
            comparisons a day. It also read as a lecture on a screen somebody
@@ -487,7 +501,9 @@ function MoneyRow({
         disabled={busy}
         onClick={onRecord}
       >
-        {busy ? "…" : sub ? "ჩაწერა" : "გახსნა"}
+        {/* "ჩაწერა" alone did not say what was being recorded, on the button
+            that grants a paid month and cannot be undone from here. */}
+        {busy ? "…" : sub ? "გადახდის ჩაწერა" : "გამოწერის გახსნა"}
       </Button>
     </li>
   );
@@ -518,6 +534,13 @@ function EmptyState({
           ამჟამად ვადაგასული აბონენტი არ არის.
         </p>
       </div>
+    );
+  }
+  if (filter === "paid") {
+    return (
+      <p className="py-8 text-center text-sm text-muted-foreground">
+        ამ თვეში გადახდა ჯერ არავის ჩაწერია.
+      </p>
     );
   }
   return (

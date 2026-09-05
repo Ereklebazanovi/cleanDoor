@@ -33,7 +33,7 @@ const NAV: Record<UserRole, NavItem[]> = {
     // Second, not last: recording payments is the most repeated admin act of
     // the month, and until TBC calls the webhook it is the only way money
     // enters the system.
-    { href: "/admin/money", label: "ფული", icon: Banknote },
+    { href: "/admin/money", label: "გადახდები", icon: Banknote },
     { href: "/admin/buildings", label: "კორპუსები", icon: Building2 },
     { href: "/admin/users", label: "აბონენტები", icon: Users },
     { href: "/admin/leads", label: "ადრეული წვდომა", icon: Inbox },
@@ -77,7 +77,28 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     );
   }
 
-  const items = profile ? NAV[profile.role] : [];
+  /**
+   * The bar follows the SCREEN, not only the badge on the account.
+   *
+   * 🚚 An admin standing on `/staff` used to be offered the admin menu, so the
+   * courier screen carried links to money, buildings and settings. The one
+   * person who is out walking a route got the six destinations that belong to
+   * a desk, and tapping one of them left the round.
+   *
+   * The way back is kept deliberately: an admin who is only visiting must not
+   * be trapped in the courier's two links, and there is no link INTO `/staff`
+   * anywhere in the admin menu, so they arrived by typing the address and
+   * would have to type another to leave.
+   */
+  const onCourierScreen = pathname === "/staff";
+  const items = !profile
+    ? []
+    : onCourierScreen && profile.role === "admin"
+      ? [
+          ...NAV.courier,
+          { href: "/admin", label: "ადმინი", icon: LayoutDashboard },
+        ]
+      : NAV[profile.role];
 
   /**
    * Admin carries seven destinations; user and courier carry three and two.

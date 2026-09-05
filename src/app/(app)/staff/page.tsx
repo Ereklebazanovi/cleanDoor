@@ -36,6 +36,7 @@ import { orderByDistrictAndStreet, DISTRICT_LABEL } from "@/lib/districts";
 import { formatGeorgianDate, formatGeorgianTime } from "@/lib/date";
 import type { Geo, PickupFailReason } from "@/types";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardContent } from "@/components/ui/card";
 
@@ -101,6 +102,11 @@ function Staff() {
   // Problem-reporting panel state (one open at a time).
   const [problemId, setProblemId] = useState<string | null>(null);
   const [savingProblem, setSavingProblem] = useState(false);
+  /**
+   * Free text for the third reason. `null` means the field is not open, which
+   * is the same "null is closed" shape `problemId` above uses.
+   */
+  const [otherNote, setOtherNote] = useState<string | null>(null);
 
   /**
    * 📦 Open package requests, so the roll can be handed over at the door.
@@ -238,7 +244,7 @@ function Staff() {
     setError(null);
     try {
       await markPickupDone(pickup);
-      if (problemId === pickup.id) setProblemId(null);
+      if (problemId === pickup.id) closeProblem();
       toast.success("ვიზიტი შესრულდა. აბონენტი უკვე ხედავს.");
     } catch (e) {
       toast.error(
@@ -277,17 +283,25 @@ function Staff() {
 
   function openProblem(id: string) {
     setProblemId(id);
+    setOtherNote(null);
+  }
+
+  function closeProblem() {
+    setProblemId(null);
+    setOtherNote(null);
   }
 
   async function submitProblem(
     pickup: PickupWithId,
     why: PickupFailReason,
+    note = "",
   ) {
     setSavingProblem(true);
     setError(null);
     try {
-      await markPickupFailed(pickup, why, "");
+      await markPickupFailed(pickup, why, note);
       setProblemId(null);
+      setOtherNote(null);
       toast("პრობლემა დაფიქსირდა. აბონენტი მიზეზს უკვე ხედავს.");
     } catch (e) {
       toast.error(
@@ -643,7 +657,7 @@ function Staff() {
                                   className="h-14 flex-1 text-base"
                                   onClick={() =>
                                     problemId === p.id
-                                      ? setProblemId(null)
+                                      ? closeProblem()
                                       : openProblem(p.id)
                                   }
                                 >
@@ -657,21 +671,32 @@ function Staff() {
                             </p>
                           )}
 
-                          {/* Two reasons, two big buttons, nothing else.
+                          {/* ⚖️ The first two reasons are NOT a style choice
+                              and are not up for discussion. The refund policy
+                              returns money when the company fails to deliver
+                              "for reasons attributable to it", and these are
+                              the two sides of that line: a missing package is
+                              the client's, a door that would not open is ours.
+                              One button for both would leave nothing to answer
+                              a refund claim with, and the bank reads that page.
 
-                              It was three chips and a free-text comment. The
-                              comment was never going to be typed one-handed on
-                              a landing, and "სხვა მიზეზი" recorded a failure
-                              that tells whoever reads it later nothing at all.
+                              🗒 The third came back on 2026-09-06, and the
+                              free-text field came back with it. The argument
+                              for deleting them still stands - a note will not
+                              be typed one-handed on a landing, and a failure
+                              filed as "other" tells a later reader nothing -
+                              but it lost to the walkthrough. Traffic, a broken
+                              lift and an address nobody could find are all
+                              real, and a courier meeting one of them had no
+                              honest way out: the only two buttons on offer
+                              both blamed somebody. A blunt record beats a
+                              false one, and a false one is what the refund
+                              policy would have been read against.
 
-                              The remaining two are NOT a style choice. The
-                              refund policy returns money when the company fails
-                              to deliver "for reasons attributable to it", and
-                              these are the two sides of that line: a missing
-                              package is the client's, a door that would not
-                              open is ours. One button for both would leave
-                              nothing to answer a refund claim with, and the
-                              bank reads that page. */}
+                              It is deliberately last, and deliberately more
+                              work than its neighbours: the note is REQUIRED,
+                              so "other" cannot become the quick way to close a
+                              door nobody feels like explaining. */}
                           {problemId === p.id && p.status === "pending" && isToday && (
                             <div className="mt-2 grid gap-2">
                               <Button
@@ -691,9 +716,44 @@ function Staff() {
                                 {FAIL_REASON_LABEL.no_access}
                               </Button>
                               <Button
+                                variant="outline"
+                                className="h-14 w-full justify-start text-base"
+                                disabled={savingProblem}
+                                onClick={() =>
+                                  setOtherNote(otherNote === null ? "" : null)
+                                }
+                              >
+                                {FAIL_REASON_LABEL.other}
+                              </Button>
+
+                              {otherNote !== null && (
+                                <>
+                                  {/* One line, capped short enough to stay
+                                      readable in tomorrow's list of failures. */}
+                                  <Input
+                                    autoFocus
+                                    value={otherNote}
+                                    maxLength={80}
+                                    onChange={(e) => setOtherNote(e.target.value)}
+                                    placeholder="მოკლედ, რა მოხდა"
+                                    className="h-14 text-base"
+                                  />
+                                  <Button
+                                    className="h-14 w-full text-base"
+                                    disabled={savingProblem || !otherNote.trim()}
+                                    onClick={() =>
+                                      submitProblem(p, "other", otherNote)
+                                    }
+                                  >
+                                    {savingProblem ? "…" : "დაფიქსირება"}
+                                  </Button>
+                                </>
+                              )}
+
+                              <Button
                                 variant="ghost"
                                 className="h-11 w-full"
-                                onClick={() => setProblemId(null)}
+                                onClick={closeProblem}
                               >
                                 გაუქმება
                               </Button>

@@ -24,7 +24,6 @@ import { useSettings } from "@/context/SettingsContext";
 import { subscribeUsers, type UserWithId } from "@/lib/users";
 import {
   subscribeTodayPickups,
-  generateTodayPickups,
   FAIL_REASON_LABEL,
   type PickupWithId,
 } from "@/lib/pickups";
@@ -86,8 +85,6 @@ function Dashboard() {
   const [subs, setSubs] = useState<SubscriptionWithId[]>([]);
   const [userNames, setUserNames] = useState<Record<string, string>>({});
   const [todayPickups, setTodayPickups] = useState<PickupWithId[]>([]);
-  const [genBusy, setGenBusy] = useState(false);
-  const [genResult, setGenResult] = useState<string | null>(null);
 
   useEffect(
     () =>
@@ -170,45 +167,6 @@ function Dashboard() {
   const done = todayPickups.filter((p) => p.status === "done").length;
   const failedToday = todayPickups.filter((p) => p.status === "failed");
 
-  async function onGenerate() {
-    setGenBusy(true);
-    setGenResult(null);
-    try {
-      const { created, skipped, expired, reminded, withdrawn, texted } =
-        await generateTodayPickups();
-      // The same run enforces the billing month, so it reports what it found:
-      // silence about a lapsed client is how an unpaid month goes unnoticed.
-      //
-      // `texted` is reported separately from `reminded` on purpose: the gap
-      // between them is the number of clients we believed we had warned and had
-      // not, because their number was unusable or the gateway refused.
-      // "შეიქმნა 0, გამოტოვებულია 0" is the truth and tells a human nothing.
-      // Zero created is the healthy answer once the schedule has already run,
-      // and zero of everything means there is nobody to visit at all. Both
-      // read as a fault unless the sentence says which one happened.
-      const nothingAtAll =
-        created === 0 && skipped === 0 && expired === 0 && reminded === 0;
-      setGenResult(
-        nothingAtAll
-          ? "აქტიური გამოწერა არავის აქვს, ამიტომ ვიზიტი არ დაგეგმილა."
-          : created === 0
-            ? `დღე უკვე აწყობილია: ${skipped} ვიზიტი ადგილზეა.`
-            : `დაემატა ${created} ვიზიტი.` +
-              (skipped ? ` უკვე არსებობდა: ${skipped}.` : "") +
-              (expired ? ` ვადა ამოეწურა: ${expired}.` : "") +
-              (reminded ? ` შეხსენება გაეგზავნა: ${reminded}.` : "") +
-              (withdrawn ? ` გაუქმდა (პაუზა/ვადა): ${withdrawn}.` : "") +
-              (texted ? ` SMS: ${texted}.` : ""),
-      );
-      toast.success("შემოწმება დასრულდა.");
-    } catch (err) {
-      toast.error(
-        err instanceof Error ? err.message : "გენერაცია ვერ მოხერხდა.",
-      );
-    } finally {
-      setGenBusy(false);
-    }
-  }
 
   return (
     <div className="p-4 md:p-8">
@@ -221,7 +179,13 @@ function Dashboard() {
 
           Each row is a job, a count and a link to the screen that finishes
           it. When there is nothing, it says so in one sentence instead of
-          leaving three zeroes to be interpreted. */}
+          leaving three zeroes to be interpreted.
+
+          🏷 The heading was added on 2026-09-06. Two bordered rows appeared
+          under the greeting with nothing naming them, so a founder read a
+          sentence about unpaid clients as an alert rather than as their list
+          of work. It is shown only when there IS work: over the one line that
+          says there is none, a title repeating the same words is noise. */}
       <div className="mb-6 grid gap-2">
         {todo.toCollect === 0 && !todo.building && failedToday.length === 0 ? (
           <p className="rounded-lg border bg-card px-4 py-4 text-sm text-muted-foreground">
@@ -229,6 +193,9 @@ function Dashboard() {
           </p>
         ) : (
           <>
+            <h2 className="text-sm font-semibold text-muted-foreground">
+              დღეს გასაკეთებელი
+            </h2>
             {todo.toCollect > 0 && (
               <Link
                 href="/admin/money"
@@ -240,7 +207,9 @@ function Dashboard() {
                   </span>{" "}
                   კლიენტს გადახდა არ აქვს ჩაწერილი
                 </span>
-                <span className="shrink-0 text-sm text-muted-foreground">ფული</span>
+                <span className="shrink-0 text-sm text-muted-foreground">
+                  გადახდები
+                </span>
               </Link>
             )}
             {todo.building && (
@@ -408,37 +377,20 @@ function Dashboard() {
           The request queue above replaces it and is a real signal: a client
           pressed a button because they are running out. */}
 
-      {/* ⏰ Since 10 August 2026 this runs itself at 08:00, so the card had to
-          stop describing itself as the way the day gets made. Left in place as
-          a repair tool, and worded so nobody feels obliged to press it: an
-          admin who believes the service depends on their morning click is an
-          admin who cannot take a day off. "შეიქმნა 0" is the healthy answer
-          now, which is exactly backwards from what it used to mean. */}
-      {/* Demoted to a footnote on 2026-09-05. It was the largest card on the
-          founders' main screen and it is the one thing they never need: the
-          day builds itself at 08:00. A prominent button implies a duty, and
-          an admin who believes the service depends on their morning click is
-          an admin who cannot take a day off. */}
-      <div className="mt-10 border-t pt-4">
-        <p className="text-xs text-muted-foreground">
-          ტექნიკური. დღის ვიზიტები ავტომატურად იქმნება ყოველ დილას 08:00-ზე.
-          ეს ღილაკი მხოლოდ მაშინაა საჭირო, თუ დილის გაშვება რაიმე მიზეზით
-          ჩავარდა.
-        </p>
-        <div className="mt-2 flex flex-wrap items-center gap-3">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={onGenerate}
-            disabled={genBusy}
-          >
-            {genBusy ? "მიმდინარეობს…" : "დღის ხელახლა აწყობა"}
-          </Button>
-          {genResult && (
-            <span className="text-xs text-muted-foreground">{genResult}</span>
-          )}
-        </div>
-      </div>
+      {/* ⏰ A "rebuild the day" button stood here and was deleted on
+          2026-09-06. It was the third way to do one job: the schedule builds
+          the day at 08:00, and a courier opening `/staff` runs the same thing
+          as a safety net. The button added nothing except the belief that
+          somebody has to press it every morning.
+
+          It was also unexplainable. The developer who built it could not make
+          a founder understand it in three attempts, and its own success
+          message read "დღე უკვე აწყობილია: 1 ვიზიტი ადგილზეა", which is a
+          sentence about the internals of a queue. When three explanations fail
+          it is the button that is wrong, not the reader.
+
+          If a morning run ever fails, `/staff` repairs it by being opened, and
+          `POST /api/pickups/generate` is still there for a developer. */}
 
       <AlertDialog
         open={bagTarget !== null}

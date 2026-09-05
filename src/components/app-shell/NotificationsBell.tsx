@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Bell,
   CheckCircle2,
@@ -45,11 +45,42 @@ export function NotificationsBell() {
   const { firebaseUser } = useAuth();
   const [items, setItems] = useState<NotificationWithId[]>([]);
   const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!firebaseUser) return;
     return subscribeNotifications(firebaseUser.uid, setItems);
   }, [firebaseUser]);
+
+  /**
+   * Close on a tap anywhere else, or on Escape.
+   *
+   * ⚠️ This replaced a full-screen backdrop div, which is the usual way to do
+   * it and DID NOT WORK HERE. The header carries `backdrop-blur`, and any
+   * `backdrop-filter` makes an element the containing block for its
+   * position-fixed descendants: `fixed inset-0` therefore resolved against the
+   * 56px header strip instead of the viewport, so every tap below the header
+   * missed it. The panel looked right because it sits inside that strip's
+   * width anyway, which is why this survived until somebody tried to close it.
+   *
+   * A document listener has no geometry to get wrong. `pointerdown` rather
+   * than `click`, so the panel is gone before the tap has finished landing.
+   */
+  useEffect(() => {
+    if (!open) return;
+    function onPointerDown(e: PointerEvent) {
+      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
+    }
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") setOpen(false);
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
 
   const unread = items.filter((n) => !n.read);
 
@@ -63,7 +94,7 @@ export function NotificationsBell() {
   }
 
   return (
-    <div className="relative">
+    <div className="relative" ref={rootRef}>
       <button
         onClick={onOpenToggle}
         aria-label={`შეტყობინებები${unread.length ? ` (${unread.length} წაუკითხავი)` : ""}`}
@@ -78,44 +109,40 @@ export function NotificationsBell() {
       </button>
 
       {open && (
-        <>
-          {/* click-outside backdrop */}
-          <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-          {/* Mobile: viewport-anchored sheet under the header. Desktop: dropdown. */}
-          <div className="fixed inset-x-3 top-16 z-50 overflow-hidden rounded-xl border bg-popover shadow-lg sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-80">
-            <div className="border-b px-4 py-2.5 text-sm font-semibold">
-              შეტყობინებები
-            </div>
-            {items.length === 0 ? (
-              <p className="px-4 py-8 text-center text-sm text-muted-foreground">
-                შეტყობინებები ჯერ არ არის.
-              </p>
-            ) : (
-              <ul className="max-h-96 overflow-y-auto">
-                {items.map((n) => {
-                  const { icon: Icon, className } = TYPE_ICON[n.type];
-                  return (
-                    <li
-                      key={n.id}
-                      className={cn(
-                        "flex gap-3 border-b px-4 py-3 text-sm last:border-b-0",
-                        !n.read && "bg-primary/5",
-                      )}
-                    >
-                      <Icon className={cn("mt-0.5 size-4 shrink-0", className)} />
-                      <div className="min-w-0 flex-1">
-                        <p className="leading-snug">{n.body}</p>
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          {when(n.createdAt)}
-                        </p>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
+        /* Mobile: viewport-anchored sheet under the header. Desktop: dropdown. */
+        <div className="fixed inset-x-3 top-16 z-50 overflow-hidden rounded-xl border bg-popover shadow-lg sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-80">
+          <div className="border-b px-4 py-2.5 text-sm font-semibold">
+            შეტყობინებები
           </div>
-        </>
+          {items.length === 0 ? (
+            <p className="px-4 py-8 text-center text-sm text-muted-foreground">
+              შეტყობინებები ჯერ არ არის.
+            </p>
+          ) : (
+            <ul className="max-h-96 overflow-y-auto">
+              {items.map((n) => {
+                const { icon: Icon, className } = TYPE_ICON[n.type];
+                return (
+                  <li
+                    key={n.id}
+                    className={cn(
+                      "flex gap-3 border-b px-4 py-3 text-sm last:border-b-0",
+                      !n.read && "bg-primary/5",
+                    )}
+                  >
+                    <Icon className={cn("mt-0.5 size-4 shrink-0", className)} />
+                    <div className="min-w-0 flex-1">
+                      <p className="leading-snug">{n.body}</p>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        {when(n.createdAt)}
+                      </p>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
       )}
     </div>
   );
