@@ -15,12 +15,15 @@
  * This is those halves joined: the queue is sorted by who owes, and the button
  * is on the row.
  *
- * ⚠️ NOT an accounting ledger, and it must not be read as one. Nothing records
- * what actually arrived in the bank, so every ₾ here is a number of months
- * multiplied by the standard rate: a discounted Early Access month still counts
- * as a full one. The people-counts are exact, the money is an estimate, and the
- * screen says so out loud. When TBC starts calling the webhook, the amounts
- * become real and this screen becomes the exceptions list.
+ * ⚠️ NOT an accounting ledger, and it no longer pretends to be one. Nothing
+ * records what actually arrived in the bank, so the totals this screen used to
+ * show were months multiplied by the standard rate, with a three-line
+ * disclaimer underneath explaining why they might be wrong. A number needing a
+ * paragraph of apology does not belong on the screen; the counts of people,
+ * which were always exact, are what an admin acts on anyway.
+ *
+ * When TBC starts calling the webhook, real amounts become possible and this
+ * screen becomes the exceptions list.
  */
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -47,7 +50,6 @@ import {
   CYCLE_DAYS,
   daysLeft,
   formatPaidUntil,
-  MONTHLY_PRICE_GEL,
 } from "@/lib/billing";
 import { useSettings } from "@/context/SettingsContext";
 import {
@@ -101,10 +103,10 @@ const FILTER_LABEL: Record<Filter, string> = {
   all: "ყველა",
 };
 
-/** "840 ₾" — months at the standard rate, never a measured amount. */
-function gel(months: number): string {
-  return `${months * MONTHLY_PRICE_GEL} ₾`;
-}
+/* A `gel()` helper turned a count of months into an amount at the standard
+   rate. It and every figure it produced went on 2026-09-05: nothing records
+   what actually arrived in the bank, so those were estimates wearing a
+   currency symbol, on the one screen where that is least forgivable. */
 
 function Money() {
   const { renewalNoticeDays } = useSettings();
@@ -268,7 +270,12 @@ function Money() {
     <div className="p-4 md:p-8">
       <PageHeading
         title="ფული"
-        description="გახსენით ბანკის ამონაწერი და ჩამოიარეთ სია: ვინც გადაიხადა, მონიშნეთ აქვე. სია დალაგებულია იმით, ვისაც ვადა ყველაზე დიდი ხანია გაუვიდა."
+        /* Instructed the admin to open a bank statement and walk the whole
+           list against it, which at a hundred clients is a hundred
+           comparisons a day. It also read as a lecture on a screen somebody
+           opens every morning. The screen shows who is unpaid; how the admin
+           confirms the money arrived is their business, not the panel's. */
+        description="ვინც გადაიხადა, მონიშნეთ აქვე. სია იწყება იმით, ვისაც ვადა ყველაზე დიდი ხანია გაუვიდა."
       />
 
       {/* 📴 The one warning this screen owes the admin. Every button below
@@ -286,9 +293,20 @@ function Money() {
       )}
 
       <div className="grid grid-cols-3 gap-2">
+        {/* 💸 The ₾ amounts came off these tiles on 2026-09-05, and the
+            three-line disclaimer under them went with them.
+
+            Nothing records what actually arrived in the bank, so every total
+            was people multiplied by the standard rate: a discounted Early
+            Access month counted as a full one. The footnote said so honestly
+            and at length, which is the tell. A number that needs a paragraph
+            of apology is a number that should not be on the screen.
+
+            The people-counts were always the exact part, and they are what an
+            admin acts on: three clients to chase, not 210 ₾ to chase. */}
         <StatTile
           icon={AlertTriangle}
-          label={`ვადაგასული · ${gel(totals.pastDue)} ასაღები`}
+          label="ვადა გაუვიდა"
           value={totals.pastDue}
           accent={totals.pastDue > 0 ? "danger" : undefined}
         />
@@ -299,16 +317,10 @@ function Money() {
         />
         <StatTile
           icon={Banknote}
-          label={`ამ თვეში გადაიხადა · ${gel(totals.paidThisMonth)}`}
+          label="ამ თვეში გადაიხადა"
           value={totals.paidThisMonth}
         />
       </div>
-
-      <p className="mt-2 text-[11px] leading-tight text-muted-foreground">
-        თანხები დათვლილია სტანდარტული ტარიფით ({MONTHLY_PRICE_GEL} ₾ თვეში).
-        სისტემა ჯერ არ ინახავს რეალურად შემოსულ თანხას, ამიტომ ფასდაკლებული თვეც
-        სრულად ითვლება.
-      </p>
 
       <div className="relative mt-4">
         <Search className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -350,6 +362,12 @@ function Money() {
           </div>
         ) : error ? (
           <p className="text-sm text-destructive">{error}</p>
+        ) : rows.length === 0 ? (
+          /* No clients at all is a different sentence from an empty queue,
+             and before launch it is the one that will actually be read. */
+          <p className="py-10 text-center text-sm text-muted-foreground">
+            ჯერ არცერთი კლიენტი არ დარეგისტრირებულა.
+          </p>
         ) : filtered.length === 0 ? (
           <EmptyState filter={filter} searching={search.trim().length > 0} />
         ) : (
