@@ -8,11 +8,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
+  CheckCircle2,
   Search,
   ShieldCheck,
   SlidersHorizontal,
   UserCog,
   UserPlus,
+  X,
 } from "lucide-react";
 import { AuthGate } from "@/components/AuthGate";
 import { PageHeading } from "@/components/app-shell/PageHeading";
@@ -91,6 +93,19 @@ export default function AdminSettingsPage() {
   );
 }
 
+/**
+ * "დანიშვნა" wants the adverbial case ("კურიერად", not "კურიერიად"), which
+ * `ROLE_LABEL` cannot give it by suffixing a string: Georgian drops the final
+ * ი before adding this ending, and "ადმინისტრატორი" + "ად" silently produced
+ * "ადმინისტრატორიად" here for as long as this button existed. Two words,
+ * written out rather than derived, so the concatenation bug cannot recur for
+ * a role this button doesn't even name today.
+ */
+const ASSIGN_AS: Partial<Record<UserRole, string>> = {
+  courier: "კურიერად",
+  admin: "ადმინისტრატორად",
+};
+
 /** One confirmed role change: button + dialog describing the consequence. */
 function RoleChangeButton({
   user,
@@ -105,8 +120,7 @@ function RoleChangeButton({
 }) {
   const [busy, setBusy] = useState(false);
 
-  const label =
-    to === "user" ? "როლის მოხსნა" : `${ROLE_LABEL[to]}ად დანიშვნა`;
+  const label = to === "user" ? "როლის მოხსნა" : `${ASSIGN_AS[to]} დანიშვნა`;
   const consequence =
     to === "admin"
       ? "მიიღებს სრულ წვდომას: აბონენტები, კორპუსების მართვა, პერსონალი."
@@ -203,7 +217,7 @@ function Settings() {
             პერსონალი {!loading && `(${staff.length})`}
           </CardTitle>
           <CardDescription>
-            ადმინისტრატორები და ასისტენტები. როლის ცვლილება ყოველთვის
+            ადმინისტრატორები და კურიერები. როლის ცვლილება ყოველთვის
             დადასტურებით სრულდება.
           </CardDescription>
         </CardHeader>
@@ -526,12 +540,32 @@ const CREATABLE_ROLES: UserRole[] = ["courier", "admin"];
  * directly: creating a user there signs the BROWSER into it, which would sign
  * the admin filling out this form out of their own session.
  */
+/** What a completed creation leaves behind, for the confirmation panel. */
+interface CreatedStaff {
+  name: string;
+  email: string;
+  password: string;
+  role: UserRole;
+}
+
 function NewStaffForm() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [role, setRole] = useState<UserRole>("courier");
   const [saving, setSaving] = useState(false);
+  /**
+   * ✅ Added 2026-09-07, after the founder submitted this form and could not
+   * tell whether anything had happened. A toast alone was the whole answer:
+   * it sits at the top of the screen for a few seconds and is gone, while the
+   * one piece of proof that it worked - the new row - appeared in a DIFFERENT
+   * card, above this one, off whatever the admin was looking at when they
+   * clicked. This panel stays until dismissed, names the exact card the new
+   * person appears in, and keeps the password on screen: nothing else in the
+   * product remembers it, and an admin who has already cleared this form has
+   * no other way to read it back to the person they just hired.
+   */
+  const [created, setCreated] = useState<CreatedStaff | null>(null);
 
   const valid =
     name.trim().length >= 2 &&
@@ -541,15 +575,14 @@ function NewStaffForm() {
   async function submit() {
     setSaving(true);
     try {
-      await createStaffAccount({
+      const staff: CreatedStaff = {
         name: name.trim(),
         email: email.trim(),
         password,
         role,
-      });
-      toast.success(
-        `${name.trim()}: ანგარიში შეიქმნა, როლი „${ROLE_LABEL[role]}".`,
-      );
+      };
+      await createStaffAccount(staff);
+      setCreated(staff);
       setName("");
       setEmail("");
       setPassword("");
@@ -563,6 +596,42 @@ function NewStaffForm() {
 
   return (
     <div className="grid gap-3">
+      {created && (
+        <div className="grid gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3 text-sm">
+          <div className="flex items-start justify-between gap-3">
+            <p className="flex items-center gap-1.5 font-medium text-emerald-700">
+              <CheckCircle2 className="size-4 shrink-0" />
+              ანგარიში შეიქმნა
+            </p>
+            <button
+              type="button"
+              aria-label="დახურვა"
+              onClick={() => setCreated(null)}
+              className="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+              <X className="size-3.5" />
+            </button>
+          </div>
+          {/* Points at where the proof actually lives, since that card sits
+              above this one and the new row is easy to miss without being
+              told exactly where to look for it. */}
+          <p className="text-muted-foreground">
+            „{created.name}“ ზემოთ, „პერსონალი“-ს სიაშია, როლით „
+            {ROLE_LABEL[created.role]}“.
+          </p>
+          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 border-t border-emerald-500/20 pt-2">
+            <dt className="text-muted-foreground">ელ. ფოსტა</dt>
+            <dd className="truncate font-medium">{created.email}</dd>
+            <dt className="text-muted-foreground">პაროლი</dt>
+            <dd className="font-num font-medium">{created.password}</dd>
+          </dl>
+          <p className="text-xs text-muted-foreground">
+            გადაუგზავნეთ ეს ორი მონაცემი თანამშრომელს: მათი ხელახლა ნახვა აქ
+            შემდეგში შეუძლებელი იქნება.
+          </p>
+        </div>
+      )}
+
       <div className="grid gap-1.5">
         <Label htmlFor="staff-name">სახელი</Label>
         <Input

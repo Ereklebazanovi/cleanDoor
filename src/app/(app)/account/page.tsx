@@ -16,26 +16,16 @@ import { AuthGate } from "@/components/AuthGate";
 import { PageHeading } from "@/components/app-shell/PageHeading";
 import { useAuth } from "@/context/AuthContext";
 import { getBuilding, type BuildingWithId } from "@/lib/buildings";
-import { updateMyProfile } from "@/lib/users";
+import { ROLE_LABEL, updateMyProfile } from "@/lib/users";
 import { subscribeSubscription } from "@/lib/subscriptions";
 import { effectiveStatus, formatPaidUntil } from "@/lib/billing";
 import { formatGeorgianMonthYear } from "@/lib/date";
-import type {
-  Subscription,
-  SubscriptionStatus,
-  UserRole,
-} from "@/types";
+import type { Subscription, SubscriptionStatus } from "@/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Section } from "@/components/app-shell/Section";
-
-const ROLE_LABEL: Record<UserRole, string> = {
-  user: "აბონენტი",
-  courier: "ასისტენტი",
-  admin: "ადმინისტრატორი",
-};
 
 const STATUS_LABEL: Record<SubscriptionStatus, string> = {
   active: "აქტიური",

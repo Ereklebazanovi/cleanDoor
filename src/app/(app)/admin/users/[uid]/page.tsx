@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { AuthGate } from "@/components/AuthGate";
 import { BrandLoader } from "@/components/app-shell/BrandLoader";
-import { subscribeUser, type UserWithId } from "@/lib/users";
+import { ROLE_LABEL, subscribeUser, type UserWithId } from "@/lib/users";
 import {
   reverseLastPayment,
   runSubscriptionAction,
@@ -29,11 +29,7 @@ import {
 import { formatGeorgianDate, formatGeorgianTime } from "@/lib/date";
 import { subscribeMyPickups, FAIL_REASON_LABEL, type PickupWithId } from "@/lib/pickups";
 import { getBuildings, isBuildingLive } from "@/lib/buildings";
-import type {
-  Subscription,
-  SubscriptionStatus,
-  UserRole,
-} from "@/types";
+import type { Subscription, SubscriptionStatus } from "@/types";
 import { Button } from "@/components/ui/button";
 import { Section } from "@/components/app-shell/Section";
 import {
@@ -47,12 +43,6 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-
-const ROLE_LABEL: Record<UserRole, string> = {
-  user: "აბონენტი",
-  courier: "ასისტენტი",
-  admin: "ადმინისტრატორი",
-};
 
 const STATUS_LABEL: Record<SubscriptionStatus, string> = {
   active: "აქტიური",

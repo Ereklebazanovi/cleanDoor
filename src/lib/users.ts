@@ -15,16 +15,31 @@ export type UserWithId = User & { uid: string };
 /**
  * The one Georgian name for each role, shared by every screen that shows one.
  *
- * ⚠️ Used to be typed out separately in `AppShell.tsx` and `/admin/settings`,
- * and the two copies drifted: a local edit meant to test something left the
+ * ⚠️ Used to be typed out separately in FOUR files (`AppShell.tsx`,
+ * `/admin/settings`, `/account`, `/admin/users/[uid]`), and the copies had
+ * already drifted once: a local edit meant to test something left the
  * settings page reading "კურიერ-" — a fragment of the word, on a screen a
  * founder opens to manage staff. Centralised so a wording change (or another
  * stray edit) can only happen once, in one place, and every screen agrees by
  * construction.
+ *
+ * 🚚 `courier: "კურიერი"` since 2026-09-07, on the founders' own instruction:
+ * the admin-facing "ასისტენტი" (the soft, client-facing word for the same
+ * role) read as unclear on the screen where an admin is HIRING one -
+ * "ასისტენტი" names a courtesy, not a job, and an admin choosing a role for
+ * a new account needs the operational word, not the brand one.
+ *
+ * ⚠️ This is the STAFF-FACING word only: what an admin picks when adding
+ * someone, and what a courier reads about their own role on `/account`. The
+ * separate, deliberately different CLIENT-facing vocabulary - "ასისტენტი"
+ * in SMS text, the portal, and `/terms` - is untouched. That split is the
+ * point: a founder managing staff needs "courier"; a client waiting for a
+ * knock at the door needs the gentler word. Search `ასისტენტ` across `src/`
+ * before changing either half, so the other one is never touched by mistake.
  */
 export const ROLE_LABEL: Record<UserRole, string> = {
   user: "აბონენტი",
-  courier: "ასისტენტი",
+  courier: "კურიერი",
   admin: "ადმინისტრატორი",
 };
 
