@@ -37,6 +37,11 @@ const NAV: Record<UserRole, NavItem[]> = {
     { href: "/admin/buildings", label: "კორპუსები", icon: Building2 },
     { href: "/admin/users", label: "აბონენტები", icon: Users },
     { href: "/admin/leads", label: "ადრეული წვდომა", icon: Inbox },
+    // 🚚 The courier's screen, as an ordinary destination. There was no link to
+    // it anywhere in this menu, so an admin who wanted to see the round had to
+    // type the address, and the menu then rearranged itself around them. Both
+    // problems came from the same missing row.
+    { href: "/staff", label: "დღის განრიგი", icon: ListChecks },
     { href: "/admin/settings", label: "პარამეტრები", icon: Settings },
   ],
   user: [
@@ -78,27 +83,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   /**
-   * The bar follows the SCREEN, not only the badge on the account.
+   * The bar follows the ROLE, and nothing else.
    *
-   * 🚚 An admin standing on `/staff` used to be offered the admin menu, so the
-   * courier screen carried links to money, buildings and settings. The one
-   * person who is out walking a route got the six destinations that belong to
-   * a desk, and tapping one of them left the round.
+   * 🚚 It briefly followed the SCREEN as well: an admin standing on `/staff`
+   * was given the courier's menu plus a link back. That was aimed at a real
+   * complaint - the courier screen carrying links to money and settings - but
+   * it treated the symptom. A real courier has always seen the right two
+   * links; the only person who ever saw the wrong menu was an admin testing
+   * without a courier account, and for them the cure was worse: the menu
+   * changed under their thumb, and stepping onto `/account` changed it back,
+   * which reads as being thrown out of the screen you were on.
    *
-   * The way back is kept deliberately: an admin who is only visiting must not
-   * be trapped in the courier's two links, and there is no link INTO `/staff`
-   * anywhere in the admin menu, so they arrived by typing the address and
-   * would have to type another to leave.
+   * `/staff` is a row in the admin menu now (above), so an admin walks in and
+   * out of it like anywhere else, and nothing rearranges itself. Deleted on
+   * 2026-09-06, one day after it was added.
    */
-  const onCourierScreen = pathname === "/staff";
-  const items = !profile
-    ? []
-    : onCourierScreen && profile.role === "admin"
-      ? [
-          ...NAV.courier,
-          { href: "/admin", label: "ადმინი", icon: LayoutDashboard },
-        ]
-      : NAV[profile.role];
+  const items = profile ? NAV[profile.role] : [];
 
   /**
    * Admin carries seven destinations; user and courier carry three and two.

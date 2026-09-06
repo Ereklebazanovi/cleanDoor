@@ -478,14 +478,31 @@ function MoneyRow({
   const { user, sub, state, left, buildingName } = row;
 
   /** The number that says how urgent this is, in words the admin reads fast. */
+  /**
+   * Where this client stands, in ONE sentence.
+   *
+   * 🏷 It used to share the line with a coloured badge naming the billing
+   * state, and on 2026-09-06 the badge was deleted. Three things were naming
+   * the same person at once: the chip above said "პირველი გადახდა", the badge
+   * said "გამოწერის გარეშე" and this text said "გადახდა არ დაფიქსირებულა".
+   * All true, all different words, and a founder reading them assumed they
+   * meant three different things.
+   *
+   * So the badge went and this line absorbed what it was for: every state now
+   * has a phrase here, including the two that used to have only a badge. It is
+   * also the more useful half of the pair, because it carries the NUMBER an
+   * admin acts on rather than a category they already filtered by.
+   */
   const timing =
     state === "past_due" && left !== null
       ? `${-left} დღეა ვადაგასული`
       : state === "expiring" && left !== null
         ? `დარჩა ${left} დღე`
-        : sub?.paidUntil
-          ? formatPaidUntil(sub.paidUntil)
-          : "გადახდა არ დაფიქსირებულა";
+        : state === "paused"
+          ? "პაუზაზეა"
+          : sub?.paidUntil
+            ? `ვადა ${formatPaidUntil(sub.paidUntil)}`
+            : "გადახდა არ დაფიქსირებულა";
 
   return (
     <li className={cn("flex items-center gap-2 px-3 py-3", !first && "border-t")}>
@@ -498,18 +515,18 @@ function MoneyRow({
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate font-medium">{user.name}</span>
-          <span className="mt-1 flex min-w-0 items-center gap-1.5">
-            <span
-              className={cn(
-                "shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium",
-                BILLING_STATE[state].badge,
-              )}
-            >
-              {BILLING_STATE[state].label}
-            </span>
-            <span className="truncate font-num text-[11px] text-muted-foreground tabular-nums">
-              {timing} · {buildingName}
-            </span>
+          {/* Red only where money has already been lost. The badge carried
+              five colours, which on a list sorted by urgency meant the eye had
+              nothing to land on. One colour, one meaning. */}
+          <span
+            className={cn(
+              "mt-0.5 block truncate font-num text-xs tabular-nums",
+              state === "past_due"
+                ? "font-medium text-red-600 dark:text-red-400"
+                : "text-muted-foreground",
+            )}
+          >
+            {timing} · {buildingName}
           </span>
         </span>
         <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
