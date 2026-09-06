@@ -372,15 +372,40 @@
      rather than a product. */
   --radius: 0.75rem;
 
-  --background: #fbfaf8;
-  --foreground: #1c1b19;
+  /* 🪨 The neutrals moved from a warm cream/charcoal ramp to Tailwind's SLATE
+   * scale on 2026-09-07, after the admin panel was reviewed in real use and
+   * read as "a printed newspaper" rather than as software. Two things were
+   * actually true about the old ramp, even though no serif font was ever
+   * declared anywhere in the app (`--font-heading` has always resolved to
+   * FiraGO; checked in the compiled CSS, not just the source):
+   *
+   *   1. `--background` (#fbfaf8) and `--card` (#ffffff) sat a single point
+   *      apart on a warm near-white ramp, so a card had almost no tonal
+   *      separation from the page behind it - before this change `Card` also
+   *      carried only a 10%-opacity ring, no shadow, which made every panel
+   *      read as flush with the page instead of sitting above it.
+   *   2. The whole ramp was warm and desaturated by design (see the comment
+   *      block above this one), which is correct for a concierge brand's
+   *      marketing site and reads as "print" on a screen someone works in
+   *      for an hour a day.
+   *
+   * Slate is a cooler, more clearly "interface" neutral - the same family
+   * Linear, Vercel's own dashboards and most modern SaaS panels are built
+   * on - and it is paired with the `Card` component's new `shadow-xs`
+   * (`card.tsx`) so panels finally sit above the page rather than in it.
+   *
+   * `--brand`/`--brass`/`--deep` are UNTOUCHED: the accent identity was never
+   * the complaint, only the grey the panels sat on.
+   */
+  --background: #f8fafc; /* slate-50 */
+  --foreground: #0f172a; /* slate-900 */
   --card: #ffffff;
-  --card-foreground: #1c1b19;
+  --card-foreground: #0f172a;
   --popover: #ffffff;
-  --popover-foreground: #1c1b19;
+  --popover-foreground: #0f172a;
 
-  --primary: #1c1b19;
-  --primary-foreground: #faf9f7;
+  --primary: #0f172a;
+  --primary-foreground: #f8fafc;
 
   /* Two values, two grounds, and the `-ink` half is NOT a duplicate: the plain
      token is for this near-white surface, the `-ink` one is for the dark
@@ -397,31 +422,31 @@
   --brand: #6b2d36; /* deep oxblood on near white */
   --brand-ink: #c08a84; /* lifted, for the dark surfaces */
 
-  --secondary: #f2f0ec;
-  --secondary-foreground: #1c1b19;
-  --muted: #f2f0ec;
-  --muted-foreground: #6b665e;
-  --accent: #edebe6;
-  --accent-foreground: #1c1b19;
+  --secondary: #f1f5f9; /* slate-100 */
+  --secondary-foreground: #0f172a;
+  --muted: #f1f5f9; /* slate-100 */
+  --muted-foreground: #64748b; /* slate-500 */
+  --accent: #f1f5f9; /* slate-100 */
+  --accent-foreground: #0f172a;
 
-  --border: #e7e4dd;
-  --input: #e7e4dd;
-  --ring: #6b665e;
+  --border: #e2e8f0; /* slate-200 */
+  --input: #e2e8f0; /* slate-200 */
+  --ring: #94a3b8; /* slate-400 */
 
-  --chart-1: #1c1b19;
-  --chart-2: #46423b;
-  --chart-3: #6b665e;
-  --chart-4: #9d968b;
-  --chart-5: #cfc9bf;
+  --chart-1: #0f172a;
+  --chart-2: #334155;
+  --chart-3: #64748b;
+  --chart-4: #94a3b8;
+  --chart-5: #cbd5e1;
 
   --sidebar: #ffffff;
-  --sidebar-foreground: #1c1b19;
-  --sidebar-primary: #1c1b19;
-  --sidebar-primary-foreground: #faf9f7;
-  --sidebar-accent: #f2f0ec;
-  --sidebar-accent-foreground: #1c1b19;
-  --sidebar-border: #e7e4dd;
-  --sidebar-ring: #6b665e;
+  --sidebar-foreground: #0f172a;
+  --sidebar-primary: #0f172a;
+  --sidebar-primary-foreground: #f8fafc;
+  --sidebar-accent: #f1f5f9;
+  --sidebar-accent-foreground: #0f172a;
+  --sidebar-border: #e2e8f0;
+  --sidebar-ring: #94a3b8;
 
   background-color: var(--background);
   color: var(--foreground);
@@ -432,7 +457,7 @@
    an overscroll bounce, and any area the content does not reach, stays black. */
 html:has(.surface-app),
 body:has(.surface-app) {
-  background-color: #fbfaf8;
+  background-color: #f8fafc; /* slate-50, matches .surface-app's --background */
 }
 
 /* ───────────────────────────────────────────────────────────────────────────
