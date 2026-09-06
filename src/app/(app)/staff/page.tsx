@@ -6,7 +6,6 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  MapPin,
   Navigation,
   XCircle,
 } from "lucide-react";
@@ -34,7 +33,7 @@ import {
 } from "@/lib/routing";
 import { orderByDistrictAndStreet, DISTRICT_LABEL } from "@/lib/districts";
 import { formatGeorgianDate, formatGeorgianTime } from "@/lib/date";
-import type { Geo, PickupFailReason } from "@/types";
+import type { PickupFailReason } from "@/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -89,7 +88,6 @@ function Staff() {
 
   const [pickups, setPickups] = useState<PickupWithId[]>([]);
   const [buildings, setBuildings] = useState<BuildingWithId[]>([]);
-  const [courierLoc, setCourierLoc] = useState<Geo | null>(null);
   const [loading, setLoading] = useState(true);
   /** The queue came off disk: no signal, and completions are being queued. */
   const [fromCache, setFromCache] = useState(false);
@@ -136,17 +134,6 @@ function Staff() {
     void ensureTodayPickups();
   }, [isToday]);
 
-  // Courier's position → route starts from where they actually stand.
-  // Silent fallback: without permission the chain starts at the first building.
-  useEffect(() => {
-    if (typeof navigator === "undefined" || !("geolocation" in navigator)) return;
-    navigator.geolocation.getCurrentPosition(
-      (pos) =>
-        setCourierLoc({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
-      () => {},
-      { enableHighAccuracy: true, maximumAge: 60_000, timeout: 10_000 },
-    );
-  }, []);
 
   const buildingNames = useMemo(
     () => Object.fromEntries(buildings.map((b) => [b.id, b.name])),
@@ -445,19 +432,22 @@ function Staff() {
                 </a>
               )}
 
-              <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
-                <MapPin className="mt-0.5 size-3.5 shrink-0 text-foreground/70" />
-                <span>
-                  {courierLoc
-                    ? "მარშრუტი დალაგებულია თქვენი ლოკაციიდან სიახლოვის მიხედვით."
-                    : "მარშრუტი სიახლოვის მიხედვითაა. ჩართეთ ლოკაცია ზუსტი საწყისისთვის."}
-                  {" მანძილი მიახლოებითია."}
-                  {/* Google's link takes a bounded number of stops. Saying so
-                      beats a courier discovering the tail is missing. */}
-                  {remainingStops.length > MAX_ROUTE_STOPS &&
-                    ` რუკაზე პირველი ${MAX_ROUTE_STOPS} გაჩერება გაიხსნება.`}
-                </span>
-              </p>
+              {/* 🗺 A paragraph about the courier's location stood here and was
+                  deleted on 2026-09-06. It asked them to turn on location "for
+                  a more accurate starting point" and promised the distances
+                  were approximate, and by then it was describing a screen that
+                  no longer existed: the route has been ordered by district and
+                  street since the map was removed, no distance is shown
+                  anywhere, and the permission it asked for changed nothing but
+                  the wording of that same sentence. A courier reading it was
+                  being asked to do something for no reason.
+
+                  What survives is the one sentence with a consequence. */}
+              {remainingStops.length > MAX_ROUTE_STOPS && (
+                <p className="text-xs text-muted-foreground">
+                  რუკაზე პირველი {MAX_ROUTE_STOPS} გაჩერება გაიხსნება.
+                </p>
+              )}
             </div>
           )}
           {route.map(({ buildingId, items, building }, index) => {
@@ -645,11 +635,14 @@ function Staff() {
                                 disabled={busy}
                                 onClick={() => onComplete(p)}
                               >
-                                {busy
-                                  ? "…"
-                                  : p.status === "failed"
-                                    ? "ხელახლა"
-                                    : "აღებულია"}
+                                {/* One word in both states, because it is one
+                                    action. "ხელახლა" sat here until 2026-09-06
+                                    and read as "try again", which is not what
+                                    pressing it does: it closes the visit as
+                                    DONE. A courier who came back and took the
+                                    bag is doing the same thing as one who took
+                                    it first time. */}
+                                {busy ? "…" : "აღებულია"}
                               </Button>
                               {p.status === "pending" && (
                                 <Button

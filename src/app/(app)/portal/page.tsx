@@ -526,9 +526,12 @@ function Portal() {
                 >
                   {STATUS_LABEL[subStatus]}
                 </span>
-                <span className="text-sm text-muted-foreground">
-                  გადახდილი: {sub.paidMonths} თვე
-                </span>
+                {/* 🧾 "გადახდილი: 4 თვე" stood here and was deleted on
+                    2026-09-06. It counted, at somebody, how much money they
+                    have handed over. That is a ledger line, and nobody opens
+                    their own account to be told the total. The same line was
+                    removed from `/account` on 2026-09-05 and this copy was
+                    missed. */}
               </div>
 
               {/* 💳 ვადა: თარიღი და დარჩენილი დღეები.
