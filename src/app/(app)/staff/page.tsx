@@ -20,7 +20,7 @@ import {
   FAIL_REASON_LABEL,
   type PickupWithId,
 } from "@/lib/pickups";
-import { getBuildings, type BuildingWithId } from "@/lib/buildings";
+import { subscribeBuildings, type BuildingWithId } from "@/lib/buildings";
 import {
   fulfilBagRequest,
   subscribeOpenBagRequests,
@@ -121,9 +121,21 @@ function Staff() {
   const [bagBusyId, setBagBusyId] = useState<string | null>(null);
   useEffect(() => subscribeOpenBagRequests(setBagRequests, () => {}), []);
 
-  useEffect(() => {
-    getBuildings().then(setBuildings).catch(() => {});
-  }, []);
+  /**
+   * Live, not a one-shot fetch, and that is the whole of the 2026-09-06 fix.
+   *
+   * 🏚 The day's visits arrive through a listener and the buildings used to
+   * arrive through a single `getBuildings()` on mount, so the two halves of
+   * every stop aged at different speeds. A courier keeps this screen open all
+   * morning: a building added or renamed after they opened it stayed unknown
+   * for the rest of the shift, and the heading fell back to printing the raw
+   * Firestore id at them. Seen for real, with `O8MgyGM1a2iLM3e7n7SY` where a
+   * street should have been.
+   *
+   * `subscribeBuildings` already existed for the admin list, so this is one
+   * word and the staleness is gone.
+   */
+  useEffect(() => subscribeBuildings(setBuildings, () => {}), []);
 
   // ⏰ Safety net for the 08:00 schedule. Starting the shift makes sure today
   // exists, so a missed cron run costs a second of latency instead of an empty
@@ -484,7 +496,12 @@ function Staff() {
                         14px, the same weight as the counter under it, on a
                         screen used outdoors at arm's length while walking. */}
                     <span className="block truncate text-lg font-semibold leading-tight">
-                      {buildingNames[buildingId] ?? buildingId ?? "უცნობი კორპუსი"}
+                      {/* Never the raw id. A document key tells a courier
+                          standing on a street precisely nothing, and the flats
+                          below keep their full address when the building
+                          cannot be resolved (see `unitOf`), so the round is
+                          still walkable without it. */}
+                      {buildingNames[buildingId] ?? "უცნობი კორპუსი"}
                     </span>
                     <span className="font-num text-xs text-muted-foreground tabular-nums">
                       {settled}/{items.length}
