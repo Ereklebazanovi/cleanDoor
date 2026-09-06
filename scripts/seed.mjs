@@ -1,17 +1,37 @@
 /**
  * Clean Door — Seed / Simulator script (Firebase Admin SDK).
  *
- * Fills the database as if the app had lived for ~1 month across ~10 buildings,
- * so density, courier clustering and history screens have realistic data.
+ * Fills the database as if the app had lived for months across 10 buildings, so
+ * the courier's round, the collection queue and the history screens have
+ * something real to show. One client is not a route: with a single stop the
+ * screen that groups a day by district and street has nothing to group.
  *
  * WHAT IT CREATES
- *   - 3 fixed login accounts (admin/courier/user @test.com, password: password123)
- *   - 10 buildings across every density health state (healthy / loss / ready /
- *     forming / empty)
- *   - ~58 users spread over the buildings (active / paused / waitlist)
- *   - subscriptions for paying users
- *   - ~1 month of pickups (done + failed) plus today's queue for /staff
+ *   - 11 fixed login accounts, all password123: admin@test.com,
+ *     courier@test.com (+courier2, +courier3), and one client per state worth
+ *     seeing (healthy / ending in 2 days / lapsed / paused / no subscription /
+ *     waitlisted / no building)
+ *   - 10 buildings, 5 live and 5 forming, across Vake and Saburtalo
+ *   - ~58 users spread over them (active / paused / waitlist)
+ *   - subscriptions for paying clients
+ *   - months of pickups (done + failed) plus today's queue for /staff
+ *   - 3 open package requests: two on today's route, one on a lapsed account
  *   - a few notifications for user@test.com
+ *
+ * 👤 Log in as courier@test.com to see what a courier sees. An admin account on
+ * `/staff` shows the same list but the admin menu around it, which is the whole
+ * screen except the part being tested.
+ *
+ * ☎️ PHONES ARE DELIBERATELY UNSENDABLE. Every seeded number is `32XXXXXXX`, a
+ * Tbilisi landline, which `parsePhone` rejects as "not-mobile" so `notifyUser`
+ * records "no-phone" and stops. They used to be `5XXXXXXXX`, which this app
+ * accepts as a perfectly good mobile: seeding a demo therefore armed the 08:00
+ * run to text thirty STRANGERS the next morning about a subscription they had
+ * never bought, and to bill us for it. `npm run audit:phones` will list them as
+ * unusable, which is exactly what they are.
+ *
+ * To receive a real message during a test, use an account you made by hand with
+ * your own number. Nothing seeded should ever reach a handset.
  *
  * SAFE TO RE-RUN: every generated doc carries `_seed: true`; the script deletes
  * previously-seeded docs first, so it never touches real data.
@@ -102,20 +122,34 @@ const FAIL_NOTES = [
   "",
   "",
 ];
-
 // ── building plan ────────────────────────────────────────────────────────────
 // active/paused → live subscribers; waitlist → registrants without subscription.
+//
+// 🗺️ `district` is what orders the courier's day since the map was deleted on
+// 2026-09-05, so a seeded building without one lands at the END of the route
+// under "უბანი მითითებული არ არის". The whole demo used to look like that,
+// which made the one thing this data exists to show - Vake first, then
+// Saburtalo, up the street inside each - impossible to see.
+//
+// The street stems match `scripts/set-districts.mjs`, which is what classifies
+// buildings an admin adds by hand.
+//
+// ⚠️ თამარაშვილის 15 is deliberately left WITHOUT a district. Two reasons: I am
+// not certain which of the two it belongs to (it runs along the boundary), and
+// a demo with one incomplete record shows what an incomplete record does to a
+// courier's screen. Give it a district here and in `set-districts.mjs` once
+// somebody who knows the city says which.
 const BUILDINGS = [
-  { name: "ჭავჭავაძის 37, კორპ. A", address: "ილია ჭავჭავაძის გამზ. 37", lat: 41.7096, lng: 44.7621, status: "live",    active: 10, paused: 2, waitlist: 0 },
-  { name: "ჭავჭავაძის 37, კორპ. B", address: "ილია ჭავჭავაძის გამზ. 37", lat: 41.7099, lng: 44.7625, status: "live",    active: 9,  paused: 1, waitlist: 0 },
-  { name: "აბაშიძის 24",            address: "კ. აბაშიძის ქ. 24",         lat: 41.7112, lng: 44.7698, status: "live",    active: 8,  paused: 2, waitlist: 0 },
-  { name: "ვაჟა-ფშაველას 71",       address: "ვაჟა-ფშაველას გამზ. 71",    lat: 41.7255, lng: 44.7489, status: "forming", active: 0,  paused: 0, waitlist: 6 },
-  { name: "ვაჟა-ფშაველას 45",       address: "ვაჟა-ფშაველას გამზ. 45",    lat: 41.7240, lng: 44.7512, status: "forming", active: 0,  paused: 0, waitlist: 5 },
-  { name: "პეკინის 30",             address: "პეკინის გამზ. 30",          lat: 41.7218, lng: 44.7702, status: "forming", active: 0,  paused: 0, waitlist: 8 },
-  { name: "ნუცუბიძის 145",          address: "ნუცუბიძის ქ. 145",          lat: 41.7401, lng: 44.7392, status: "forming", active: 0,  paused: 0, waitlist: 3 },
-  { name: "დელისის 8",              address: "დელისის ქ. 8",              lat: 41.7361, lng: 44.7440, status: "forming", active: 0,  paused: 0, waitlist: 0 },
-  { name: "ყაზბეგის 12",            address: "ალ. ყაზბეგის გამზ. 12",     lat: 41.7188, lng: 44.7565, status: "live",    active: 2,  paused: 0, waitlist: 0 },
-  { name: "თამარაშვილის 15",        address: "მ. თამარაშვილის ქ. 15",     lat: 41.7154, lng: 44.7601, status: "live",    active: 1,  paused: 0, waitlist: 0 },
+  { name: "ჭავჭავაძის 37, კორპ. A", address: "ილია ჭავჭავაძის გამზ. 37", district: "vake",      status: "live",    active: 10, paused: 2, waitlist: 0 },
+  { name: "ჭავჭავაძის 37, კორპ. B", address: "ილია ჭავჭავაძის გამზ. 37", district: "vake",      status: "live",    active: 9,  paused: 1, waitlist: 0 },
+  { name: "აბაშიძის 24",            address: "კ. აბაშიძის ქ. 24",         district: "vake",      status: "live",    active: 8,  paused: 2, waitlist: 0 },
+  { name: "ვაჟა-ფშაველას 71",       address: "ვაჟა-ფშაველას გამზ. 71",    district: "saburtalo", status: "forming", active: 0,  paused: 0, waitlist: 6 },
+  { name: "ვაჟა-ფშაველას 45",       address: "ვაჟა-ფშაველას გამზ. 45",    district: "saburtalo", status: "forming", active: 0,  paused: 0, waitlist: 5 },
+  { name: "პეკინის 30",             address: "პეკინის გამზ. 30",          district: "saburtalo", status: "forming", active: 0,  paused: 0, waitlist: 8 },
+  { name: "ნუცუბიძის 145",          address: "ნუცუბიძის ქ. 145",          district: "saburtalo", status: "forming", active: 0,  paused: 0, waitlist: 3 },
+  { name: "დელისის 8",              address: "დელისის ქ. 8",              district: "saburtalo", status: "forming", active: 0,  paused: 0, waitlist: 0 },
+  { name: "ყაზბეგის 12",            address: "ალ. ყაზბეგის გამზ. 12",     district: "saburtalo", status: "live",    active: 2,  paused: 0, waitlist: 0 },
+  { name: "თამარაშვილის 15",        address: "მ. თამარაშვილის ქ. 15",     district: null,        status: "live",    active: 1,  paused: 0, waitlist: 0 },
 ];
 
 // ── batched writer (auto-commits every 400 ops) ──────────────────────────────
@@ -164,7 +198,13 @@ function newUser(buildingId, buildingAddress) {
     uid,
     role: "user",
     name: `${pick(FIRST)} ${pick(LAST)}`,
-    phone: `5${rand(10, 99)}${rand(100000, 999999)}`,
+    // ☎️ A Tbilisi LANDLINE, and that is the point. Seeded numbers used to be
+    // `5XXXXXXXX`, which is a valid Georgian mobile as far as this app is
+    // concerned: the 08:00 run would have texted thirty strangers about a
+    // subscription they never bought, the morning after a demo was seeded.
+    // `32X` fails `parsePhone` with "not-mobile", so `notifyUser` records
+    // "no-phone" and sends nothing. See the note on PHONES below.
+    phone: `32${rand(1000000, 9999999)}`,
     email: `seed_user${++userSeq}@example.com`,
     buildingId,
     address: `${buildingAddress.split(",")[0]}, სად. ${rand(1, 4)}, ბ. ${rand(1, 90)}`,
@@ -172,9 +212,17 @@ function newUser(buildingId, buildingAddress) {
   };
 }
 
-function eveningISO(dayYmd) {
-  // ~19:00-22:00 local (Georgia UTC+4) → 15:00-18:00 UTC, same calendar day.
-  return `${dayYmd}T${pad2(rand(15, 17))}:${pad2(rand(0, 59))}:00.000Z`;
+/**
+ * When a seeded visit was completed.
+ *
+ * ⏰ 10:00-12:00 Tbilisi (06:00-08:00 UTC), which is the round the product
+ * actually sells. It used to seed 19:00-22:00, from back when Clean Door was
+ * an evening service: every historical visit in the demo said the courier came
+ * at twenty past eight in the evening, on screens built to prove the morning
+ * round works.
+ */
+function visitTimeISO(dayYmd) {
+  return `${dayYmd}T${pad2(rand(6, 7))}:${pad2(rand(0, 59))}:00.000Z`;
 }
 
 /**
@@ -198,7 +246,7 @@ function pickupDoc(user, dayYmd, { today = false, forceDone = false } = {}) {
   else status = chance(0.1) ? "failed" : "done";
 
   if (status === "done") {
-    return { ...base, status, completedAt: eveningISO(dayYmd) };
+    return { ...base, status, completedAt: visitTimeISO(dayYmd) };
   }
   if (status === "failed") {
     const note = pick(FAIL_NOTES);
@@ -207,7 +255,7 @@ function pickupDoc(user, dayYmd, { today = false, forceDone = false } = {}) {
       status,
       failReason: pick(FAIL_REASONS),
       note: note || undefined,
-      completedAt: eveningISO(dayYmd),
+      completedAt: visitTimeISO(dayYmd),
     };
   }
   return { ...base, status: "pending" };
@@ -322,8 +370,13 @@ async function main() {
     await writer.set(ref, {
       name: b.name,
       address: b.address,
-      geo: { lat: b.lat, lng: b.lng },
+      // Omitted rather than written as null: a missing district is the shape a
+      // legacy document actually has, and that is the path being demonstrated.
+      ...(b.district ? { district: b.district } : {}),
       status: b.status,
+      // ⚠️ `geo` is no longer written. Coordinates drove a Leaflet map that was
+      // deleted on 2026-09-05; nothing has read the field since, and seeding it
+      // made the demo database look like the map was still there.
       _seed: true,
     });
   }
@@ -345,10 +398,10 @@ async function main() {
   const waitlistBuildingId = buildingIds[waitlistIdx];
 
   const STAFF = [
-    { email: "admin@test.com", role: "admin", name: "ადმინი ტესტი", phone: "555000001" },
-    { email: "courier@test.com", role: "courier", name: "ლევანი კურიერი", phone: "555000002" },
-    { email: "courier2@test.com", role: "courier", name: "ბექა კურიერი", phone: "555000012" },
-    { email: "courier3@test.com", role: "courier", name: "ანა კურიერი", phone: "555000013" },
+    { email: "admin@test.com", role: "admin", name: "ადმინი ტესტი", phone: "322000001" },
+    { email: "courier@test.com", role: "courier", name: "ლევანი კურიერი", phone: "322000002" },
+    { email: "courier2@test.com", role: "courier", name: "ბექა კურიერი", phone: "322000012" },
+    { email: "courier3@test.com", role: "courier", name: "ანა კურიერი", phone: "322000013" },
   ];
   for (const s of STAFF) {
     await ensureAccount(s.email, "password123", {
@@ -364,21 +417,21 @@ async function main() {
    */
   const CLIENTS = [
     {
-      email: "user@test.com", name: "გიორგი მომხმარებელი", phone: "555000003",
+      email: "user@test.com", name: "გიორგი მომხმარებელი", phone: "322000003",
       buildingId: homeBuildingId, address: `${homeBuilding.address}, სად. 2, ბ. 15`,
       today: "done",
       sub: { status: "active", daysLeft: 18, months: 4 },
       note: "ჯანსაღი აქტიური, 4 თვე ისტორია",
     },
     {
-      email: "user2@test.com", name: "თამარი ვადიანი", phone: "555000005",
+      email: "user2@test.com", name: "თამარი ვადიანი", phone: "322000005",
       buildingId: homeBuildingId, address: `${homeBuilding.address}, სად. 1, ბ. 42`,
       today: "pending",
       sub: { status: "active", daysLeft: 2, months: 3 },
       note: "ვადა 2 დღეში იწურება → შეხსენების UI",
     },
     {
-      email: "user3@test.com", name: "ირაკლი ვადაგასული", phone: "555000006",
+      email: "user3@test.com", name: "ირაკლი ვადაგასული", phone: "322000006",
       buildingId: secondBuildingId, address: `${secondBuilding.address}, სად. 3, ბ. 7`,
       today: "none", stopDaysAgo: 4,
       // Stored as `active` with a date in the past, ON PURPOSE. That is exactly
@@ -392,20 +445,20 @@ async function main() {
       note: "ვადა 4 დღის წინ ამოიწურა → განახლების ღილაკი",
     },
     {
-      email: "paused@test.com", name: "ელენე პაუზაზე", phone: "555000007",
+      email: "paused@test.com", name: "ელენე პაუზაზე", phone: "322000007",
       buildingId: homeBuildingId, address: `${homeBuilding.address}, სად. 4, ბ. 3`,
       today: "none", stopDaysAgo: 6,
       sub: { status: "paused", daysLeft: 11, pausedDaysAgo: 6, months: 5 },
       note: "6 დღეა პაუზაზე → resume პაუზის დღეებს დაუმატებს",
     },
     {
-      email: "new@test.com", name: "სანდრო ახალი", phone: "555000008",
+      email: "new@test.com", name: "სანდრო ახალი", phone: "322000008",
       buildingId: homeBuildingId, address: `${homeBuilding.address}, სად. 2, ბ. 61`,
       today: "none", history: 0, sub: null,
       note: "ცოცხალ კორპუსში, გამოწერის გარეშე → „გამოწერის დაწყება\"",
     },
     {
-      email: "waitlist@test.com", name: "ნინო მოლოდინი", phone: "555000004",
+      email: "waitlist@test.com", name: "ნინო მოლოდინი", phone: "322000004",
       buildingId: waitlistBuildingId, address: `${waitlistBuilding.address}, სად. 1, ბ. 8`,
       today: "none", history: 0, sub: null,
       note: "forming კორპუსი → მოლოდინის სია + მეზობლების რაოდენობა",
@@ -414,7 +467,7 @@ async function main() {
       // buildingId "" is its own state: this person's building was not on the
       // list, so they typed it and an admin still has to create it. The portal
       // must show "address being checked", never the full service UI.
-      email: "pending@test.com", name: "ლაშა მისამართი", phone: "555000009",
+      email: "pending@test.com", name: "ლაშა მისამართი", phone: "322000009",
       buildingId: "", address: "ბ. 22",
       today: "none", history: 0, sub: null,
       note: "კორპუსის გარეშე → „მისამართი მოწმდება\" + ლიდი ადმინთან",
@@ -450,7 +503,7 @@ async function main() {
     await writer.set(db.collection("notifications").doc(), {
       userId: testUid,
       type: "pickup_done",
-      body: `ვიზიტი შესრულებულია ${pad2(rand(19, 21))}:${pad2(rand(0, 59))}-ზე ✅`,
+      body: `ვიზიტი შესრულებულია ${pad2(rand(10, 11))}:${pad2(rand(0, 59))}-ზე ✅`,
       createdAt: new Date(Date.now() - i * 86_400_000).toISOString(),
       read: i > 0,
       _seed: true,
@@ -459,7 +512,9 @@ async function main() {
   await writer.set(db.collection("notifications").doc(), {
     userId: named[1].uid,
     type: "subscription",
-    body: "გამოწერის ვადა იწურება. განაახლეთ, რომ საღამოს სიმშვიდე არ შეწყდეს.",
+    // The catalogue's own wording. It used to end "…რომ საღამოს სიმშვიდე არ
+    // შეწყდეს", which sold an evening service the product stopped being.
+    body: "გამოწერის ვადა იწურება. განაახლეთ, რომ ვიზიტები არ შეწყდეს.",
     createdAt: new Date().toISOString(),
     read: false,
     _seed: true,
@@ -473,9 +528,15 @@ async function main() {
     _seed: true,
   });
 
-  // Open bag requests, so the admin dashboard queue is not empty. This is the
-  // signal that replaced automatic bag counting, so it needs to be exercised.
-  for (const c of named.slice(1, 3)) {
+  // Open bag requests, so neither the admin's queue nor the courier's header
+  // is empty. This is the signal that replaced automatic bag counting.
+  //
+  // 📦 Three, covering both halves of the flow since 2026-09-06. The first two
+  // clients have a visit today, so they appear on `/staff` as "დასარიგებელია: 2
+  // შეკვრა" with a button on the flat. The third is the LAPSED account, who
+  // gets no visit and therefore no courier: their request can only sit on the
+  // admin's card growing older, which is the case that card exists for.
+  for (const c of named.slice(0, 3)) {
     await writer.set(db.collection("bagRequests").doc(), {
       userId: c.uid,
       buildingId: c.buildingId,
