@@ -46,7 +46,7 @@ import {
 
 const ROLE_LABEL: Record<UserRole, string> = {
   user: "აბონენტი",
-  courier: "ასისტენტ - ",
+  courier: "კურიერ-",
   admin: "ადმინისტრატორი",
 };
 
