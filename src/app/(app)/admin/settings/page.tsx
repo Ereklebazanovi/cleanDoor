@@ -7,7 +7,13 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Search, ShieldCheck, SlidersHorizontal, UserCog } from "lucide-react";
+import {
+  Search,
+  ShieldCheck,
+  SlidersHorizontal,
+  UserCog,
+  UserPlus,
+} from "lucide-react";
 import { AuthGate } from "@/components/AuthGate";
 import { PageHeading } from "@/components/app-shell/PageHeading";
 import { useAuth } from "@/context/AuthContext";
@@ -20,10 +26,17 @@ import {
   type AppSettings,
 } from "@/lib/settings";
 import { saveSettings } from "@/lib/settingsStore";
-import { subscribeUsers, updateUserRole, type UserWithId } from "@/lib/users";
+import {
+  ROLE_LABEL,
+  subscribeUsers,
+  updateUserRole,
+  type UserWithId,
+} from "@/lib/users";
+import { createStaffAccount } from "@/lib/staff";
 import type { UserRole } from "@/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   AlertDialog,
@@ -43,12 +56,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-
-const ROLE_LABEL: Record<UserRole, string> = {
-  user: "აბონენტი",
-  courier: "კურიერ-",
-  admin: "ადმინისტრატორი",
-};
 
 type SettingKey = keyof AppSettings;
 
@@ -250,16 +257,33 @@ function Settings() {
         </CardContent>
       </Card>
 
+      {/* ── ახალი თანამშრომელი ── */}
+      <Card className="mt-4">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-lg">
+            <UserPlus className="size-4 text-muted-foreground" />
+            ახალი თანამშრომელი
+          </CardTitle>
+          <CardDescription>
+            ანგარიში პირდაპირ იქმნება, კლიენტის რეგისტრაციის გვერდის გვერდის
+            ავლით. სახელი, ელ. ფოსტა, პაროლი და როლი საკმარისია.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <NewStaffForm />
+        </CardContent>
+      </Card>
+
       {/* ── დაწინაურება ── */}
       <Card className="mt-4">
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-lg">
             <UserCog className="size-4 text-muted-foreground" />
-            პერსონალის დამატება
+            არსებული აბონენტის დაწინაურება
           </CardTitle>
           <CardDescription>
-            მოძებნეთ არსებული ანგარიში და მიანიჭეთ შესაბამისი როლი.
-            (ახალმა თანამშრომელმა ჯერ სტანდარტული რეგისტრაცია უნდა გაიაროს).
+            თუ თანამშრომელი უკვე დარეგისტრირებულია აბონენტად, ახალი ანგარიშის
+            გარეშეც შეიძლება: მოძებნეთ და მიანიჭეთ როლი.
           </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-3">
@@ -466,6 +490,124 @@ function SettingsForm({ initial }: { initial: AppSettings }) {
               : "ყველაფერი შენახულია."}
         </span>
       </div>
+    </div>
+  );
+}
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const CREATABLE_ROLES: UserRole[] = ["courier", "admin"];
+
+/**
+ * Hire somebody, in one form.
+ *
+ * 🧑‍💼 Until 2026-09-07 the only path from "new employee" to "logged in" was
+ * the customer registration flow, because that was the only screen that could
+ * create a `users/{uid}` document at all — the search box below this one
+ * needs an EXISTING account to promote, and answered every new courier's name
+ * with "აბონენტი არ მოიძებნა" (not found), which is technically true and
+ * useless: of course they are not found, they have never used the product.
+ *
+ * Goes through `/api/staff/create` (Admin SDK), never the client Auth SDK
+ * directly: creating a user there signs the BROWSER into it, which would sign
+ * the admin filling out this form out of their own session.
+ */
+function NewStaffForm() {
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [role, setRole] = useState<UserRole>("courier");
+  const [saving, setSaving] = useState(false);
+
+  const valid =
+    name.trim().length >= 2 &&
+    EMAIL_RE.test(email.trim()) &&
+    password.length >= 6;
+
+  async function submit() {
+    setSaving(true);
+    try {
+      await createStaffAccount({
+        name: name.trim(),
+        email: email.trim(),
+        password,
+        role,
+      });
+      toast.success(
+        `${name.trim()}: ანგარიში შეიქმნა, როლი „${ROLE_LABEL[role]}".`,
+      );
+      setName("");
+      setEmail("");
+      setPassword("");
+      setRole("courier");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "ვერ შეიქმნა.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="grid gap-3">
+      <div className="grid gap-1.5">
+        <Label htmlFor="staff-name">სახელი</Label>
+        <Input
+          id="staff-name"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="მაგ. ლევანი კურიერი"
+          className="h-11"
+        />
+      </div>
+      <div className="grid gap-1.5">
+        <Label htmlFor="staff-email">ელ. ფოსტა</Label>
+        <Input
+          id="staff-email"
+          type="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          placeholder="courier@cleandoor.ge"
+          className="h-11"
+        />
+      </div>
+      <div className="grid gap-1.5">
+        <Label htmlFor="staff-password">პაროლი</Label>
+        {/* `text`, not `password`: an admin creating this account has to READ
+            it back to hand it to the new employee, and there is no reset-email
+            flow standing behind it yet. Nothing here ever leaves the browser
+            except in this one request, over HTTPS, to a route only an admin
+            can call. */}
+        <Input
+          id="staff-password"
+          type="text"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          placeholder="მინიმუმ 6 სიმბოლო"
+          className="h-11 font-num"
+        />
+      </div>
+      <div className="grid gap-1.5">
+        <Label>როლი</Label>
+        <div className="flex gap-2">
+          {CREATABLE_ROLES.map((r) => (
+            <Button
+              key={r}
+              type="button"
+              variant={role === r ? "default" : "outline"}
+              className="h-11 flex-1"
+              onClick={() => setRole(r)}
+            >
+              {ROLE_LABEL[r]}
+            </Button>
+          ))}
+        </div>
+      </div>
+      <Button
+        className="mt-1 h-11"
+        disabled={!valid || saving}
+        onClick={submit}
+      >
+        {saving ? "იქმნება…" : "ანგარიშის შექმნა"}
+      </Button>
     </div>
   );
 }

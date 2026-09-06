@@ -22,6 +22,7 @@ import { useAuth } from "@/context/AuthContext";
 import { Wordmark } from "@/components/Wordmark";
 import { BrandLoader } from "@/components/app-shell/BrandLoader";
 import { NotificationsBell } from "@/components/app-shell/NotificationsBell";
+import { ROLE_LABEL } from "@/lib/users";
 import type { UserRole } from "@/types";
 import { cn } from "@/lib/utils";
 
@@ -49,16 +50,18 @@ const NAV: Record<UserRole, NavItem[]> = {
     { href: "/portal/history", label: "ისტორია", icon: History },
     { href: "/account", label: "ანგარიში", icon: UserRound },
   ],
-  courier: [
-    { href: "/staff", label: "დღის განრიგი", icon: ListChecks },
-    { href: "/account", label: "ანგარიში", icon: UserRound },
-  ],
-};
-
-const ROLE_LABEL: Record<UserRole, string> = {
-  user: "აბონენტი",
-  courier: "ასისტენტი",
-  admin: "ადმინისტრატორი",
+  /**
+   * Empty, and deliberately so since 2026-09-07.
+   *
+   * 🚚 A courier has exactly one screen, `/staff`, and the role redirect on
+   * `/dashboard` already sends them straight to it. A sidebar and a bottom
+   * nav bar existed only to offer a SECOND destination, `/account`, whose
+   * whole content was a sign-out button already sitting in the header above.
+   * On a phone in a stairwell that second bar was pure chrome around a single
+   * task: it is gone, and so is the padding reserved for it, so `/staff` now
+   * uses the full height of the screen it was built for.
+   */
+  courier: [],
 };
 
 function initials(name: string) {
@@ -101,9 +104,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const items = profile ? NAV[profile.role] : [];
 
   /**
-   * Admin carries seven destinations; user and courier carry three and two.
-   * Seven equal cells on a 375px phone give each label ~53px, which is narrower
-   * than "სიმჭიდროვე" at the normal size, so the labels used to run into each
+   * Admin carries seven destinations, user three, courier none. Seven equal
+   * cells on a 375px phone give each label ~53px, which is narrower than
+   * "სიმჭიდროვე" at the normal size, so the labels used to run into each
    * other.
    *
    * The labels themselves are not negotiable (the founders write the product
@@ -113,6 +116,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
    * smaller icon, and room for a label to wrap to a second line.
    */
   const compact = items.length > 4;
+  const hasNav = items.length > 0;
 
   return (
     <div className="flex min-h-dvh flex-col">
@@ -148,35 +152,41 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </header>
 
       <div className="mx-auto flex w-full max-w-6xl flex-1">
-        {/* Desktop sidebar */}
-        <aside className="hidden w-56 shrink-0 border-r p-3 md:block">
-          <nav className="flex flex-col gap-1">
-            {items.map((item) => {
-              const active = pathname === item.href;
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={cn(
-                    "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
-                    active
-                      ? "bg-foreground text-background"
-                      : "text-muted-foreground hover:bg-muted hover:text-foreground",
-                  )}
-                >
-                  <item.icon className="size-4" />
-                  {item.label}
-                </Link>
-              );
-            })}
-          </nav>
-        </aside>
+        {/* Desktop sidebar. Absent entirely for a role with no destinations
+            (courier) rather than rendered empty: an empty bordered column is
+            still a sidebar, just an unexplained one. */}
+        {hasNav && (
+          <aside className="hidden w-56 shrink-0 border-r p-3 md:block">
+            <nav className="flex flex-col gap-1">
+              {items.map((item) => {
+                const active = pathname === item.href;
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className={cn(
+                      "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                      active
+                        ? "bg-foreground text-background"
+                        : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                    )}
+                  >
+                    <item.icon className="size-4" />
+                    {item.label}
+                  </Link>
+                );
+              })}
+            </nav>
+          </aside>
+        )}
 
-        {/* Main content */}
+        {/* Main content. The bottom padding exists to keep the mobile nav bar
+            from covering the last row of content; with no nav bar (courier)
+            there is nothing to clear, so the screen gets the height back. */}
         <main
           className={cn(
             "min-w-0 flex-1 md:pb-10",
-            compact ? "pb-28" : "pb-24",
+            !hasNav ? "pb-4" : compact ? "pb-28" : "pb-24",
           )}
         >
           {children}
@@ -184,42 +194,45 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </div>
 
       {/* Mobile bottom nav (safe-area aware for iPhone home indicator) */}
-      <nav
-        className={cn(
-          "fixed inset-x-0 bottom-0 z-30 flex items-stretch border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden",
-          compact ? "h-19" : "h-16",
-        )}
-      >
-        {items.map((item) => {
-          const active = pathname === item.href;
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={cn(
-                "relative flex min-w-0 flex-1 flex-col items-center justify-center px-0.5 text-center font-medium leading-tight transition-colors",
-                compact ? "gap-0.5 text-[10px]" : "gap-1 text-xs",
-                active ? "text-foreground" : "text-muted-foreground",
-              )}
-            >
-              {active && (
-                <span className="absolute top-0 h-0.5 w-8 rounded-full bg-primary" />
-              )}
-              <item.icon className={compact ? "size-4" : "size-5"} />
-              {/* `min-w-0` on the cell plus a full-width, clipped span.
-                  Georgian nav labels are single long words with no break
-                  opportunity, so at 320px "სიმჭიდროვე" is wider than its 49px
-                  share and used to run straight over its neighbour. Measured,
-                  not assumed. `overflow-wrap: anywhere` lets such a word take a
-                  second line instead of escaping, and `overflow-hidden` is the
-                  guarantee that nothing can ever cross into the next cell. */}
-              <span className="w-full overflow-hidden wrap-anywhere">
-                {item.label}
-              </span>
-            </Link>
-          );
-        })}
-      </nav>
+      {hasNav && (
+        <nav
+          className={cn(
+            "fixed inset-x-0 bottom-0 z-30 flex items-stretch border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden",
+            compact ? "h-19" : "h-16",
+          )}
+        >
+          {items.map((item) => {
+            const active = pathname === item.href;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={cn(
+                  "relative flex min-w-0 flex-1 flex-col items-center justify-center px-0.5 text-center font-medium leading-tight transition-colors",
+                  compact ? "gap-0.5 text-[10px]" : "gap-1 text-xs",
+                  active ? "text-foreground" : "text-muted-foreground",
+                )}
+              >
+                {active && (
+                  <span className="absolute top-0 h-0.5 w-8 rounded-full bg-primary" />
+                )}
+                <item.icon className={compact ? "size-4" : "size-5"} />
+                {/* `min-w-0` on the cell plus a full-width, clipped span.
+                    Georgian nav labels are single long words with no break
+                    opportunity, so at 320px "სიმჭიდროვე" is wider than its
+                    49px share and used to run straight over its neighbour.
+                    Measured, not assumed. `overflow-wrap: anywhere` lets such
+                    a word take a second line instead of escaping, and
+                    `overflow-hidden` is the guarantee that nothing can ever
+                    cross into the next cell. */}
+                <span className="w-full overflow-hidden wrap-anywhere">
+                  {item.label}
+                </span>
+              </Link>
+            );
+          })}
+        </nav>
+      )}
     </div>
   );
 }

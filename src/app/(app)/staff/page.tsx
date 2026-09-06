@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Navigation,
@@ -12,6 +13,7 @@ import {
 import { AuthGate } from "@/components/AuthGate";
 import { PageHeading } from "@/components/app-shell/PageHeading";
 import { OfflineNotice } from "@/components/app-shell/OfflineNotice";
+import { useAuth } from "@/context/AuthContext";
 import {
   subscribeDayPickups,
   ensureTodayPickups,
@@ -26,11 +28,7 @@ import {
   subscribeOpenBagRequests,
   type BagRequestWithId,
 } from "@/lib/bagRequests";
-import {
-
-  walkingRouteUrl,
-  MAX_ROUTE_STOPS,
-} from "@/lib/routing";
+import { walkingRouteUrl } from "@/lib/routing";
 import { orderByDistrictAndStreet, DISTRICT_LABEL } from "@/lib/districts";
 import { formatGeorgianDate, formatGeorgianTime } from "@/lib/date";
 import type { PickupFailReason } from "@/types";
@@ -46,6 +44,16 @@ export default function StaffPage() {
     </AuthGate>
   );
 }
+
+/**
+ * The accordion override sentinel: "the courier explicitly closed the open
+ * stop, show nothing." Distinct from `null` (no request has been made, follow
+ * the current stop) — a plain string rather than a control character, so it
+ * survives every tool this file passes through the way any other identifier
+ * does. Never collides with a real building id, which Firestore generates
+ * from a fixed alphabet this string is not drawn from.
+ */
+const STOP_COLLAPSED = "__stop_collapsed__";
 
 function dayLabel(offset: number, day: Date): string {
   if (offset === 0) return "დღეს";
@@ -78,6 +86,18 @@ function unitOf(snapshot: string, buildingAddress?: string): string {
 }
 
 function Staff() {
+  const { profile } = useAuth();
+  /**
+   * 👁️ An admin opening this screen is visiting, not working it. The visits
+   * are still someone's route to walk in person; a founder closing them from
+   * a desk would be exactly the fiction №1 already fixed for package delivery,
+   * reintroduced for every other action on the page. Couriers keep full
+   * control; admins see precisely what a courier sees, with every button that
+   * changes something turned off rather than hidden, so the screen still
+   * reads the same to both.
+   */
+  const isReadOnly = profile?.role === "admin";
+
   const [dayOffset, setDayOffset] = useState(0);
   const day = useMemo(() => {
     const d = new Date();
@@ -94,8 +114,20 @@ function Staff() {
   const [error, setError] = useState<string | null>(null);
   const [uploadingId, setUploadingId] = useState<string | null>(null);
 
-  // Fully-completed buildings collapse to a summary row; tap re-expands.
-  const [expandedDone, setExpandedDone] = useState<Record<string, boolean>>({});
+  /**
+   * Accordion state: which stop, if any, has been asked open BY HAND. `null`
+   * means "no request, follow the current stop" — the ordinary state for
+   * almost the whole day.
+   *
+   * 🪗 33 flats across six buildings, all expanded on one screen, was the
+   * exact complaint: a courier scrolling PAST five finished buildings to find
+   * the one they are standing at. Only one building is ever open now, and it
+   * defaults to the first one that still has work in it (`defaultOpenId`
+   * below). Tapping a header can override that default for a look ahead or a
+   * review, but the override does not outlive the stop it names: see the
+   * reset below, triggered the moment the default itself moves on.
+   */
+  const [openOverride, setOpenOverride] = useState<string | null>(null);
 
   // Problem-reporting panel state (one open at a time).
   const [problemId, setProblemId] = useState<string | null>(null);
@@ -205,11 +237,48 @@ function Staff() {
 
     return { route: stops, remainingStops: pendingAddresses };
   }, [pickups, buildings]);
-  /** One tap that hands the whole rest of the evening to Google Maps. */
-  const routeUrl = useMemo(
-    () => walkingRouteUrl(remainingStops),
-    [remainingStops],
-  );
+
+  /**
+   * The stop the courier is actually working: the first one, in walking
+   * order, that still has a pending flat. `null` once the day is finished, or
+   * on a past date, which has nothing left to be "current" about.
+   */
+  const defaultOpenId = useMemo(() => {
+    if (!isToday) return null;
+    return (
+      route.find((r) => r.items.some((i) => i.status === "pending"))
+        ?.buildingId ?? null
+    );
+  }, [route, isToday]);
+
+  // Whenever the current stop CHANGES - the previous one ran out of pending
+  // flats and the walk moved on - any manual choice is spent. Without this, a
+  // courier who peeked at a finished building three stops back would find the
+  // app still showing them that building after they had walked on and closed
+  // out the next one for real.
+  //
+  // Reset DURING render, not in an effect: this is React's own pattern for
+  // "some derived value changed, so clear a piece of state" (see "you might
+  // not need an effect"), and it avoids the extra render an effect would cost
+  // — the override is already gone by the time this pass paints.
+  const [seenDefaultOpenId, setSeenDefaultOpenId] = useState(defaultOpenId);
+  if (defaultOpenId !== seenDefaultOpenId) {
+    setSeenDefaultOpenId(defaultOpenId);
+    setOpenOverride(null);
+  }
+
+  /** Which single stop is open right now: a manual choice, or the default. */
+  const focusedId =
+    openOverride === null
+      ? defaultOpenId
+      : openOverride === STOP_COLLAPSED
+        ? null
+        : openOverride;
+
+  /** Tap a stop's header: bring it into focus, or close it if it already is. */
+  function toggleFocus(buildingId: string) {
+    setOpenOverride(focusedId === buildingId ? STOP_COLLAPSED : buildingId);
+  }
 
   /**
    * Which of today's flats also get a roll of packages, keyed by client.
@@ -401,6 +470,15 @@ function Staff() {
         </p>
       )}
 
+      {/* 👁️ An admin sees exactly this screen, with every button that
+          changes something turned off. Silent disabling would read as a bug
+          the first time somebody's tap does nothing; this says why. */}
+      {isReadOnly && (
+        <p className="mb-4 rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
+          ადმინის ანგარიშით: მხოლოდ ნახვის რეჟიმი. ვიზიტებს კურიერი ხურავს.
+        </p>
+      )}
+
       {error && <p className="mb-3 text-sm text-destructive">{error}</p>}
 
       {loading ? (
@@ -418,49 +496,18 @@ function Staff() {
         </Card>
       ) : (
         <div className="grid gap-4">
-          {/* What the evening looks like before it starts, and one link that
-              hands all of it to Google Maps at once. Opening the route stop by
-              stop meant coming back into the app after every building. */}
+          {/* 🗺 The "whole route on Google Maps" link stood here and was
+              deleted on 2026-09-07. Ten waypoints crammed into one link was
+              never a route a person reads; a courier already knows which
+              building is next from the list below, and now only ever needs
+              directions to ONE address at a time - the navigation icon beside
+              that stop's name, further down. */}
           {pickups.length > 0 && (
-            <div className="grid gap-2 rounded-xl border bg-card px-3 py-3">
-              <div className="flex items-baseline justify-between gap-3">
-                <span className="font-num text-sm font-medium tabular-nums">
-                  {remainingStops.length > 0
-                    ? `დარჩა ${remainingStops.length} გაჩერება`
-                    : "მარშრუტი დასრულებულია"}
-                </span>
-
-              </div>
-
-              {isToday && routeUrl && remainingStops.length > 1 && (
-                <a
-                  href={routeUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="flex h-11 items-center justify-center gap-2 rounded-lg border text-sm font-medium transition-colors hover:bg-muted"
-                >
-                  <Navigation className="size-4" />
-                  მთელი მარშრუტი რუკაზე
-                </a>
-              )}
-
-              {/* 🗺 A paragraph about the courier's location stood here and was
-                  deleted on 2026-09-06. It asked them to turn on location "for
-                  a more accurate starting point" and promised the distances
-                  were approximate, and by then it was describing a screen that
-                  no longer existed: the route has been ordered by district and
-                  street since the map was removed, no distance is shown
-                  anywhere, and the permission it asked for changed nothing but
-                  the wording of that same sentence. A courier reading it was
-                  being asked to do something for no reason.
-
-                  What survives is the one sentence with a consequence. */}
-              {remainingStops.length > MAX_ROUTE_STOPS && (
-                <p className="text-xs text-muted-foreground">
-                  რუკაზე პირველი {MAX_ROUTE_STOPS} გაჩერება გაიხსნება.
-                </p>
-              )}
-            </div>
+            <p className="mb-1 font-num text-sm font-medium text-muted-foreground tabular-nums">
+              {remainingStops.length > 0
+                ? `დარჩა ${remainingStops.length} გაჩერება`
+                : "მარშრუტი დასრულებულია"}
+            </p>
           )}
           {route.map(({ buildingId, items, building }, index) => {
             const stopAddress = building?.address || building?.name || "";
@@ -470,8 +517,14 @@ function Staff() {
             // courier is standing at that door right now.
             const owesBags =
               isToday && items.some((p) => bagByUser.has(p.userId));
-            const collapsed =
-              allDone && !owesBags && !expandedDone[buildingId];
+            /**
+             * 🪗 One stop open at a time. `focusedId` is the one the courier
+             * is meant to be looking at right now (see the memo above); every
+             * other stop collapses to its header, EXCEPT one that still owes
+             * a package handover, which cannot fold away while there is
+             * something left to hand over.
+             */
+            const collapsed = buildingId !== focusedId && !owesBags;
             const settled = items.filter((i) => i.status !== "pending").length;
             return (
               <section
@@ -480,73 +533,75 @@ function Staff() {
                   allDone && !owesBags ? "opacity-70" : ""
                 }`}
               >
-                {/* Stop header: which building, how far, how much is left. */}
+                {/* Stop header: which building, how far, how much is left.
+                    The whole thing is one button - tap the street, the count,
+                    or the chevron and the accordion opens or closes this stop.
+                    Only the navigation icon on the right is its own control,
+                    with its own tap target, so aiming for directions never
+                    accidentally folds the list instead. */}
                 <div className="flex items-center gap-2 px-3 py-2.5">
-                  <span
-                    className={`grid size-7 shrink-0 place-items-center rounded-full font-num text-xs font-bold tabular-nums ${
-                      allDone
-                        ? "bg-emerald-500/15 text-emerald-600"
-                        : "bg-primary text-primary-foreground"
-                    }`}
+                  <button
+                    type="button"
+                    onClick={() => toggleFocus(buildingId)}
+                    aria-expanded={!collapsed}
+                    className="flex min-w-0 flex-1 items-center gap-2 text-left"
                   >
-                    {allDone ? <CheckCircle2 className="size-4" /> : index + 1}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    {/* The street, at reading size. It was `font-medium` at
-                        14px, the same weight as the counter under it, on a
-                        screen used outdoors at arm's length while walking. */}
-                    <span className="block truncate text-lg font-semibold leading-tight">
-                      {/* Never the raw id. A document key tells a courier
-                          standing on a street precisely nothing, and the flats
-                          below keep their full address when the building
-                          cannot be resolved (see `unitOf`), so the round is
-                          still walkable without it. */}
-                      {buildingNames[buildingId] ?? "უცნობი კორპუსი"}
-                    </span>
-                    <span className="font-num text-xs text-muted-foreground tabular-nums">
-                      {settled}/{items.length}
-                      {building?.district && (
-                        <> · {DISTRICT_LABEL[building.district]}</>
-                      )}
-                      {/* Which stop the packages belong to, so the count at
-                          the top of the screen has an address. */}
-                      {owesBags && (
-                        <span className="text-amber-700"> · 📦 პაკეტები</span>
-                      )}
-                    </span>
-                  </span>
-                  {/* A stop that still owes packages keeps the navigation
-                      link rather than a collapse toggle: it cannot fold away
-                      while there is something left to hand over, so a button
-                      offering to fold it would do nothing. */}
-                  {allDone && !owesBags ? (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setExpandedDone((s) => ({
-                          ...s,
-                          [buildingId]: !s[buildingId],
-                        }))
-                      }
-                      className="grid h-11 shrink-0 place-items-center rounded-lg px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                    <span
+                      className={`grid size-7 shrink-0 place-items-center rounded-full font-num text-xs font-bold tabular-nums ${
+                        allDone
+                          ? "bg-emerald-500/15 text-emerald-600"
+                          : "bg-primary text-primary-foreground"
+                      }`}
                     >
-                      {collapsed ? "ნახვა" : "დაკეცვა"}
-                    </button>
-                  ) : (
-                    stopAddress && (
-                      <a
-                        // 🚶 Walking, explicitly. Without the mode Google plans
-                        // by car, and Vake's one-way streets then send someone
-                        // on foot around a block they could walk across.
-                        href={walkingRouteUrl([stopAddress]) ?? undefined}
-                        target="_blank"
-                        rel="noreferrer"
-                        aria-label="ნავიგაცია კორპუსამდე"
-                        className="grid size-11 shrink-0 place-items-center rounded-lg border text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                      >
-                        <Navigation className="size-4" />
-                      </a>
-                    )
+                      {allDone ? <CheckCircle2 className="size-4" /> : index + 1}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      {/* The street, at reading size. It was `font-medium` at
+                          14px, the same weight as the counter under it, on a
+                          screen used outdoors at arm's length while walking. */}
+                      <span className="block truncate text-lg font-semibold leading-tight">
+                        {/* Never the raw id. A document key tells a courier
+                            standing on a street precisely nothing, and the
+                            flats below keep their full address when the
+                            building cannot be resolved (see `unitOf`), so the
+                            round is still walkable without it. */}
+                        {buildingNames[buildingId] ?? "უცნობი კორპუსი"}
+                      </span>
+                      <span className="font-num text-xs text-muted-foreground tabular-nums">
+                        {settled}/{items.length}
+                        {building?.district && (
+                          <> · {DISTRICT_LABEL[building.district]}</>
+                        )}
+                        {/* Which stop the packages belong to, so the count at
+                            the top of the screen has an address. */}
+                        {owesBags && (
+                          <span className="text-amber-700"> · 📦 პაკეტები</span>
+                        )}
+                      </span>
+                    </span>
+                    <ChevronDown
+                      className={`size-4 shrink-0 text-muted-foreground transition-transform ${
+                        collapsed ? "" : "rotate-180"
+                      }`}
+                    />
+                  </button>
+                  {/* Only while there is still a door to find. Once a stop is
+                      fully done, navigating to it again answers no question a
+                      courier is asking. */}
+                  {!allDone && stopAddress && (
+                    <a
+                      // 🚶 Walking, explicitly. Without the mode Google plans
+                      // by car, and Vake's one-way streets then send someone
+                      // on foot around a block they could walk across.
+                      href={walkingRouteUrl([stopAddress]) ?? undefined}
+                      target="_blank"
+                      rel="noreferrer"
+                      aria-label="ნავიგაცია კორპუსამდე"
+                      onClick={(e) => e.stopPropagation()}
+                      className="grid size-11 shrink-0 place-items-center rounded-lg border text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                    >
+                      <Navigation className="size-4" />
+                    </a>
                   )}
                 </div>
 
@@ -576,7 +631,7 @@ function Staff() {
                         <Button
                           variant="outline"
                           className="mt-2 h-14 w-full border-amber-500/40 bg-amber-500/5 text-base"
-                          disabled={bagBusyId === bagRequestId}
+                          disabled={bagBusyId === bagRequestId || isReadOnly}
                           onClick={() => onHandOverBags(bagRequestId)}
                         >
                           {bagBusyId === bagRequestId
@@ -649,7 +704,7 @@ function Staff() {
                               <Button
                                 variant="outline"
                                 className="h-14 flex-1 text-base"
-                                disabled={busy}
+                                disabled={busy || isReadOnly}
                                 onClick={() => onComplete(p)}
                               >
                                 {/* One word in both states, because it is one
@@ -665,6 +720,7 @@ function Staff() {
                                 <Button
                                   variant="outline"
                                   className="h-14 flex-1 text-base"
+                                  disabled={isReadOnly}
                                   onClick={() =>
                                     problemId === p.id
                                       ? closeProblem()
@@ -712,7 +768,7 @@ function Staff() {
                               <Button
                                 variant="outline"
                                 className="h-14 w-full justify-start text-base"
-                                disabled={savingProblem}
+                                disabled={savingProblem || isReadOnly}
                                 onClick={() => submitProblem(p, "no_bag")}
                               >
                                 {FAIL_REASON_LABEL.no_bag}
@@ -720,7 +776,7 @@ function Staff() {
                               <Button
                                 variant="outline"
                                 className="h-14 w-full justify-start text-base"
-                                disabled={savingProblem}
+                                disabled={savingProblem || isReadOnly}
                                 onClick={() => submitProblem(p, "no_access")}
                               >
                                 {FAIL_REASON_LABEL.no_access}
@@ -728,7 +784,7 @@ function Staff() {
                               <Button
                                 variant="outline"
                                 className="h-14 w-full justify-start text-base"
-                                disabled={savingProblem}
+                                disabled={savingProblem || isReadOnly}
                                 onClick={() =>
                                   setOtherNote(otherNote === null ? "" : null)
                                 }
@@ -750,7 +806,11 @@ function Staff() {
                                   />
                                   <Button
                                     className="h-14 w-full text-base"
-                                    disabled={savingProblem || !otherNote.trim()}
+                                    disabled={
+                                      savingProblem ||
+                                      isReadOnly ||
+                                      !otherNote.trim()
+                                    }
                                     onClick={() =>
                                       submitProblem(p, "other", otherNote)
                                     }

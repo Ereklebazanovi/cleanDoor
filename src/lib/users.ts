@@ -12,6 +12,22 @@ import type { User, UserRole } from "@/types";
 
 export type UserWithId = User & { uid: string };
 
+/**
+ * The one Georgian name for each role, shared by every screen that shows one.
+ *
+ * ⚠️ Used to be typed out separately in `AppShell.tsx` and `/admin/settings`,
+ * and the two copies drifted: a local edit meant to test something left the
+ * settings page reading "კურიერ-" — a fragment of the word, on a screen a
+ * founder opens to manage staff. Centralised so a wording change (or another
+ * stray edit) can only happen once, in one place, and every screen agrees by
+ * construction.
+ */
+export const ROLE_LABEL: Record<UserRole, string> = {
+  user: "აბონენტი",
+  courier: "ასისტენტი",
+  admin: "ადმინისტრატორი",
+};
+
 /** Live list of all users (admins may read all, per Security Rules). */
 export function subscribeUsers(
   onChange: (users: UserWithId[]) => void,
