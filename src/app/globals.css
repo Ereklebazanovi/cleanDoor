@@ -10,11 +10,30 @@
    დამოკიდებული, რომელსაც ჩვენ არ ვმართავთ.
    FiraGO და BPG თავიდანვე ასე იდგა და არასდროს ჩავარდნილა. */
 
-/* FiraGO: ქართული + ლათინური, UI-სთვის საჭირო weight-ები */
+/* FiraGO: ქართული + ლათინური, UI-სთვის საჭირო weight-ები.
+   ლენდინგისა და ავტორიზაციის gate-ს გარეთ (`/`, `/how-it-works`, `/join`,
+   legal გვერდები) ჯერ კიდევ ამაზე დგას მთელი ტექსტი. */
 @import "@fontsource/firago/400.css";
 @import "@fontsource/firago/500.css";
 @import "@fontsource/firago/600.css";
 @import "@fontsource/firago/700.css";
+/* Noto Sans Georgian: ჩაკეტილი პანელების ტექსტი (2026-09-07-დან).
+ *
+ * FiraGO-ს ქართული ასოთსახვა ჩვეულ წონაზეც მძიმედ იკითხება, „ჟურნალივით",
+ * და ეს პრეტენზია პირდაპირ ადმინის სამუშაო ეკრანებზე მოვიდა. ლენდინგზე ეს
+ * თვისება ბრენდის ნაწილია და ხელუხლებელი რჩება; დახურულ პანელებში კი, სადაც
+ * კაცი დღეში საათს ატარებს, სასურველია ნეიტრალური, დაბალი კონტრასტის
+ * ინტერფეისის ფონტი. Noto Sans Georgian ზუსტად ეს არის: Google-ის საყოველთაო
+ * UI-სახე ქართული ასოთსახვით, `@fontsource`-ზე თავისივე პაკეტით, ანუ იმავე
+ * წესს იცავს - ყველა ფონტი npm-იდან, არცერთი ქსელიდან build-ის დროს.
+ *
+ * სქოუპი: მხოლოდ `.surface-app` (იხ. ქვემოთ), ანუ `/admin`, `/staff`,
+ * `/portal`, `/account` და ავტორიზაციის ეკრანები. კლიენტს, ვინც ჯერ არაფერზე
+ * არ შესულა, ეს არასდროს დაუნახავს. */
+@import "@fontsource/noto-sans-georgian/400.css";
+@import "@fontsource/noto-sans-georgian/500.css";
+@import "@fontsource/noto-sans-georgian/600.css";
+@import "@fontsource/noto-sans-georgian/700.css";
 /* BPG Nino Mtavruli: ქართული მთავრული — ტაბულების ამოტვიფრული წარწერებისთვის */
 @import "bpg-nino-mtavruli/css/bpg-nino-mtavruli.min.css";
 /* Archivo: ციფრები და ლათინური wordmark (`--font-num`, `--font-wordmark`) */
@@ -371,6 +390,28 @@
      hard rectangle, which is what makes the dashboards feel like a console
      rather than a product. */
   --radius: 0.75rem;
+
+  /* 🔤 A different typeface for the app only, since 2026-09-07.
+   *
+   * `--font-sans` is a CUSTOM PROPERTY: redeclaring it here only changes what
+   * `font-sans`/`font-heading` utility classes resolve to for anything nested
+   * inside this wrapper, exactly like the colour tokens below it. That alone
+   * is not enough, though - `<html>` sets a concrete `font-family: FiraGO`
+   * (via `@apply font-sans` in the base layer) that every element inherits
+   * BEFORE this wrapper exists in the tree, and redefining a variable never
+   * retroactively changes a property value that already inherited a
+   * different one. So `font-family` is re-declared explicitly on this class
+   * too, which is what actually overrides the inherited value for
+   * everything under it - the same reason `background-color`/`color` are
+   * repeated as real properties at the bottom of this block and not left as
+   * tokens alone.
+   *
+   * Noto Sans Georgian first, FiraGO second: FiraGO stays as the fallback
+   * rather than disappearing, so a glyph missing from Noto's Georgian set
+   * (there should be none) fails onto the face this product shipped with
+   * for months, not onto whatever sans-serif the OS happens to have. */
+  --font-sans: "Noto Sans Georgian", "FiraGO", Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans);
 
   /* 🪨 The neutrals moved from a warm cream/charcoal ramp to Tailwind's SLATE
    * scale on 2026-09-07, after the admin panel was reviewed in real use and
