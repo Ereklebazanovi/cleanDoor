@@ -223,26 +223,38 @@ function Settings() {
               return (
                 <div
                   key={u.uid}
-                  className="flex flex-wrap items-center gap-3 rounded-xl border px-3 py-3"
+                  /* 📱 A column on a phone, a row from `sm:` up. Two Georgian
+                     buttons ("ადმინისტრატორად დანიშვნა" is 24 characters)
+                     never fit beside a name on a narrow screen, and the
+                     previous single `flex flex-wrap` row let the browser
+                     decide what happened to the overflow: sometimes a second
+                     line, sometimes the button pushed past the card's
+                     `overflow-hidden` edge and clipped there instead - seen on
+                     "როლის მოხსნა" in a live screenshot. A row that switches
+                     shape at the breakpoint has no overflow left to resolve
+                     either way. */
+                  className="flex flex-col gap-3 rounded-xl border px-3 py-3 sm:flex-row sm:items-center"
                 >
-                  <span className="grid size-9 shrink-0 place-items-center rounded-full bg-muted text-xs font-semibold">
-                    {u.name.trim().slice(0, 2).toUpperCase() || "•"}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">
-                      {u.name}
-                      {isSelf && (
-                        <span className="ml-1 text-xs text-muted-foreground">
-                          (თქვენ)
-                        </span>
-                      )}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {ROLE_LABEL[u.role]} · {u.phone || "-"}
-                    </p>
+                  <div className="flex min-w-0 items-center gap-3 sm:flex-1">
+                    <span className="grid size-9 shrink-0 place-items-center rounded-full bg-muted text-xs font-semibold">
+                      {u.name.trim().slice(0, 2).toUpperCase() || "•"}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium">
+                        {u.name}
+                        {isSelf && (
+                          <span className="ml-1 text-xs text-muted-foreground">
+                            (თქვენ)
+                          </span>
+                        )}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {ROLE_LABEL[u.role]} · {u.phone || "-"}
+                      </p>
+                    </div>
                   </div>
                   {!isSelf && (
-                    <div className="flex shrink-0 gap-1.5">
+                    <div className="flex flex-wrap shrink-0 gap-1.5 sm:justify-end">
                       <RoleChangeButton
                         user={u}
                         to={u.role === "admin" ? "courier" : "admin"}
@@ -305,15 +317,18 @@ function Settings() {
               candidates.map((u) => (
                 <div
                   key={u.uid}
-                  className="flex flex-wrap items-center gap-3 rounded-xl border px-3 py-3"
+                  // 📱 Same column-on-phone shape as the personnel row above,
+                  // for the same reason: two Georgian role buttons never fit
+                  // beside a name at 375px.
+                  className="flex flex-col gap-3 rounded-xl border px-3 py-3 sm:flex-row sm:items-center"
                 >
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-0 sm:flex-1">
                     <p className="truncate text-sm font-medium">{u.name}</p>
                     <p className="text-xs text-muted-foreground">
                       {u.phone || "-"} · {u.email ?? "-"}
                     </p>
                   </div>
-                  <div className="flex shrink-0 gap-1.5">
+                  <div className="flex flex-wrap shrink-0 gap-1.5 sm:justify-end">
                     <RoleChangeButton
                       user={u}
                       to="courier"
