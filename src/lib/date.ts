@@ -32,6 +32,32 @@ const MONTHS = [
   "დეკემბერი",
 ] as const;
 
+/**
+ * The same twelve months in the ablative, for a sentence that says when
+ * something BEGINS: "7 სექტემბრიდან", not "7 სექტემბერი".
+ *
+ * 🗣 A list and not a rule. Georgian declension is not something this project
+ * is going to compute - `formatPaidUntil` prints "ვადა: 28 სექტემბერი" with a
+ * colon precisely to dodge it - but the founders' own sentence for the
+ * activation message is "7 სექტემბრიდან ჩაირთვება მომსახურება", and twelve
+ * literal strings are not a grammar engine. They are twelve words that will
+ * never change.
+ */
+const MONTHS_FROM = [
+  "იანვრიდან",
+  "თებერვლიდან",
+  "მარტიდან",
+  "აპრილიდან",
+  "მაისიდან",
+  "ივნისიდან",
+  "ივლისიდან",
+  "აგვისტოდან",
+  "სექტემბრიდან",
+  "ოქტომბრიდან",
+  "ნოემბრიდან",
+  "დეკემბრიდან",
+] as const;
+
 const MONTHS_SHORT = [
   "იან",
   "თებ",
@@ -115,4 +141,55 @@ export function formatGeorgianTime(value: Date | string): string {
 export function formatGeorgianNumericDate(value: Date | string): string {
   const d = toDate(value);
   return `${pad2(d.getDate())}.${pad2(d.getMonth() + 1)}.${d.getFullYear()}`;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Day keys
+//
+// A "day key" is a bare `YYYY-MM-DD` and it is NOT an instant. It answers the
+// question a person asks ("which day does the service start?"), which has no
+// hour in it and must not acquire one: an instant would be read against
+// whatever clock the reader happens to have, and the same promise would print
+// as two different days on a phone in Tbilisi and a server in Virginia.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Tbilisi is UTC+4 all year: Georgia does not observe daylight saving.
+ *
+ * The only clock a client reads, and therefore the only one a promise may be
+ * made in. Kept here rather than in the two files that need it, because two
+ * copies would disagree on the day somebody decided Georgia had summer time.
+ */
+export const TBILISI_OFFSET_MS = 4 * 3600_000;
+
+/** Which calendar day it is in Tbilisi, whatever clock the caller is on. */
+export function tbilisiDayKey(value: Date | string, addDays = 0): string {
+  const local = new Date(toDate(value).getTime() + TBILISI_OFFSET_MS);
+  local.setUTCDate(local.getUTCDate() + addDays);
+  return `${local.getUTCFullYear()}-${pad2(local.getUTCMonth() + 1)}-${pad2(local.getUTCDate())}`;
+}
+
+/**
+ * Midnight Tbilisi at the start of a day key, as a real instant.
+ *
+ * This is where a day key turns back into a moment, and the only place it
+ * should: `paidUntil` is compared against the wall clock by the daily run.
+ */
+export function tbilisiMidnightISO(dayKey: string, addDays = 0): string {
+  const [y, m, d] = dayKey.split("-").map(Number);
+  return new Date(
+    Date.UTC(y, m - 1, d + addDays) - TBILISI_OFFSET_MS,
+  ).toISOString();
+}
+
+/** "7 სექტემბერი" from a day key, read as that calendar day and no other. */
+export function formatGeorgianDayKey(dayKey: string): string {
+  const [, m, d] = dayKey.split("-").map(Number);
+  return `${d} ${MONTHS[m - 1]}`;
+}
+
+/** "7 სექტემბრიდან" from a day key — when something begins. */
+export function formatGeorgianDayKeyFrom(dayKey: string): string {
+  const [, m, d] = dayKey.split("-").map(Number);
+  return `${d} ${MONTHS_FROM[m - 1]}`;
 }

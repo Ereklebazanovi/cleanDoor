@@ -141,6 +141,21 @@ export interface Subscription {
    * `paidUntil` exactly rather than in rounded days.
    */
   pausedAt?: string;
+  /**
+   * The day the visits start, as `YYYY-MM-DD` in Tbilisi. Not an instant: it
+   * is a calendar day the client was told about, and giving it an hour would
+   * let two readers on two clocks disagree about a promise.
+   *
+   * 🗓 Set whenever a subscription goes from "no visits" to "visits", which is
+   * a first activation or a payment after the month had lapsed. A renewal made
+   * while the service is still running does not touch it: nothing restarts.
+   *
+   * The daily generator refuses to schedule before it, so the date in the
+   * client's message is a rule the system follows rather than a sentence
+   * somebody wrote. Absent on documents from before 2026-09-06, which means
+   * "started already" and is exactly right for them.
+   */
+  startsOn?: string;
   /** ISO instant of the last payment recorded (self-serve or admin). */
   lastPaymentAt?: string;
   /**

@@ -30,10 +30,17 @@ import {
   effectiveStatus,
   isPaidUp,
   nextPaidUntil,
+  paidUntilFromStart,
   planLabel,
   resumedPaidUntil,
   RENEWAL_NOTICE_DAYS,
+  serviceStartsOn,
 } from "@/lib/billing.ts";
+import {
+  formatGeorgianDayKey,
+  formatGeorgianDayKeyFrom,
+  tbilisiDayKey,
+} from "@/lib/date.ts";
 import {
   billingStateOf,
   isCollectable,
@@ -234,5 +241,113 @@ describe("planLabel", () => {
 
   test("an unknown id prints as itself rather than disappearing", () => {
     assert.equal(planLabel("weekly-5"), "weekly-5");
+  });
+});
+
+describe("serviceStartsOn", () => {
+  // 🗓 The founders' rule of 2026-09-06: activate today, the client is told the
+  // service begins tomorrow. Every case below is a clock that used to be able
+  // to make that sentence false.
+
+  test("an afternoon activation starts the next day", () => {
+    // 12:00 UTC is 16:00 in Tbilisi: the round was walked hours ago.
+    assert.equal(serviceStartsOn(NOW), "2026-08-12");
+  });
+
+  test("an activation before the 08:00 run still starts the next day", () => {
+    // 03:00 UTC is 07:00 Tbilisi, an hour before the day is built. This is the
+    // case the rule exists for: without it the generator would put them on
+    // TODAY's route, hours after they were told we come tomorrow.
+    assert.equal(serviceStartsOn(new Date("2026-08-11T03:00:00.000Z")), "2026-08-12");
+  });
+
+  test("late evening in Tbilisi is still the same Tbilisi day", () => {
+    // 19:00 UTC is 23:00 Tbilisi. Same date in both clocks, so nothing subtle.
+    assert.equal(serviceStartsOn(new Date("2026-08-11T19:00:00.000Z")), "2026-08-12");
+  });
+
+  test("after midnight in Tbilisi the day has already turned", () => {
+    // 21:00 UTC on the 11th is 01:00 on the 12th in Tbilisi. The client's
+    // clock says the 12th, so their service starts on the 13th. Reading UTC
+    // here would promise the 12th and then not turn up.
+    assert.equal(serviceStartsOn(new Date("2026-08-11T21:00:00.000Z")), "2026-08-13");
+  });
+
+  test("crosses a month boundary", () => {
+    assert.equal(serviceStartsOn(new Date("2026-08-31T12:00:00.000Z")), "2026-09-01");
+  });
+});
+
+describe("paidUntilFromStart", () => {
+  // The client pays for thirty days of service, so the month is counted from
+  // the day the service starts. Counting from the click instead costs them a
+  // visit whenever the click lands before 08:00.
+
+  test("thirty days from the start, at midnight Tbilisi", () => {
+    // 2026-08-12 + 30 days = 2026-09-11, and midnight in Tbilisi is 20:00 UTC
+    // on the day before.
+    assert.equal(paidUntilFromStart("2026-08-12"), "2026-09-10T20:00:00.000Z");
+  });
+
+  test("the client gets exactly CYCLE_DAYS visits", () => {
+    // The daily run asks isPaidUp at 08:00 Tbilisi (04:00 UTC). Count the days
+    // it would say yes on, starting from the first day of service.
+    const startsOn = "2026-08-12";
+    const sub = { ...paidFor(0), paidUntil: paidUntilFromStart(startsOn) };
+    let visits = 0;
+    for (let i = 0; i < 40; i++) {
+      const run = new Date(`2026-08-12T04:00:00.000Z`);
+      run.setUTCDate(run.getUTCDate() + i);
+      if (isPaidUp(sub, run)) visits++;
+    }
+    assert.equal(visits, CYCLE_DAYS);
+  });
+
+  test("an activation before 08:00 gets the same thirty visits", () => {
+    // The regression this function exists for. Counting thirty days from a
+    // 07:00 click ends the month at 07:00 on its last day, one hour before the
+    // run that would have scheduled the thirtieth visit.
+    const startsOn = serviceStartsOn(new Date("2026-08-11T03:00:00.000Z"));
+    const sub = { ...paidFor(0), paidUntil: paidUntilFromStart(startsOn) };
+    let visits = 0;
+    for (let i = 0; i < 40; i++) {
+      const run = new Date("2026-08-12T04:00:00.000Z");
+      run.setUTCDate(run.getUTCDate() + i);
+      if (isPaidUp(sub, run)) visits++;
+    }
+    assert.equal(visits, CYCLE_DAYS);
+  });
+
+  test("a renewal on top of it stays on midnight", () => {
+    // Once the first month is anchored, nextPaidUntil extends from that value,
+    // so the ledger never drifts back to the hour somebody pressed a button.
+    const first = paidUntilFromStart("2026-08-12");
+    const second = nextPaidUntil({ ...paidFor(0), paidUntil: first }, NOW);
+    assert.ok(second.endsWith("T20:00:00.000Z"), second);
+  });
+});
+
+describe("day keys", () => {
+  // A day key is a calendar day and must never be read against a clock: the
+  // same promise has to print as one day on a phone in Tbilisi and on a server
+  // in Virginia.
+
+  test("tbilisiDayKey reads the Tbilisi calendar, not the server's", () => {
+    assert.equal(tbilisiDayKey(new Date("2026-08-11T21:00:00.000Z")), "2026-08-12");
+    assert.equal(tbilisiDayKey(new Date("2026-08-11T19:59:00.000Z")), "2026-08-11");
+  });
+
+  test("the Georgian date comes from the key itself", () => {
+    assert.equal(formatGeorgianDayKey("2026-09-07"), "7 სექტემბერი");
+    assert.equal(formatGeorgianDayKeyFrom("2026-09-07"), "7 სექტემბრიდან");
+  });
+
+  test("every month has an ablative form", () => {
+    for (let m = 1; m <= 12; m++) {
+      const key = `2026-${String(m).padStart(2, "0")}-01`;
+      const text = formatGeorgianDayKeyFrom(key);
+      assert.ok(text.endsWith("დან"), text);
+      assert.ok(!text.includes("undefined"), text);
+    }
   });
 });

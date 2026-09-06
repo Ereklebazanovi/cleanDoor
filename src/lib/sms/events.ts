@@ -22,6 +22,7 @@
  *   when not knowing would cost them money or service.
  */
 import { formatPaidUntil } from "@/lib/billing";
+import { formatGeorgianDayKeyFrom } from "@/lib/date";
 import { FAIL_REASON_LABEL } from "@/lib/pickupReasons";
 import type { DeliveryPolicy } from "@/lib/sms/schedule";
 import type { NotificationType, PickupFailReason } from "@/types";
@@ -50,8 +51,14 @@ export type EventInput =
   | { name: "expired"; uid: string; paidUntil: string }
   | { name: "closed"; uid: string; paidUntil: string }
   // ── Billing, from /api/subscription ────────────────────────────────────────
-  | { name: "activated"; uid: string; paidUntil: string }
-  | { name: "payment"; uid: string; paidUntil: string }
+  | { name: "activated"; uid: string; paidUntil: string; startsOn: string }
+  /**
+   * `startsOn` only when the visits had actually stopped: a renewal made mid
+   * month restarts nothing, and telling somebody their service "begins on the
+   * 7th" while the courier is at their door every morning is a worse message
+   * than saying nothing.
+   */
+  | { name: "payment"; uid: string; paidUntil: string; startsOn?: string }
   | { name: "payment_reversed"; uid: string; at: string }
   | { name: "paused"; uid: string; at: string }
   | { name: "resumed"; uid: string; paidUntil: string }
@@ -153,10 +160,17 @@ export function buildEvent(e: EventInput): BuiltEvent {
       return {
         code: "act",
         type: "subscription",
-        inApp: `გამოწერა გააქტიურდა ✅ ხვალიდან ყოველდღე მოვალთ. ვადა: ${formatPaidUntil(e.paidUntil)}.`,
+        inApp: `გამოწერა გააქტიურდა ✅ მომსახურება ${formatGeorgianDayKeyFrom(e.startsOn)} ჩაირთვება, ყოველდღე 10:00-12:00. ვადა: ${formatPaidUntil(e.paidUntil)}.`,
+        // 🗓 A date and not "tomorrow", by the founders' instruction of
+        // 2026-09-06. The word was a guess dressed as a fact: nothing in the
+        // system knew when the first visit would be, and at half past midnight
+        // "tomorrow" is not even a guess. The date now comes from `startsOn`,
+        // which the daily generator obeys, so the sentence is a rule rather
+        // than a promise somebody typed.
+        //
         // The visit window is spelled out because this is the first one: it is
         // the only time a subscriber does not yet know when to expect us.
-        sms: "გამოწერა გააქტიურდა. ხვალიდან ყოველდღე 10:00-12:00 მოვალთ.",
+        sms: `მომსახურება ${formatGeorgianDayKeyFrom(e.startsOn)} ჩაირთვება. ყოველდღე 10:00-12:00.`,
         key: `act_${e.uid}_${e.paidUntil}`,
         policy: "immediate",
       };
@@ -165,11 +179,22 @@ export function buildEvent(e: EventInput): BuiltEvent {
       return {
         code: "pay",
         type: "subscription",
-        inApp: `თვე განახლდა ✅ სერვისი აქტიურია ${formatPaidUntil(e.paidUntil)}-მდე.`,
+        inApp: e.startsOn
+          ? `თვე განახლდა ✅ ვიზიტები ${formatGeorgianDayKeyFrom(e.startsOn)} განახლდება. ვადა: ${formatPaidUntil(e.paidUntil)}.`
+          : `თვე განახლდა ✅ სერვისი აქტიურია ${formatPaidUntil(e.paidUntil)}-მდე.`,
         // 📌 "ვადა: 28 სექტემბერი" and not "28 სექტემბრამდე" on purpose: the
         // stored month names are nominative, and a colon takes them unchanged.
         // Declining them in code would be a grammar engine nobody asked for.
-        sms: `გადახდა დაფიქსირდა. სერვისი აქტიურია. ვადა: ${formatPaidUntil(e.paidUntil)}.`,
+        // (`MONTHS_FROM` in `@/lib/date` is twelve literals for the one
+        // sentence that needs the ablative, not a rule for making them.)
+        //
+        // 🗓 The branch is the difference between a renewal and a RESTART. Both
+        // arrive as a payment, but one of them follows days with no visits, and
+        // the only question that client has is when we come back. Saying it to
+        // the other one would be alarming: their service never stopped.
+        sms: e.startsOn
+          ? `გადახდა დაფიქსირდა. ვიზიტები ${formatGeorgianDayKeyFrom(e.startsOn)} განახლდება.`
+          : `გადახდა დაფიქსირდა. სერვისი აქტიურია. ვადა: ${formatPaidUntil(e.paidUntil)}.`,
         key: `pay_${e.uid}_${e.paidUntil}`,
         // A receipt for money the client has already handed over. If anything
         // in this product earns the right to pass a block, it is this.

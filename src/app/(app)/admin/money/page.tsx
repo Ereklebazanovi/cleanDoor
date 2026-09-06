@@ -41,7 +41,9 @@ import {
   CYCLE_DAYS,
   daysLeft,
   formatPaidUntil,
+  serviceStartsOn,
 } from "@/lib/billing";
+import { formatGeorgianDayKeyFrom } from "@/lib/date";
 import { useSettings } from "@/context/SettingsContext";
 import {
   BILLING_STATE,
@@ -421,8 +423,22 @@ function Money() {
                   {target.sub?.paidUntil && target.left !== null && target.left > 0
                     ? " დარჩენილ დღეებზე"
                     : ""}
-                  {" "}და გაეგზავნება SMS. დარწმუნდით, რომ თანხა ნამდვილად
-                  შემოვიდა: მოქმედება უკან არ ბრუნდება.
+                  {/* 🗓 What the client is about to be TOLD, on the screen
+                      where somebody decides to tell them. The visits start the
+                      next morning whenever they are not already running, and
+                      an admin who does not know that will answer a phone call
+                      about it wrongly. */}
+                  {!target.sub || target.left === null || target.left <= 0 ? (
+                    <>
+                      {" "}და მომსახურება{" "}
+                      {formatGeorgianDayKeyFrom(serviceStartsOn())} ჩაირთვება.
+                      კლიენტს ეს თარიღი SMS-ით მიუვა.
+                    </>
+                  ) : (
+                    <>{" "}და გაეგზავნება SMS.</>
+                  )}{" "}
+                  დარწმუნდით, რომ თანხა ნამდვილად შემოვიდა: მოქმედება უკან არ
+                  ბრუნდება.
                 </>
               )}
             </AlertDialogDescription>

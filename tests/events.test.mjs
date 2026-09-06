@@ -36,12 +36,33 @@ const segments = (n) => (n <= 70 ? 1 : Math.ceil(n / 67));
  * longest month name at ten characters, and a two-digit day adds one more.
  */
 const WORST_DATE = "2026-09-28T00:00:00.000Z";
+
+/**
+ * ...and its day-key twin, for the messages that name a START date.
+ *
+ * `28 სექტემბრიდან` is worse still: the ablative is two characters longer than
+ * the nominative, so the activation message is the longest thing this product
+ * ever texts anybody.
+ */
+const WORST_DAY_KEY = "2026-09-28";
 const WORST = {
   renewal_due: { name: "renewal_due", uid: UID, paidUntil: WORST_DATE, days: 10 },
   expired: { name: "expired", uid: UID, paidUntil: WORST_DATE },
   closed: { name: "closed", uid: UID, paidUntil: WORST_DATE },
-  activated: { name: "activated", uid: UID, paidUntil: WORST_DATE },
-  payment: { name: "payment", uid: UID, paidUntil: WORST_DATE },
+  activated: {
+    name: "activated",
+    uid: UID,
+    paidUntil: WORST_DATE,
+    startsOn: WORST_DAY_KEY,
+  },
+  // The restart wording, which is the longer of this event's two forms: it
+  // carries a date the plain renewal does not.
+  payment: {
+    name: "payment",
+    uid: UID,
+    paidUntil: WORST_DATE,
+    startsOn: WORST_DAY_KEY,
+  },
   payment_reversed: { name: "payment_reversed", uid: UID, at: WORST_DATE },
   paused: { name: "paused", uid: UID, at: WORST_DATE },
   resumed: { name: "resumed", uid: UID, paidUntil: WORST_DATE },

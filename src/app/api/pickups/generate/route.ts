@@ -256,6 +256,33 @@ async function runDaily(
       continue;
     }
 
+    // 🗓 Paid, but not started yet.
+    //
+    // The activation message names the day the visits begin, and this is the
+    // line that makes that sentence true rather than hopeful. Without it a
+    // payment recorded before the 08:00 run puts the client on TODAY's route,
+    // hours after they were told we would come tomorrow: nobody has left
+    // anything at the door, and the courier walks to a doorway for nothing.
+    //
+    // A string comparison is the whole check: both sides are `YYYY-MM-DD` and
+    // that format sorts as dates do.
+    //
+    // ⚠️ `dayKey` is a UTC date and `startsOn` a Tbilisi one, which is not
+    // pedantry in this codebase. They name the same day at every hour this
+    // route actually runs: the schedule fires at 04:00 UTC, which is 08:00 in
+    // Tbilisi on the same date, and the courier's safety net runs mid-morning.
+    // They can only disagree between midnight and 04:00 Tbilisi, when UTC is
+    // still on yesterday, and there the comparison errs toward NOT creating a
+    // visit. That is the safe direction: a missing row is repaired by the next
+    // run, a wrongly-created one sends somebody to a door.
+    //
+    // Documents from before 2026-09-06 have no `startsOn` and fall straight
+    // through, which is right: their service started long ago.
+    if (subscription.startsOn && subscription.startsOn > dayKey) {
+      skipped++;
+      continue;
+    }
+
     // The renewal is manual, so the reminder is the only thing standing between
     // a happy client and a silent lapse. `renewalNoticeFor` pins it to the
     // month it belongs to, so a second run cannot repeat it.

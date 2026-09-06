@@ -23,8 +23,9 @@
  * a second cron job or a queue.
  */
 
-/** Tbilisi is UTC+4 all year. Georgia does not observe daylight saving. */
-const TBILISI_OFFSET_MS = 4 * 3600_000;
+// Tbilisi is UTC+4 all year. One definition, in `@/lib/date`, because billing
+// now makes promises in the same clock and two constants would drift.
+import { TBILISI_OFFSET_MS } from "@/lib/date";
 
 /** Nothing arrives at or after this hour. */
 export const QUIET_FROM = 21;

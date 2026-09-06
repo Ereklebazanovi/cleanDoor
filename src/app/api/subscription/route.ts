@@ -1,7 +1,14 @@
 import { NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { getAdmin } from "@/lib/firebaseAdmin";
-import { nextPaidUntil, PLAN_ID, resumedPaidUntil } from "@/lib/billing";
+import {
+  isPaidUp,
+  nextPaidUntil,
+  paidUntilFromStart,
+  PLAN_ID,
+  resumedPaidUntil,
+  serviceStartsOn,
+} from "@/lib/billing";
 import { buildEvent, type EventInput } from "@/lib/sms/events";
 import { notifyUser } from "@/lib/server/notify";
 import type { Subscription, User } from "@/types";
@@ -108,6 +115,15 @@ export async function POST(request: Request) {
   // What actually hits Firestore. Diverges from `next` only where a field has
   // to be REMOVED, which a plain object cannot express under a merging write.
   let write: Record<string, unknown>;
+  /**
+   * The day THIS action starts the visits on, when it starts them at all.
+   *
+   * Deliberately not `next.startsOn`: that field carries the date even for a
+   * renewal that changed nothing, and the message must only mention a start
+   * when there is one. Set inside the payment branch, read by the notice at
+   * the bottom, `undefined` everywhere else.
+   */
+  let startedOn: string | undefined;
 
   try {
     const snap = await ref.get();
@@ -228,6 +244,26 @@ export async function POST(request: Request) {
           }
         }
 
+        // 🗓 Does this payment START the visits, or continue them?
+        //
+        // Both arrive here as the same act, and everything the client is told
+        // afterwards depends on the answer. Nobody is walking to their door
+        // today if there was no paid month a second ago: a first subscriber
+        // has never been visited, and a lapsed one stopped being visited when
+        // the month ran out. Either way the service begins tomorrow, and the
+        // date is recorded rather than described, so the generator and the
+        // message cannot disagree about it.
+        //
+        // A renewal made while the month is still running restarts nothing, so
+        // it keeps whatever start date it already had and says nothing about
+        // one. See the founders' instruction of 2026-09-06.
+        const restarting = !current || !isPaidUp(current, now);
+        // What THIS payment starts, if anything...
+        const starting = restarting ? serviceStartsOn(now) : undefined;
+        // ...and the start date the subscription carries afterwards, which for
+        // a plain renewal is the one it already had.
+        const startsOn = starting ?? current?.startsOn;
+
         // 💳 The payment itself is still a MOCK: no card is charged. Everything
         // around it (the ledger, the expiry date, the gate) is real, so wiring
         // TBC in later is a change of trigger, not a change of model.
@@ -236,10 +272,18 @@ export async function POST(request: Request) {
           tbcRecurringId: current?.tbcRecurringId ?? "mock",
           planId: current?.planId ?? PLAN_ID,
           paidMonths: (current?.paidMonths ?? 0) + 1,
-          paidUntil: nextPaidUntil(current, now),
+          // Thirty days from the first day of service when the service is
+          // starting, and from the end of the running month when it is not.
+          paidUntil: starting
+            ? paidUntilFromStart(starting)
+            : nextPaidUntil(current, now),
           lastPaymentAt: nowISO,
+          // Firestore rejects an explicit `undefined`, and a legacy renewal
+          // that never had a start date must not acquire an empty one.
+          ...(startsOn ? { startsOn } : {}),
           ...(byAdmin ? { lastPaymentBy: callerUid } : {}),
         };
+        startedOn = starting;
         // ⏪ What this payment is about to overwrite, kept verbatim so it can
         // be put back. NOT recomputed on the way out: `nextPaidUntil` counts
         // thirty days from TODAY when the month had already lapsed, so
@@ -368,8 +412,20 @@ export async function POST(request: Request) {
   // notification. Excluding it here keeps the compiler checking that every
   // OTHER action still has something to say to the client.
   const EVENT: Record<Exclude<Action, "reverse">, EventInput> = {
-    subscribe: { name: "activated", uid, paidUntil },
-    renew: { name: "payment", uid, paidUntil },
+    // `startedOn` is always set for `subscribe`: a first month has nothing to
+    // continue, so it is always a start.
+    // A first month has nothing to continue, so `startedOn` is always set here.
+    // The fallback recomputes the same day rather than trusting that: a date
+    // is about to be read out to a customer, and there is no version of it
+    // that may be blank.
+    subscribe: {
+      name: "activated",
+      uid,
+      paidUntil,
+      startsOn: startedOn ?? serviceStartsOn(now),
+    },
+    // ...and present on `renew` only when the visits had actually stopped.
+    renew: { name: "payment", uid, paidUntil, startsOn: startedOn },
     pause: { name: "paused", uid, at: nowISO },
     resume: { name: "resumed", uid, paidUntil },
     cancel: { name: "canceling", uid, paidUntil },

@@ -29,8 +29,10 @@ import { daysLeft, effectiveStatus, formatPaidUntil } from "@/lib/billing";
 import { useSettings } from "@/context/SettingsContext";
 import {
   formatGeorgianDate,
+  formatGeorgianDayKeyFrom,
   formatGeorgianTime,
   formatGeorgianWeekday,
+  tbilisiDayKey,
 } from "@/lib/date";
 import {
   subscribeMyPickups,
@@ -278,6 +280,22 @@ function Portal() {
   const endingSoon =
     subStatus === "active" && left !== null && left <= renewalNoticeDays;
 
+  /**
+   * "7 სექტემბრიდან", while the paid service has not begun yet.
+   *
+   * 🗓 The gap between paying and the first visit, which is normally a few
+   * hours and never more than a day: the courier's round is built at 08:00 and
+   * walked by noon, so a payment recorded after that starts tomorrow. The
+   * client was told the date by SMS and this is where they come to check it.
+   *
+   * `null` once the day arrives, and for every subscription made before
+   * 2026-09-06, which never had a start date and does not need one.
+   */
+  const startsOnLabel =
+    sub?.startsOn && sub.startsOn > tbilisiDayKey(new Date())
+      ? formatGeorgianDayKeyFrom(sub.startsOn)
+      : null;
+
   const waitlisted = !buildingLive && !(subStatus === "active");
 
 
@@ -440,13 +458,24 @@ function Portal() {
               <PackageOpen className="size-4" />
               {sub ? "დღევანდელი განრიგი" : "სტატუსი"}
             </p>
+            {/* 🗓 A subscriber whose service has not started yet is told the
+                day, not "soon". They were given that date by SMS a minute ago
+                and this is the first screen they open to check it; a generic
+                "visits are planned in the morning" would read as though we had
+                lost track of them. */}
             <p className="mt-3 font-heading text-2xl tracking-tight">
-              {sub ? "ვიზიტი მზადდება" : "სერვისი ჯერ არ დაწყებულა"}
+              {!sub
+                ? "სერვისი ჯერ არ დაწყებულა"
+                : startsOnLabel
+                  ? "მომსახურება მალე იწყება"
+                  : "ვიზიტი მზადდება"}
             </p>
             <p className="mt-2 text-sm text-muted-foreground">
-              {sub
-                ? "დღის ვიზიტები დილით იგეგმება და აქ გამოჩნდება."
-                : "დაიწყეთ გამოწერა და ვიზიტები მომდევნო დღიდან დაიწყება."}
+              {!sub
+                ? "დაიწყეთ გამოწერა და ვიზიტები მომდევნო დღიდან დაიწყება."
+                : startsOnLabel
+                  ? `პირველი ვიზიტი ${startsOnLabel}, 10:00-12:00.`
+                  : "დღის ვიზიტები დილით იგეგმება და აქ გამოჩნდება."}
             </p>
           </div>
         )}

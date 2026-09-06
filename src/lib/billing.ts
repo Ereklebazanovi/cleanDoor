@@ -17,7 +17,11 @@
  * Pure functions with no Firebase import, so the API routes and the client
  * screens share one definition of "paid up" instead of two that drift.
  */
-import { formatGeorgianDate } from "@/lib/date";
+import {
+  formatGeorgianDate,
+  tbilisiDayKey,
+  tbilisiMidnightISO,
+} from "@/lib/date";
 import { DEFAULT_SETTINGS } from "@/lib/settings";
 import type { Subscription, SubscriptionStatus } from "@/types";
 
@@ -146,6 +150,43 @@ export function nextPaidUntil(
       ? sub.paidUntil
       : nowISO;
   return addDays(base, CYCLE_DAYS);
+}
+
+/**
+ * The day the service starts for a subscription activated now: TOMORROW, in
+ * Tbilisi.
+ *
+ * 🗓 The founders' rule, 2026-09-06: "activate today and the client is told the
+ * service starts on the 7th". Not a softening of the promise but the earliest
+ * one that can be kept. The courier's day is built at 08:00 and walked between
+ * 10:00 and 12:00, so a payment recorded at two in the afternoon cannot
+ * produce a visit that has already happened. Naming tomorrow is naming the
+ * first day we can actually be there.
+ *
+ * It is also what makes the message survive TBC. When the bank's webhook
+ * activates somebody at half past midnight, the same line gives them the
+ * coming day rather than "tomorrow", which at 00:30 means almost nothing.
+ */
+export function serviceStartsOn(now: Date = new Date()): string {
+  return tbilisiDayKey(now, 1);
+}
+
+/**
+ * The `paidUntil` for a month that begins on `startsOn`.
+ *
+ * 💰 Thirty days counted from the START of the service, not from the moment
+ * somebody pressed a button, and this is the line that keeps the promise
+ * honest. Counting from the click costs the client a visit whenever the click
+ * lands before 08:00: the paid month would end at 07:00 on its last day, an
+ * hour before the run that would have scheduled the thirtieth visit.
+ *
+ * Anchored at midnight for the same reason. `paidUntil` used to carry the
+ * hour of the click, so a month bought at 07:00 and a month bought at 23:00
+ * expired on different days despite both being thirty days. Renewals extend
+ * from this value, so the whole ledger stays on midnight after the first one.
+ */
+export function paidUntilFromStart(startsOn: string): string {
+  return tbilisiMidnightISO(startsOn, CYCLE_DAYS);
 }
 
 /**
