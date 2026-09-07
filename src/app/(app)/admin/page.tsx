@@ -22,6 +22,7 @@ import {
 import { billingStateOf, isCollectable } from "@/lib/billingState";
 import { useSettings } from "@/context/SettingsContext";
 import { subscribeUsers, type UserWithId } from "@/lib/users";
+import { subscribeLeads, type LeadWithId } from "@/lib/leads";
 import {
   subscribeTodayPickups,
   FAIL_REASON_LABEL,
@@ -85,6 +86,7 @@ function Dashboard() {
   const [subs, setSubs] = useState<SubscriptionWithId[]>([]);
   const [userNames, setUserNames] = useState<Record<string, string>>({});
   const [todayPickups, setTodayPickups] = useState<PickupWithId[]>([]);
+  const [leads, setLeads] = useState<LeadWithId[]>([]);
 
   useEffect(
     () =>
@@ -106,6 +108,7 @@ function Dashboard() {
     [],
   );
   useEffect(() => subscribeTodayPickups(setTodayPickups), []);
+  useEffect(() => subscribeLeads(setLeads), []);
 
   const [bagRequests, setBagRequests] = useState<BagRequestWithId[]>([]);
   useEffect(() => subscribeOpenBagRequests(setBagRequests), []);
@@ -151,9 +154,25 @@ function Dashboard() {
       }
     }
 
+    /**
+     * 🏢 Addresses a client typed because their building was not on the list,
+     * and that nobody has acted on yet.
+     *
+     * Answered is derived, not stored: the request is done once the account
+     * that made it has a `buildingId`. Until then that person has an account,
+     * cannot be scheduled, and nothing anywhere said so - this row is the
+     * whole reason "აბაშიძის 5" felt like it had been thrown away.
+     */
+    const linked = new Set(clients.filter((u) => u.buildingId).map((u) => u.uid));
+    const requests = leads.filter(
+      (l) =>
+        l.source === "building-request" && (!l.userId || !linked.has(l.userId)),
+    );
+
     const fullest = [...waiting.entries()].sort((a, b) => b[1] - a[1])[0];
     return {
       toCollect,
+      requests,
       building: fullest
         ? {
             name:
@@ -162,7 +181,7 @@ function Dashboard() {
           }
         : null,
     };
-  }, [clients, subs, buildingList, renewalNoticeDays]);
+  }, [clients, subs, buildingList, renewalNoticeDays, leads]);
 
   const done = todayPickups.filter((p) => p.status === "done").length;
   const failedToday = todayPickups.filter((p) => p.status === "failed");
@@ -187,7 +206,10 @@ function Dashboard() {
           of work. It is shown only when there IS work: over the one line that
           says there is none, a title repeating the same words is noise. */}
       <div className="mb-6 grid gap-2">
-        {todo.toCollect === 0 && !todo.building && failedToday.length === 0 ? (
+        {todo.toCollect === 0 &&
+        todo.requests.length === 0 &&
+        !todo.building &&
+        failedToday.length === 0 ? (
           <p className="rounded-lg border bg-card px-4 py-4 text-sm text-muted-foreground">
             დღეს გასაკეთებელი არაფერია.
           </p>
@@ -196,6 +218,35 @@ function Dashboard() {
             <h2 className="text-sm font-semibold text-muted-foreground">
               დღეს გასაკეთებელი
             </h2>
+            {/* 🏢 First, because it is the only row where somebody already has
+                an account and STILL cannot be served. An unpaid client is a
+                conversation about money; this is a person the system has no
+                way to schedule until an admin creates their building. The
+                address itself is on the row: it is what has to be created,
+                and reading it should not cost a click. */}
+            {todo.requests.length > 0 && (
+              <Link
+                href="/admin/leads"
+                className="flex items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-500/5 px-4 py-3.5 transition-colors hover:bg-amber-500/10"
+              >
+                <span className="min-w-0 text-sm">
+                  ახალი მისამართის მოთხოვნა:{" "}
+                  <span className="font-medium">{todo.requests[0].address}</span>
+                  {todo.requests.length > 1 && (
+                    <>
+                      {" "}
+                      და კიდევ{" "}
+                      <span className="font-num font-semibold tabular-nums">
+                        {todo.requests.length - 1}
+                      </span>
+                    </>
+                  )}
+                </span>
+                <span className="shrink-0 text-sm text-muted-foreground">
+                  მოთხოვნები
+                </span>
+              </Link>
+            )}
             {todo.toCollect > 0 && (
               <Link
                 href="/admin/money"

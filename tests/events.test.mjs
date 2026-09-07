@@ -78,6 +78,19 @@ const WORST = {
     streak: 1,
   },
   bags_dispatched: { name: "bags_dispatched", uid: UID, requestId: "r_abc123" },
+  /**
+   * The only event carrying text from outside the catalogue, so its worst case
+   * is not a long date but an unbounded person. A name and an address that
+   * could each fill a message on their own prove the clipping, and prove it
+   * against the same 70-unit assertion as everything else.
+   */
+  registered: {
+    name: "registered",
+    uid: UID,
+    newUserId: "9zYxWvUtSrQpOnMlKjIhGfEdCbA1",
+    who: "ალექსანდრე მაისურაძე-ჯავახიშვილი",
+    where: "ახალი: ვაჟა-ფშაველას გამზირი 71ბ, კორპუსი 3 · სადარბაზო 2, ბინა 145",
+  },
 };
 
 describe("every SMS fits in one message, at its longest", () => {

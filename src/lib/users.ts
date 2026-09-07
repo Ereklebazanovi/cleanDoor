@@ -76,6 +76,29 @@ export function updateUserRole(uid: string, role: UserRole): Promise<void> {
 }
 
 /**
+ * Link a client to a building, or unlink them (`null`).
+ *
+ * 🏢 Added 2026-09-07, and it closes the one flow that had no ending. Somebody
+ * registering whose building is not on the list gets an account with an empty
+ * `buildingId` and their typed address goes to `leads` for an admin to turn
+ * into a real building (see `createBuildingRequestLead` for why clients may
+ * never write `buildings` themselves). Creating that building was possible.
+ * Attaching the person who asked for it was not: this screen showed the
+ * building as text, so the account sat unlinked for ever, and the daily
+ * generator skips anyone without a `buildingId` - silently, because from its
+ * side there is nothing to schedule.
+ *
+ * Admin only, which the Security Rules already enforce: `users/{uid}` update
+ * is open to an admin, and to the owner only while their `role` is unchanged.
+ */
+export function updateUserBuilding(
+  uid: string,
+  buildingId: string | null,
+): Promise<void> {
+  return updateDoc(doc(db, "users", uid), { buildingId: buildingId ?? "" });
+}
+
+/**
  * Self-service profile edit. Only the fields a user is allowed to change:
  * name, phone, and unit-level address. Role and buildingId are deliberately
  * excluded (rules forbid role escalation; building change is admin territory).

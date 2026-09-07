@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { getAdmin } from "@/lib/firebaseAdmin";
+import { isMockPayments } from "@/lib/payments";
 import {
   isPaidUp,
   nextPaidUntil,
@@ -199,7 +200,14 @@ export async function POST(request: Request) {
         //
         // ⏳ When TBC is live this reopens to the client, because by then
         // the bank will have taken the money before this line is reached.
-        if (!byAdmin) {
+        //
+        // 🧪 `isMockPayments()` is the door held open for testing before the
+        // bank's keys arrive. It is off unless the build was made with
+        // NEXT_PUBLIC_PAYMENTS_MODE=mock, so production reaches the 403 exactly
+        // as before. Everything below still applies to a client paying for
+        // themselves - above all the waitlist gate - because a pretend payment
+        // must produce a REAL subscription or it tests nothing worth testing.
+        if (!byAdmin && !isMockPayments()) {
           return NextResponse.json({ error: "admin_only" }, { status: 403 });
         }
         if (action === "renew" && !current) {

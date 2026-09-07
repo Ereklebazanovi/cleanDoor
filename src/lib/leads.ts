@@ -5,6 +5,7 @@ import {
   onSnapshot,
   orderBy,
   query,
+  where,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 
@@ -82,6 +83,33 @@ export async function createBuildingRequestLead(input: {
     userId: input.userId,
   };
   await addDoc(collection(db, "leads"), lead);
+}
+
+/**
+ * Admin: the building request this one account is waiting on, if any.
+ *
+ * 🏢 Used on the client's own page, where it is the only clue an admin has
+ * about WHICH building to create. Equality on one field, sorted in memory, so
+ * it needs no composite index.
+ *
+ * Newest wins: somebody who registered twice, or was linked and later unlinked,
+ * should be read by what they asked for most recently.
+ */
+export function subscribeBuildingRequestFor(
+  userId: string,
+  onChange: (lead: LeadWithId | null) => void,
+): () => void {
+  return onSnapshot(
+    query(collection(db, "leads"), where("userId", "==", userId)),
+    (snap) => {
+      const rows = snap.docs
+        .map((d) => ({ id: d.id, ...(d.data() as Lead) }))
+        .filter((l) => l.source === "building-request")
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      onChange(rows[0] ?? null);
+    },
+    () => onChange(null),
+  );
 }
 
 /** Admin: live list of leads, newest first. */

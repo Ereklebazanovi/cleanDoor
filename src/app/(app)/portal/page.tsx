@@ -25,7 +25,13 @@ import {
   runSubscriptionAction,
   type SubscriptionAction,
 } from "@/lib/subscriptions";
-import { daysLeft, effectiveStatus, formatPaidUntil } from "@/lib/billing";
+import {
+  daysLeft,
+  effectiveStatus,
+  formatPaidUntil,
+  MONTHLY_PRICE_GEL,
+} from "@/lib/billing";
+import { isMockPayments } from "@/lib/payments";
 import { useSettings } from "@/context/SettingsContext";
 import {
   formatGeorgianDate,
@@ -109,6 +115,9 @@ function Portal() {
   const [error, setError] = useState<string | null>(null);
   const [bagRequestOpen, setBagRequestOpen] = useState(false);
   const [requestingBags, setRequestingBags] = useState(false);
+
+  /** 🧪 Build-time flag: is the rehearsal payment button in this build at all? */
+  const mockPayments = isMockPayments();
 
   useEffect(() => {
     if (!firebaseUser) return;
@@ -647,9 +656,33 @@ function Portal() {
                This said "გამოწერის დაწყება" and did exactly that, for free.
                Saying so plainly is better than a button that lies, and the
                person is already on a list somebody is working through. */
-            <div className="rounded-md bg-primary/10 px-3 py-2.5 text-sm text-foreground">
-              თქვენი კორპუსი გაიხსნა. ბარათით გადახდა მალე ჩაირთვება და
-              შეტყობინებას მიიღებთ.
+            <div className="grid gap-2">
+              <div className="rounded-md bg-primary/10 px-3 py-2.5 text-sm text-foreground">
+                თქვენი კორპუსი გაიხსნა. ბარათით გადახდა მალე ჩაირთვება და
+                შეტყობინებას მიიღებთ.
+              </div>
+              {/* 🧪 The card payment, rehearsed.
+
+                  Present ONLY in a build made with NEXT_PUBLIC_PAYMENTS_MODE=mock,
+                  which production is not (see `@/lib/payments`). It is the same
+                  button TBC will replace, wired to the same endpoint, so what
+                  gets tested is the real flow: a month is granted, the SMS goes
+                  out with a real start date, and the courier's route grows by
+                  one door tomorrow morning.
+
+                  Labelled as a rehearsal in the button itself and not only in a
+                  comment. A fake payment that looks like a real one is how a
+                  screenshot of a test ends up being read as a receipt. */}
+              {mockPayments && (
+                <Button
+                  variant="outline"
+                  className="h-11 border-dashed"
+                  disabled={busy}
+                  onClick={() => act("subscribe")}
+                >
+                  {busy ? "…" : `ტესტური გადახდა (${MONTHLY_PRICE_GEL} ₾)`}
+                </Button>
+              )}
             </div>
           )}
           {error && <p className="text-sm text-destructive">{error}</p>}

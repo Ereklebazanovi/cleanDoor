@@ -37,7 +37,10 @@ const NAV: Record<UserRole, NavItem[]> = {
     { href: "/admin/money", label: "გადახდები", icon: Banknote },
     { href: "/admin/buildings", label: "კორპუსები", icon: Building2 },
     { href: "/admin/users", label: "აბონენტები", icon: Users },
-    { href: "/admin/leads", label: "ადრეული წვდომა", icon: Inbox },
+    // 📮 "ადრეული წვდომა" until 2026-09-07. The page also holds building
+    // requests from registered clients who cannot be served until an admin
+    // acts, and nobody looks for those under a marketing heading.
+    { href: "/admin/leads", label: "მოთხოვნები", icon: Inbox },
     // 🚚 The courier's screen, as an ordinary destination. There was no link to
     // it anywhere in this menu, so an admin who wanted to see the round had to
     // type the address, and the menu then rearranged itself around them. Both

@@ -13,7 +13,12 @@ import {
 } from "lucide-react";
 import { AuthGate } from "@/components/AuthGate";
 import { BrandLoader } from "@/components/app-shell/BrandLoader";
-import { ROLE_LABEL, subscribeUser, type UserWithId } from "@/lib/users";
+import {
+  ROLE_LABEL,
+  subscribeUser,
+  updateUserBuilding,
+  type UserWithId,
+} from "@/lib/users";
 import {
   reverseLastPayment,
   runSubscriptionAction,
@@ -28,7 +33,15 @@ import {
 } from "@/lib/billing";
 import { formatGeorgianDate, formatGeorgianTime } from "@/lib/date";
 import { subscribeMyPickups, FAIL_REASON_LABEL, type PickupWithId } from "@/lib/pickups";
-import { getBuildings, isBuildingLive } from "@/lib/buildings";
+import {
+  getBuildings,
+  isBuildingLive,
+  type BuildingWithId,
+} from "@/lib/buildings";
+import {
+  subscribeBuildingRequestFor,
+  type LeadWithId,
+} from "@/lib/leads";
 import type { Subscription, SubscriptionStatus } from "@/types";
 import { Button } from "@/components/ui/button";
 import { Section } from "@/components/app-shell/Section";
@@ -74,22 +87,70 @@ function UserDetail() {
   const [loadingUser, setLoadingUser] = useState(true);
   const [sub, setSub] = useState<Subscription | null>(null);
   const [pickups, setPickups] = useState<PickupWithId[]>([]);
-  const [buildingNames, setBuildingNames] = useState<Record<string, string>>({});
-  /** Which buildings are open, so "no subscription" can say WHY. */
-  const [openBuildings, setOpenBuildings] = useState<Set<string>>(new Set());
+  const [buildings, setBuildings] = useState<BuildingWithId[]>([]);
+  /** The address they typed at registration, when their building was missing. */
+  const [request, setRequest] = useState<LeadWithId | null>(null);
   const [renewing, setRenewing] = useState(false);
   const [reversing, setReversing] = useState(false);
+  const [linking, setLinking] = useState(false);
 
   useEffect(() => {
     getBuildings()
-      .then((list) => {
-        setBuildingNames(Object.fromEntries(list.map((b) => [b.id, b.name])));
-        setOpenBuildings(
-          new Set(list.filter(isBuildingLive).map((b) => b.id)),
-        );
-      })
+      .then(setBuildings)
       .catch(() => {});
   }, []);
+
+  const buildingNames = useMemo(
+    () => Object.fromEntries(buildings.map((b) => [b.id, b.name])),
+    [buildings],
+  );
+  /** Which buildings are open, so "no subscription" can say WHY. */
+  const openBuildings = useMemo(
+    () => new Set(buildings.filter(isBuildingLive).map((b) => b.id)),
+    [buildings],
+  );
+
+  /**
+   * Can a month actually be sold to this person right now?
+   *
+   * The same two conditions /api/subscription enforces server-side: they are
+   * linked to a building, and that building is open. Derived here so the
+   * button agrees with the server instead of discovering it by being pressed.
+   *
+   * Waits for the buildings to load rather than assuming the worst, otherwise
+   * the button flickers from disabled to enabled on every page open.
+   */
+  const servable =
+    buildings.length > 0 &&
+    !!user?.buildingId &&
+    openBuildings.has(user.buildingId);
+
+  /**
+   * 🏢 Attach this client to a building, or detach them.
+   *
+   * The end of the "my building is not on the list" road. Until this existed
+   * the address they typed reached an admin as a lead, an admin could create
+   * the building, and then nothing: the account stayed unlinked and the daily
+   * generator skipped it without saying so.
+   *
+   * Not behind a confirmation. It writes one field, it is visible on the same
+   * line the moment it lands, and picking again undoes it.
+   */
+  async function onLinkBuilding(buildingId: string) {
+    if (!uid) return;
+    setLinking(true);
+    try {
+      await updateUserBuilding(uid, buildingId || null);
+      const name = buildings.find((b) => b.id === buildingId)?.name;
+      toast.success(
+        name ? `მიება: ${name}` : "კორპუსი მოიხსნა.",
+      );
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "ვერ შეინახა.");
+    } finally {
+      setLinking(false);
+    }
+  }
 
   useEffect(() => {
     if (!uid) return;
@@ -100,6 +161,7 @@ function UserDetail() {
       }),
       subscribeSubscription(uid, setSub),
       subscribeMyPickups(uid, setPickups),
+      subscribeBuildingRequestFor(uid, setRequest),
     ];
     return () => unsubs.forEach((u) => u());
   }, [uid]);
@@ -219,10 +281,49 @@ function UserDetail() {
               <dt className="text-muted-foreground">ელფოსტა</dt>
               <dd>{user.email ?? "-"}</dd>
               <dt className="text-muted-foreground">კორპუსი</dt>
-              <dd>{buildingNames[user.buildingId] ?? "-"}</dd>
+              <dd>
+                {/* 🏢 A control and not a label, since 2026-09-07. Read-only
+                    text here was the dead end of the whole "my building is not
+                    on the list" flow: an admin could see the account had no
+                    building and could create the building it was waiting for,
+                    but had no way to put the two together. */}
+                {user.role === "user" ? (
+                  <select
+                    aria-label="კორპუსი"
+                    value={user.buildingId || ""}
+                    disabled={linking}
+                    onChange={(e) => onLinkBuilding(e.target.value)}
+                    className={`h-9 w-full max-w-xs rounded-md border bg-background px-2 text-sm ${
+                      user.buildingId ? "" : "border-amber-300 text-amber-700"
+                    }`}
+                  >
+                    <option value="">მიბმული არ არის</option>
+                    {buildings.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.name}
+                        {isBuildingLive(b) ? "" : " (დახურული)"}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  (buildingNames[user.buildingId] ?? "-")
+                )}
+              </dd>
               <dt className="text-muted-foreground">მისამართი</dt>
               <dd>{user.address || "-"}</dd>
             </dl>
+            {/* What they typed at registration, which is the only clue an
+                admin has about WHICH building to create for them. Shown right
+                under the picker so the two are read together. */}
+            {user.role === "user" && !user.buildingId && request && (
+              <p className="mt-3 rounded-md border border-amber-300 bg-amber-500/5 px-3 py-2 text-sm">
+                მოთხოვნილი მისამართი:{" "}
+                <span className="font-medium">{request.address}</span>
+                <span className="mt-1 block text-xs text-muted-foreground">
+                  შექმენით ეს კორპუსი და აირჩიეთ ზემოთ, რომ ანგარიში მიება.
+                </span>
+              </p>
+            )}
           </div>
         </Section>
 
@@ -329,7 +430,18 @@ function UserDetail() {
                 <AlertDialog>
                   <AlertDialogTrigger
                     render={
-                      <Button className="h-11" disabled={renewing}>
+                      /* 💳 Off unless the client is actually servable.
+                         The server has always refused these two cases
+                         (`building_pending`, `building_forming` in
+                         /api/subscription), but the button stayed live and
+                         sat directly under the sentence explaining that the
+                         subscription cannot be activated. Two halves of one
+                         card disagreeing is how an admin ends up pressing
+                         it to find out which one is lying. */
+                      <Button
+                        className="h-11"
+                        disabled={renewing || !servable}
+                      >
                         {renewing
                           ? "…"
                           : sub

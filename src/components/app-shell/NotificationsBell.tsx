@@ -7,6 +7,7 @@ import {
   CreditCard,
   Hourglass,
   Package,
+  UserPlus,
   XCircle,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
@@ -31,6 +32,8 @@ const TYPE_ICON: Record<
   subscription: { icon: CreditCard, className: "text-foreground" },
   waitlist: { icon: Hourglass, className: "text-primary" },
   bags: { icon: Package, className: "text-foreground" },
+  // The only kind an admin, rather than a client, is meant to read.
+  staff: { icon: UserPlus, className: "text-primary" },
 };
 
 function when(iso: string): string {

@@ -9,6 +9,7 @@ import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
   sendPasswordResetEmail,
+  type User as FirebaseUser,
   type UserCredential,
 } from "firebase/auth";
 import { doc, setDoc } from "firebase/firestore";
@@ -67,6 +68,38 @@ export async function registerWithProfile(input: RegisterInput): Promise<void> {
       phone: input.phone,
       address: `${requested} · ${input.address}`,
     });
+  }
+
+  // Told LAST, so the message can describe a lead that has already been
+  // written, and NOT awaited: see `notifyAdmins`.
+  void notifyAdmins(cred.user);
+}
+
+/**
+ * Ask the server to tell the admins about this registration.
+ *
+ * 🧑‍💼 Fire and forget, deliberately, and NOT awaited by the caller. The route
+ * reads several documents and may hand a message to an SMS gateway for every
+ * admin; a client would otherwise sit on a spinner, and then possibly on an
+ * error, for a message that was never addressed to them. The account already
+ * exists by this point, so there is nothing left for them to wait on.
+ *
+ * If it fails nothing is lost that matters: the registration stands, and the
+ * admin still finds them on the dashboard, which grew the row for exactly this
+ * on the same day.
+ *
+ * Nothing about the person is sent. The route reads their own document, so
+ * the message can only ever describe what is actually in the database.
+ */
+async function notifyAdmins(user: FirebaseUser): Promise<void> {
+  try {
+    const token = await user.getIdToken();
+    await fetch("/api/register/notify", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  } catch {
+    // swallowed: see the docstring
   }
 }
 

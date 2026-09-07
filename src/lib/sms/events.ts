@@ -56,6 +56,29 @@ export interface BuiltEvent {
      than a considerate one. Every message now goes the moment it is real. */
 }
 
+/**
+ * Cut a name or an address down to a fixed number of billable units.
+ *
+ * ✂️ The only place in this catalogue where text arrives from OUTSIDE it. Every
+ * other message is built from dates, counts and words written here, so its
+ * longest possible form is knowable and the test measures it. A person's name
+ * and the address they typed have no such ceiling: somebody can register as
+ * anything, and the message an admin gets must still be one SMS.
+ *
+ * So the budget is spent explicitly rather than discovered at the gateway:
+ * 13 units of label, 20 of name, 3 of separator, 32 of address, which is 68 of
+ * the 70 available. An address is worth more units than a name because it is
+ * the half an admin acts on; the name is only there so they know who to ring,
+ * and the phone number is in the panel either way.
+ *
+ * The ellipsis is the single character U+2026, not three dots, so a truncated
+ * message does not silently cost two more units than the budget allows.
+ */
+function clip(text: string, max: number): string {
+  const t = text.trim();
+  return t.length <= max ? t : `${t.slice(0, max - 1)}…`;
+}
+
 /** Everything that can happen to one person. */
 export type EventInput =
   // ── Billing, from the daily run ────────────────────────────────────────────
@@ -95,7 +118,23 @@ export type EventInput =
        */
       streak: number;
     }
-  | { name: "bags_dispatched"; uid: string; requestId: string };
+  | { name: "bags_dispatched"; uid: string; requestId: string }
+  // ── Staff ──────────────────────────────────────────────────────────────────
+  /**
+   * Somebody registered. `uid` is the ADMIN being told, not the person who
+   * signed up - that one is `newUserId`, which also keys the message so every
+   * admin is told once per registration however many times the client's
+   * browser retries.
+   */
+  | {
+      name: "registered";
+      uid: string;
+      newUserId: string;
+      /** The new client's name. */
+      who: string;
+      /** Their building, or the address they typed when it was not listed. */
+      where: string;
+    };
 
 export type EventName = EventInput["name"];
 
@@ -339,6 +378,44 @@ export function buildEvent(e: EventInput): BuiltEvent {
         sms: "ახალი პაკეტები მოწოდებულია.",
         key: `bag_${e.requestId}`,
       };
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Staff. Addressed to an admin, never to a client.
+    // ─────────────────────────────────────────────────────────────────────────
+
+    case "registered":
+      return {
+        code: "reg",
+        type: "staff",
+        // The full text, because a screen has no 70-unit budget.
+        inApp: `ახალი რეგისტრაცია: ${e.who} · ${e.where}`,
+        /**
+         * 🧑‍💼 One of the few outgoing texts that is worth its 3 tetri.
+         *
+         * A registration is somebody asking to become a paying client, and
+         * under Plan B NOTHING happens until an admin records their payment by
+         * hand. Before this event the only way to find out was to open the
+         * panel and look, so a person who signed up on a Friday evening waited
+         * until somebody happened to check. The message is the difference
+         * between a client served the same day and one left wondering.
+         *
+         * The address is in it deliberately. Where they live decides whether
+         * this is a client we can serve at all, a neighbour who tips a closed
+         * building over its threshold, or a new address to create - and an
+         * admin can tell which from the phone, without opening anything.
+         */
+        sms: `რეგისტრაცია: ${clip(e.who, 20)} · ${clip(e.where, 32)}`,
+        /**
+         * Per registration AND per admin.
+         *
+         * ⚠️ The admin's uid is not decoration. `key` becomes the reference
+         * that the at-most-once lock is taken on, so keying on the new account
+         * alone would let the FIRST admin's message claim it and every other
+         * admin would be silently deduplicated away. Retries and double submits
+         * are still collapsed, which is the part that matters.
+         */
+        key: `reg_${e.newUserId}_${e.uid}`,
+      };
   }
 }
 
@@ -362,4 +439,5 @@ export const EVENT_NAMES: EventName[] = [
   "pickup_done",
   "pickup_failed",
   "bags_dispatched",
+  "registered",
 ];

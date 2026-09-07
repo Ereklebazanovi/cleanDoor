@@ -44,7 +44,16 @@ export type NotificationType =
   | "subscription"
   | "waitlist"
   /** A fresh roll of packages is on its way (see `bagRequests`). */
-  | "bags";
+  | "bags"
+  /**
+   * 🧑‍💼 For STAFF, not for a client: something happened that an admin has to
+   * act on. The only one so far is a new registration.
+   *
+   * The one notification type whose recipient is not the person it is about.
+   * Keep it that way: a client must never receive one, because every message
+   * here is written for somebody who can open the admin panel.
+   */
+  | "staff";
 
 /**
  * `notifications/{autoId}` — in-app notifications.
