@@ -2,6 +2,8 @@
 import {
   addDoc,
   collection,
+  deleteDoc,
+  doc,
   onSnapshot,
   orderBy,
   query,
@@ -110,6 +112,27 @@ export function subscribeBuildingRequestFor(
     },
     () => onChange(null),
   );
+}
+
+/**
+ * Admin: remove a request from the queue.
+ *
+ * 🗑 For the ones no building will ever come out of: an address outside the two
+ * districts we serve, a duplicate from somebody who registered twice, a test,
+ * a name typed into the wrong field.
+ *
+ * ⚠️ Deletes the REQUEST, never the account. Whoever asked keeps their login,
+ * their unit address and their empty `buildingId`, so nothing they did is
+ * destroyed by an admin tidying a list. What it does mean is that nobody is
+ * being reminded about them any more, which is why the confirmation says so
+ * out loud.
+ *
+ * A HANDLED request needs none of this. It disappears from the queue on its
+ * own the moment the account is linked, because "handled" is derived from the
+ * account and not stored here.
+ */
+export function deleteLead(id: string): Promise<void> {
+  return deleteDoc(doc(db, "leads", id));
 }
 
 /** Admin: live list of leads, newest first. */

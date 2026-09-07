@@ -2,16 +2,28 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Building2 } from "lucide-react";
+import { ArrowRight, Building2, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 import { AuthGate } from "@/components/AuthGate";
 import { PageHeading } from "@/components/app-shell/PageHeading";
 import { formatGeorgianNumericDate } from "@/lib/date";
-import { subscribeLeads, type LeadWithId } from "@/lib/leads";
+import { deleteLead, subscribeLeads, type LeadWithId } from "@/lib/leads";
 import { subscribeUsers, type UserWithId } from "@/lib/users";
 import { subscribeBuildings, type BuildingWithId } from "@/lib/buildings";
 import { RequestResolver } from "@/components/admin/RequestResolver";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import {
   Card,
   CardContent,
@@ -62,6 +74,9 @@ function Leads() {
   const [error, setError] = useState<string | null>(null);
   /** Which request has its form open. One at a time, like the courier list. */
   const [openId, setOpenId] = useState<string | null>(null);
+  /** Show the handled requests too. Off by default: a queue shows what is owed. */
+  const [showDone, setShowDone] = useState(false);
+  const [deleting, setDeleting] = useState<string | null>(null);
 
   useEffect(() => {
     const unsubs = [
@@ -81,7 +96,7 @@ function Leads() {
     return () => unsubs.forEach((u) => u());
   }, []);
 
-  const { requests, earlyAccess, pendingCount } = useMemo(() => {
+  const { requests, earlyAccess, pendingCount, doneCount } = useMemo(() => {
     /**
      * A request is ANSWERED when the account that made it now has a building.
      *
@@ -106,8 +121,32 @@ function Leads() {
       requests: rows,
       earlyAccess: leads.filter((l) => l.source === "early-access"),
       pendingCount: rows.filter((r) => !r.done).length,
+      doneCount: rows.filter((r) => r.done).length,
     };
   }, [leads, users]);
+
+  /**
+   * 🧹 A queue shows what is still owed. A handled request kept its place in
+   * the list at 60% opacity, so the page grew by one dead row per address for
+   * ever and the work sank down it. They are behind a disclosure now: still
+   * reachable, never in the way.
+   */
+  const visibleRequests = showDone
+    ? requests
+    : requests.filter((r) => !r.done);
+
+  async function onDeleteRequest(lead: LeadWithId) {
+    setDeleting(lead.id);
+    try {
+      await deleteLead(lead.id);
+      if (openId === lead.id) setOpenId(null);
+      toast.success("მოთხოვნა წაიშალა.");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "ვერ წაიშალა.");
+    } finally {
+      setDeleting(null);
+    }
+  }
 
   const remaining = Math.max(0, EARLY_BIRD_LIMIT - earlyAccess.length);
 
@@ -145,13 +184,13 @@ function Leads() {
               <Skeleton className="h-11 w-full" />
               <Skeleton className="h-11 w-full" />
             </div>
-          ) : requests.length === 0 ? (
+          ) : visibleRequests.length === 0 ? (
             <p className="text-sm text-muted-foreground">
               ახალი მისამართის მოთხოვნა არ ფიქსირდება.
             </p>
           ) : (
             <div className="grid gap-2">
-              {requests.map(({ lead, done }) => (
+              {visibleRequests.map(({ lead, done }) => (
                 <div
                   key={lead.id}
                   className={`rounded-lg border p-3 ${
@@ -192,6 +231,48 @@ function Leads() {
                           <ArrowRight className="size-4" />
                         </Link>
                       )}
+                      {/* 🗑 For the requests no building will come out of: an
+                          address outside the two districts, a duplicate, a
+                          test. Confirmed, and the confirmation says what does
+                          NOT happen - the account survives - because "delete"
+                          next to somebody's name reads worse than it is. */}
+                      {!done && (
+                        <AlertDialog>
+                          <AlertDialogTrigger
+                            render={
+                              <Button
+                                variant="ghost"
+                                className="h-11 text-muted-foreground"
+                                disabled={deleting === lead.id}
+                                aria-label="მოთხოვნის წაშლა"
+                              >
+                                <Trash2 className="size-4" />
+                              </Button>
+                            }
+                          />
+                          <AlertDialogContent>
+                            <AlertDialogHeader>
+                              <AlertDialogTitle>
+                                წავშალოთ ეს მოთხოვნა?
+                              </AlertDialogTitle>
+                              <AlertDialogDescription>
+                                „{lead.address}“ სიიდან გაქრება და აღარავინ
+                                შეგახსენებთ მასზე. აბონენტის ანგარიში რჩება,
+                                მაგრამ კორპუსის გარეშე: ვიზიტები არ დაიგეგმება,
+                                სანამ მისამართს არ დაამატებთ.
+                              </AlertDialogDescription>
+                            </AlertDialogHeader>
+                            <AlertDialogFooter>
+                              <AlertDialogCancel>არა</AlertDialogCancel>
+                              <AlertDialogAction
+                                onClick={() => onDeleteRequest(lead)}
+                              >
+                                წაშლა
+                              </AlertDialogAction>
+                            </AlertDialogFooter>
+                          </AlertDialogContent>
+                        </AlertDialog>
+                      )}
                     </div>
                   </div>
 
@@ -210,6 +291,19 @@ function Leads() {
                 </div>
               ))}
             </div>
+          )}
+
+          {/* The handled ones, out of the way but never gone. */}
+          {!loading && doneCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowDone((v) => !v)}
+              className="mt-3 text-sm text-muted-foreground underline-offset-2 hover:underline"
+            >
+              {showDone
+                ? "დამუშავებულების დამალვა"
+                : `დამუშავებული (${doneCount})`}
+            </button>
           )}
         </CardContent>
       </Card>

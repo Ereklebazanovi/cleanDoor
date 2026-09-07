@@ -2,8 +2,9 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { DoorOpen } from "lucide-react";
+import { DoorOpen, Trash2 } from "lucide-react";
 import {
+  deleteBuilding,
   openBuilding,
   setBuildingCourier,
   subscribeBuildings,
@@ -120,6 +121,14 @@ export function BuildingsList() {
           live: isBuildingLive(b),
           waiting: residents.length - active,
           active,
+          /**
+           * Everyone linked to this building, paying or not. It is the ONLY
+           * thing that decides whether the record may be deleted: an address
+           * with nobody behind it is a mistake somebody typed, and an address
+           * with somebody behind it is a person whose visits would silently
+           * stop. See the delete button below.
+           */
+          residents: residents.length,
         };
       })
       // Closed buildings first, and among them the fullest: that is the order
@@ -144,6 +153,19 @@ export function BuildingsList() {
       ),
     [rows],
   );
+
+  /** Remove an address nobody is linked to. Gated by the button, not here. */
+  async function onDelete(b: BuildingWithId) {
+    setBusy(b.id);
+    try {
+      await deleteBuilding(b.id);
+      toast.success(`„${b.name}“ წაიშალა.`);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "ვერ წაიშალა.");
+    } finally {
+      setBusy(null);
+    }
+  }
 
   async function onOpen(b: BuildingWithId) {
     setBusy(b.id);
@@ -179,7 +201,7 @@ export function BuildingsList() {
 
   return (
     <div className="grid gap-2">
-      {ordered.map(({ building, live, waiting, active }) => (
+      {ordered.map(({ building, live, waiting, active, residents }) => (
         <div
           key={building.id}
           className="flex flex-col gap-3 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between"
@@ -204,7 +226,9 @@ export function BuildingsList() {
             </p>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2">
+          {/* Three controls now (courier, open, delete), so it wraps rather
+              than squeezing them off the edge of a phone. */}
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
             {/* 🚚 Who walks this building. A plain `<select>` and not a custom
                 menu: it is one choice from a short list, the native control is
                 already a full-height touch target on a phone, and it is the
@@ -267,6 +291,53 @@ export function BuildingsList() {
                 </AlertDialogContent>
               </AlertDialog>
             )}
+
+            {/* 🗑 Only while nobody lives here.
+                A building is referenced by its residents' `buildingId` and by
+                every pickup ever made at it. Deleting one with people behind
+                it would warn nobody: the daily generator skips an unknown
+                building in silence, so their visits would simply stop, and the
+                courier's history would fill with "უცნობი კორპუსი". An address
+                with nobody behind it is a typo, which is exactly what this
+                button is for. Disabled rather than hidden, with the reason on
+                hover, so the rule is visible instead of mysterious. */}
+            <AlertDialog>
+              <AlertDialogTrigger
+                render={
+                  <Button
+                    variant="ghost"
+                    className="h-11 text-muted-foreground"
+                    disabled={busy === building.id || residents > 0}
+                    aria-label="კორპუსის წაშლა"
+                    title={
+                      residents > 0
+                        ? `${residents} აბონენტია მიბმული, წაშლა ვერ მოხერხდება`
+                        : undefined
+                    }
+                  >
+                    <Trash2 className="size-4" />
+                  </Button>
+                }
+              />
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>
+                    წავშალოთ „{building.name}“?
+                  </AlertDialogTitle>
+                  <AlertDialogDescription>
+                    ამ კორპუსზე არცერთი აბონენტი არ არის მიბმული, ამიტომ წაშლა
+                    არავის შეეხება. თუ მისამართი კვლავ დაგჭირდებათ, ხელახლა
+                    დაამატებთ ქვემოთ.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>არა</AlertDialogCancel>
+                  <AlertDialogAction onClick={() => onDelete(building)}>
+                    წაშლა
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
           </div>
         </div>
       ))}

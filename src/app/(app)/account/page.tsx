@@ -13,6 +13,7 @@ import {
   Phone,
 } from "lucide-react";
 import { AuthGate } from "@/components/AuthGate";
+import { PhoneField } from "@/components/PhoneField";
 import { PageHeading } from "@/components/app-shell/PageHeading";
 import { useAuth } from "@/context/AuthContext";
 import { getBuilding, type BuildingWithId } from "@/lib/buildings";
@@ -20,6 +21,7 @@ import { ROLE_LABEL, updateMyProfile } from "@/lib/users";
 import { subscribeSubscription } from "@/lib/subscriptions";
 import { effectiveStatus, formatPaidUntil } from "@/lib/billing";
 import { formatGeorgianMonthYear } from "@/lib/date";
+import { phoneErrorMessage, toNationalDigits } from "@/lib/phone";
 import type { Subscription, SubscriptionStatus } from "@/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -64,6 +66,8 @@ function Account() {
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({ name: "", phone: "", address: "" });
+  /** Set once "შენახვა" has been pressed, so the number can explain itself. */
+  const [attempted, setAttempted] = useState(false);
 
   // Resolve the user's home building name from its id.
   useEffect(() => {
@@ -108,25 +112,41 @@ function Account() {
     if (!profile) return;
     setForm({
       name: profile.name,
-      phone: profile.phone,
+      // Whatever shape the number was stored in before this field existed
+      // (`+995 599 12 34 56`, `00995…`) becomes the nine digits the box holds,
+      // so an old row can be opened and saved again without being retyped.
+      phone: toNationalDigits(profile.phone),
       address: profile.address,
     });
+    setAttempted(false);
     setEditing(true);
   }
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (!firebaseUser) return;
+    setAttempted(true);
     const name = form.name.trim();
     if (!name) {
       toast.error("სახელი სავალდებულოა.");
+      return;
+    }
+    // 📞 The same gate as registration, for the same reason: this form is the
+    // other way a working number becomes a broken one, and the person editing
+    // it is usually here BECAUSE they changed numbers. `PhoneField` shows the
+    // reason inline; the toast is for the case where the field has scrolled
+    // out of view under the keyboard.
+    const phoneProblem = phoneErrorMessage(form.phone);
+    if (phoneProblem) {
+      toast.error(phoneProblem);
+      document.getElementById("phone")?.focus();
       return;
     }
     setSaving(true);
     try {
       await updateMyProfile(firebaseUser.uid, {
         name,
-        phone: form.phone.trim(),
+        phone: form.phone,
         address: form.address.trim(),
       });
       // AuthContext listens to the profile doc, so the view refreshes itself.
@@ -205,15 +225,12 @@ function Account() {
               </div>
               <div className="grid gap-2">
                 <Label htmlFor="phone">ტელეფონი</Label>
-                <Input
+                <PhoneField
                   id="phone"
-                  type="tel"
-                  inputMode="tel"
+                  required
                   value={form.phone}
-                  autoComplete="tel"
-                  onChange={(e) =>
-                    setForm((f) => ({ ...f, phone: e.target.value }))
-                  }
+                  onChange={(phone) => setForm((f) => ({ ...f, phone }))}
+                  showError={attempted}
                 />
               </div>
               <div className="grid gap-2">

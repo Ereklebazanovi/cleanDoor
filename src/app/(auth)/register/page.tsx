@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { registerWithProfile, authErrorMessage } from "@/lib/auth";
 import { getBuildings, isBuildingLive, type BuildingWithId } from "@/lib/buildings";
+import { parsePhone } from "@/lib/phone";
+import { PhoneField } from "@/components/PhoneField";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -70,6 +72,12 @@ export default function RegisterPage() {
 
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  /**
+   * Whether the button has been pressed at least once. Until it has, an
+   * untouched field says nothing: complaining about an empty number the moment
+   * the page loads teaches people to ignore the line that will later matter.
+   */
+  const [attempted, setAttempted] = useState(false);
 
   useEffect(() => {
     if (!loading && firebaseUser) router.replace("/dashboard");
@@ -111,6 +119,25 @@ export default function RegisterPage() {
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    setAttempted(true);
+
+    /**
+     * 📞 The number is checked HERE and not only inside the field, because the
+     * field can only stop what is typed into it: `required` is satisfied by
+     * eight digits, and a browser that autofills a landline satisfies it too.
+     * This is the last point at which a number that cannot receive an SMS is
+     * still a fixable mistake rather than a subscriber who silently never
+     * hears from us again.
+     *
+     * `PhoneField` is already showing the reason, so nothing is set here. The
+     * focus call scrolls it back into view, which on a phone is the difference
+     * between a form that refused and a form that appears to be broken.
+     */
+    if (!parsePhone(phone).ok) {
+      document.getElementById("phone")?.focus();
+      return;
+    }
+
     setSubmitting(true);
     try {
       await registerWithProfile({
@@ -154,13 +181,12 @@ export default function RegisterPage() {
           </div>
           <div className="grid gap-2">
             <Label htmlFor="phone">საკონტაქტო ნომერი</Label>
-            <Input
+            <PhoneField
               id="phone"
-              type="tel"
-              autoComplete="tel"
               required
               value={phone}
-              onChange={(e) => setPhone(e.target.value)}
+              onChange={setPhone}
+              showError={attempted}
             />
           </div>
           <div className="grid gap-2">

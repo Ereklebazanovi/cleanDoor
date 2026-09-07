@@ -79,6 +79,33 @@ export function normalisePhone(raw: string): string | null {
   return parsed.ok ? parsed.e164 : null;
 }
 
+/**
+ * What a phone FIELD holds: at most nine national digits, nothing else.
+ *
+ * The input half of `parsePhone`. The form shows `+995` as furniture beside the
+ * box, so the box itself must never contain a country code, a `+`, a space or a
+ * tenth digit - and a person pasting `+995 599 12 34 56` from a chat must still
+ * end up with a usable field rather than a rejection.
+ *
+ * ⚠️ Deliberately PERMISSIVE where `parsePhone` is strict, and that is not a
+ * disagreement between them: this one only decides what may be TYPED, and
+ * whatever it produces is then put to `parsePhone` before it is stored or sent.
+ * It will happily return `9` or `32212345`, because a half-typed number is not
+ * yet a wrong number.
+ *
+ * A leading zero is dropped (`0599123456`, and `00995…` through the same rule)
+ * because it is a trunk prefix nobody dials any more, and keeping it would push
+ * the real ninth digit off the end of the field.
+ */
+export function toNationalDigits(raw: string): string {
+  const digits = (raw ?? "").replace(/\D/g, "").replace(/^0+/, "");
+  const national = digits.startsWith(CC) ? digits.slice(CC.length) : digits;
+  return national.slice(0, NSN_LENGTH);
+}
+
+/** How many digits a complete field holds. The form counts down to it. */
+export const PHONE_DIGITS = NSN_LENGTH;
+
 /** What the register and account forms say when a number will not work. */
 export const PHONE_PROBLEM_MESSAGE: Record<PhoneProblem, string> = {
   empty: "შეიყვანეთ მობილურის ნომერი.",
