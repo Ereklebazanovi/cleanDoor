@@ -58,18 +58,10 @@ export interface SmsConfig {
   /** When non-empty, `live` still only sends to these numbers. */
   allowlist: string[];
   dailyCap: number;
-  /**
-   * Whether 21:00-09:00 delivery holding applies.
-   *
-   * 🧪 Exists for testing and nothing else. Nobody works only between nine and
-   * nine, and a developer checking the gateway at four in the morning would
-   * otherwise wait five hours to learn whether a key is valid. Turning it off
-   * does NOT make messages louder or more urgent; it only stops them being
-   * held, which matters to exactly one phone: the tester's own.
-   *
-   * ⚠️ Must be on in production. It is on unless explicitly set to `off`.
-   */
-  quietHours: boolean;
+  /* 🌙 `quietHours` and its `SMS_QUIET_HOURS` env var were removed on
+     2026-09-07 along with the rule they switched off. There is no longer a
+     hold to opt out of: every message is sent the moment it is real, in
+     production exactly as in testing. See `@/lib/sms/events`. */
 }
 
 /** Read once per invocation, never at module load, so a missing key cannot break the build. */
@@ -90,9 +82,6 @@ export function smsConfig(): SmsConfig {
       .filter(Boolean),
     // A cap that is missing or nonsense must not become "no cap at all".
     dailyCap: Number.isFinite(cap) && cap > 0 ? cap : 200,
-    // Unset means ON. The safe state is the default, as everywhere else here.
-    quietHours:
-      (process.env.SMS_QUIET_HOURS ?? "").trim().toLowerCase() !== "off",
   };
 }
 
@@ -176,8 +165,9 @@ export interface SendRequest {
    * that block; a nudge to renew does not.
    */
   urgent?: boolean;
-  /** Hand to the provider now, ask it to deliver later. Unix SECONDS. */
-  scheduledAt?: number;
+  /* ⏰ `scheduledAt` (hand it over now, ask for delivery later) went with quiet
+     hours on 2026-09-07. Nothing computes a delivery time any more, so the
+     provider is never asked to hold a message. See `@/lib/sms/events`. */
 }
 
 export interface SendResult {
@@ -241,7 +231,6 @@ export async function sendSms(req: SendRequest): Promise<SendResult> {
     reference: req.reference,
   });
   if (req.urgent) body.set("urgent", "true");
-  if (req.scheduledAt) body.set("scheduledAt", String(req.scheduledAt));
 
   let raw: unknown;
   try {

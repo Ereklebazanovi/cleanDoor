@@ -11,6 +11,20 @@
  *   node scripts/purge-dev-data.mjs --apply --reset-sms      also clear the SMS log
  *   node scripts/purge-dev-data.mjs --apply --reset-billing  also clear KEPT users'
  *                                                            subscriptions and history
+ *   node scripts/purge-dev-data.mjs --apply --customers      EVERY client goes, seeded
+ *                                                            or hand-registered
+ *
+ * 🧑‍🤝‍🧑 `--customers` exists because `_seed` stopped being the whole truth.
+ * The marker only lands on documents this repo's seed wrote; the accounts that
+ * actually made the database messy were registered BY HAND through the real
+ * signup form while testing, so they carry no marker and the purge kept them
+ * every time. Founders' instruction, 2026-09-07: clear the clients out and walk
+ * a clean test from zero.
+ *
+ * It dooms every `role: "user"`, marked or not. STAFF ARE NEVER TOUCHED - an
+ * admin or courier account is a login somebody uses, not test data - and
+ * neither are `buildings`, which are real addresses that took real work to
+ * enter and are what a clean test needs to start from.
  *
  * 🧹 Deletes three kinds of thing, and the second is the one a naive purge
  * misses:
@@ -55,6 +69,7 @@ const auth = getAuth();
 const APPLY = process.argv.includes("--apply");
 const RESET_SMS = process.argv.includes("--reset-sms");
 const RESET_BILLING = process.argv.includes("--reset-billing");
+const ALL_CUSTOMERS = process.argv.includes("--customers");
 
 /** Collections holding one row per user, keyed or referenced by uid. */
 const USER_SCOPED = [
@@ -76,7 +91,12 @@ async function deleteRefs(refs) {
 }
 
 console.log(
-  `\n═══ ${APPLY ? "🔥 წაშლა" : "👀 გადახედვა (არაფერი იშლება)"} ═══\n`,
+  `\n═══ ${APPLY ? "🔥 წაშლა" : "👀 გადახედვა (არაფერი იშლება)"} ═══`,
+);
+console.log(
+  ALL_CUSTOMERS
+    ? "რეჟიმი: ყველა აბონენტი (--customers). ადმინი, კურიერები და კორპუსები რჩება.\n"
+    : "რეჟიმი: მხოლოდ სატესტო (_seed). ხელით რეგისტრირებული აბონენტები რჩება.\n",
 );
 
 // ── Who goes ─────────────────────────────────────────────────────────────────
@@ -84,8 +104,13 @@ const usersSnap = await db.collection("users").get();
 const doomed = new Set();
 const kept = [];
 for (const d of usersSnap.docs) {
-  if (d.data()._seed === true) doomed.add(d.id);
-  else kept.push({ uid: d.id, ...d.data() });
+  const u = d.data();
+  // 🧑‍🤝‍🧑 `--customers` widens the net from "seeded" to "is a client at all".
+  // The role check is what protects the staff: an admin or a courier is a
+  // login somebody signs in with, and no flag on this script may take one.
+  const isCustomer = ALL_CUSTOMERS && u.role === "user";
+  if (u._seed === true || isCustomer) doomed.add(d.id);
+  else kept.push({ uid: d.id, ...u });
 }
 
 console.log(`მომხმარებელი: ${usersSnap.size} სულ, ${doomed.size} წაიშლება\n`);
@@ -170,5 +195,11 @@ if (RESET_SMS) {
 }
 
 console.log(
-  `\n${APPLY ? `✅ წაიშალა ${total} ჩანაწერი.` : `👀 წაიშლებოდა ${total} ჩანაწერი. გასაშვებად: node scripts/purge-dev-data.mjs --apply`}\n`,
+  `\n${
+    APPLY
+      ? `✅ წაიშალა ${total} ჩანაწერი.`
+      : `👀 წაიშლებოდა ${total} ჩანაწერი. გასაშვებად: node scripts/purge-dev-data.mjs --apply${
+          ALL_CUSTOMERS ? " --customers" : ""
+        }`
+  }\n`,
 );

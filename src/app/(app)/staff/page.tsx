@@ -208,7 +208,7 @@ function Staff() {
   // coordinates is gone. What replaced it is what a person would have said out
   // loud: do Vake, then Saburtalo, and go up the street. A courier walking the
   // same doorways every morning knew the order by the end of week one anyway.
-  const { route, remainingStops } = useMemo(() => {
+  const route = useMemo(() => {
     const byBuilding = new Map<string, PickupWithId[]>();
     for (const p of pickups) {
       const arr = byBuilding.get(p.buildingId) ?? [];
@@ -222,21 +222,78 @@ function Staff() {
       buildingOf,
     );
 
-    const stops = orderedIds.map((buildingId) => ({
+    return orderedIds.map((buildingId) => ({
       buildingId,
       items: byBuilding.get(buildingId)!,
       building: buildingOf(buildingId),
     }));
-
-    // Only what is still ahead: once a stop is closed the courier is standing
-    // at it, so it does not belong in the link to the rest of the day.
-    const pendingAddresses = stops
-      .filter((st) => st.items.some((i) => i.status === "pending"))
-      .map((st) => st.building?.address || st.building?.name || "")
-      .filter(Boolean);
-
-    return { route: stops, remainingStops: pendingAddresses };
   }, [pickups, buildings]);
+
+  /**
+   * 🚚 Whose stops are on screen. Three answers, and the middle one is the
+   * reason this is a VIEW and never a permission.
+   *
+   *   mine          the buildings an admin has given this courier.
+   *   unassigned    the buildings nobody has been given yet.
+   *   all           the whole city, which is what this screen used to be.
+   *
+   * Nothing here restricts what a courier may close. Two of them are on the
+   * road and one gets stuck in traffic; the other must be able to look at the
+   * whole day and take a door without an admin unlocking it first. The filter
+   * answers "what am I meant to be walking", not "what am I allowed to touch".
+   *
+   * `unassigned` exists because on the day this shipped EVERY building was
+   * unassigned. A filter that silently dropped those would have shown an empty
+   * route to a courier with thirty flats waiting, so unassigned work is a tab
+   * with a count on it rather than a gap somebody has to notice.
+   */
+  type Scope = "mine" | "unassigned" | "all";
+  const [scope, setScope] = useState<Scope>("mine");
+
+  // 👁️ An admin has no buildings of their own, so "mine" would open on an
+  // empty screen for the one person who came here to see the whole day. The
+  // role arrives a beat after the first render (the profile is a live document),
+  // hence the reset-during-render pattern used for the accordion below.
+  const [seenReadOnly, setSeenReadOnly] = useState(isReadOnly);
+  if (isReadOnly !== seenReadOnly) {
+    setSeenReadOnly(isReadOnly);
+    if (isReadOnly) setScope("all");
+  }
+
+  /** How many stops each tab would show, so no tab hides work in silence. */
+  const scopeCounts = useMemo(() => {
+    let mine = 0;
+    let unassigned = 0;
+    for (const st of route) {
+      if (!st.building?.courierId) unassigned++;
+      else if (st.building.courierId === profile?.uid) mine++;
+    }
+    return { mine, unassigned, all: route.length };
+  }, [route, profile?.uid]);
+
+  const visibleRoute = useMemo(() => {
+    if (scope === "all") return route;
+    return route.filter((st) =>
+      scope === "unassigned"
+        ? !st.building?.courierId
+        : st.building?.courierId === profile?.uid,
+    );
+  }, [route, scope, profile?.uid]);
+
+  /** The visits on screen, flattened: every count below is about these only. */
+  const visible = useMemo(
+    () => visibleRoute.flatMap((st) => st.items),
+    [visibleRoute],
+  );
+
+  /**
+   * Only what is still ahead. Once a stop is closed the courier is standing at
+   * it, so it does not belong in what is left of the day.
+   */
+  const remainingStops = useMemo(
+    () => visibleRoute.filter((st) => st.items.some((i) => i.status === "pending")),
+    [visibleRoute],
+  );
 
   /**
    * The stop the courier is actually working: the first one, in walking
@@ -246,10 +303,10 @@ function Staff() {
   const defaultOpenId = useMemo(() => {
     if (!isToday) return null;
     return (
-      route.find((r) => r.items.some((i) => i.status === "pending"))
+      visibleRoute.find((r) => r.items.some((i) => i.status === "pending"))
         ?.buildingId ?? null
     );
-  }, [route, isToday]);
+  }, [visibleRoute, isToday]);
 
   // Whenever the current stop CHANGES - the previous one ran out of pending
   // flats and the walk moved on - any manual choice is spent. Without this, a
@@ -290,17 +347,20 @@ function Staff() {
    * admin's card, which is where somebody can ring them.
    */
   const bagByUser = useMemo(() => {
-    const onRoute = new Set(pickups.map((p) => p.userId));
+    const onRoute = new Set(visible.map((p) => p.userId));
     return new Map(
       bagRequests
         .filter((r) => onRoute.has(r.userId))
         .map((r) => [r.userId, r.id] as [string, string]),
     );
-  }, [bagRequests, pickups]);
+  }, [bagRequests, visible]);
 
-  const pending = pickups.filter((p) => p.status === "pending").length;
-  const done = pickups.filter((p) => p.status === "done").length;
-  const failed = pickups.filter((p) => p.status === "failed").length;
+  // Counted over what is ON SCREEN, not over the city. A courier reading
+  // "დარჩენილი: 30" above a list of twelve flats would be reading somebody
+  // else's day as their own.
+  const pending = visible.filter((p) => p.status === "pending").length;
+  const done = visible.filter((p) => p.status === "done").length;
+  const failed = visible.filter((p) => p.status === "failed").length;
 
   /**
    * Close a visit. One tap now: photo proof was killed on 2026-07-30, so the
@@ -398,6 +458,50 @@ function Staff() {
         </OfflineNotice>
       )}
 
+      {/* 🚚 Whose day is on screen.
+
+          Everything below obeys this: the counts in the heading, the package
+          tally, the progress bar and the list. A courier who reads "დარჩენილი:
+          30" over their own twelve flats is reading the city as their round.
+
+          Three buttons and not a dropdown, because the COUNTS are half the
+          point. "განუაწილებელი: 3" has to be legible without opening anything,
+          or unassigned work becomes work nobody knows about. */}
+      <div className="mb-4 flex gap-1 rounded-xl border bg-card p-1">
+        {(
+          [
+            ["mine", "ჩემი მარშრუტი", scopeCounts.mine],
+            ["unassigned", "განუაწილებელი", scopeCounts.unassigned],
+            ["all", "ყველა", scopeCounts.all],
+          ] as const
+        ).map(([value, label, count]) => (
+          <button
+            key={value}
+            type="button"
+            onClick={() => setScope(value)}
+            aria-pressed={scope === value}
+            className={`flex-1 rounded-lg px-2 py-2 text-xs font-medium transition-colors ${
+              scope === value
+                ? "bg-primary text-primary-foreground"
+                : "text-muted-foreground hover:bg-muted"
+            }`}
+          >
+            <span className="block truncate">{label}</span>
+            <span
+              className={`font-num block tabular-nums ${
+                scope === value
+                  ? ""
+                  : value === "unassigned" && count > 0
+                    ? "text-amber-700"
+                    : ""
+              }`}
+            >
+              {count}
+            </span>
+          </button>
+        ))}
+      </div>
+
       {/* 📦 What to carry, said before the walk rather than at the first door.
 
           A courier who learns about the packages when they are already in the
@@ -414,18 +518,18 @@ function Staff() {
       )}
 
       {/* Day progress */}
-      {pickups.length > 0 && (
+      {visible.length > 0 && (
         <div className="mb-4 flex items-center gap-3">
           <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
             <div
               className="h-full rounded-full bg-primary transition-all duration-500"
               style={{
-                width: `${Math.round(((done + failed) / pickups.length) * 100)}%`,
+                width: `${Math.round(((done + failed) / visible.length) * 100)}%`,
               }}
             />
           </div>
           <span className="text-xs font-medium text-muted-foreground tabular-nums">
-            {Math.round(((done + failed) / pickups.length) * 100)}%
+            {Math.round(((done + failed) / visible.length) * 100)}%
           </span>
         </div>
       )}
@@ -486,12 +590,22 @@ function Staff() {
           <Skeleton className="h-36 w-full rounded-2xl" />
           <Skeleton className="h-36 w-full rounded-2xl" />
         </div>
-      ) : pickups.length === 0 ? (
+      ) : visible.length === 0 ? (
         <Card>
           <CardContent className="py-8 text-center text-sm text-muted-foreground">
-            {isToday
-              ? "დღეს ვიზიტები არ არის. (დაელოდეთ განრიგის გენერაციას.)"
-              : "ამ დღეს ჩანაწერები არ იძებნება."}
+            {/* Two different emptinesses, and telling them apart is the whole
+                job of this card. "Nothing scheduled" is a normal morning;
+                "nothing in THIS tab" is a courier one tap away from a day's
+                work, and must never be dressed up as the first. */}
+            {pickups.length > 0
+              ? scope === "mine"
+                ? "თქვენზე კორპუსი მიბმული არ არის. იხილეთ „განუაწილებელი“ ან „ყველა“."
+                : scope === "unassigned"
+                  ? "განუაწილებელი კორპუსი არ არის: ყველა კურიერზეა მიბმული."
+                  : "ვიზიტები არ იძებნება."
+              : isToday
+                ? "დღეს ვიზიტები არ არის. (დაელოდეთ განრიგის გენერაციას.)"
+                : "ამ დღეს ჩანაწერები არ იძებნება."}
           </CardContent>
         </Card>
       ) : (
@@ -502,14 +616,12 @@ function Staff() {
               building is next from the list below, and now only ever needs
               directions to ONE address at a time - the navigation icon beside
               that stop's name, further down. */}
-          {pickups.length > 0 && (
-            <p className="mb-1 font-num text-sm font-medium text-muted-foreground tabular-nums">
-              {remainingStops.length > 0
-                ? `დარჩა ${remainingStops.length} გაჩერება`
-                : "მარშრუტი დასრულებულია"}
-            </p>
-          )}
-          {route.map(({ buildingId, items, building }, index) => {
+          <p className="mb-1 font-num text-sm font-medium text-muted-foreground tabular-nums">
+            {remainingStops.length > 0
+              ? `დარჩა ${remainingStops.length} გაჩერება`
+              : "მარშრუტი დასრულებულია"}
+          </p>
+          {visibleRoute.map(({ buildingId, items, building }, index) => {
             const stopAddress = building?.address || building?.name || "";
             const allDone = items.every((p) => p.status !== "pending");
             // 📦 A finished stop still owing packages stays open. Collapsing
@@ -571,6 +683,18 @@ function Staff() {
                         {settled}/{items.length}
                         {building?.district && (
                           <> · {DISTRICT_LABEL[building.district]}</>
+                        )}
+                        {/* 🚚 Whose stop this is, said on the row itself so the
+                            "ყველა" tab is a readable day rather than the
+                            undifferentiated city list this screen used to be.
+                            Unassigned is called out for everyone; "სხვისი" only
+                            makes sense to a courier, since every stop is
+                            somebody else's to the admin reading over them. */}
+                        {!building?.courierId ? (
+                          <span className="text-amber-700"> · განუაწილებელი</span>
+                        ) : (
+                          !isReadOnly &&
+                          building.courierId !== profile?.uid && <> · სხვისი</>
                         )}
                         {/* Which stop the packages belong to, so the count at
                             the top of the screen has an address. */}

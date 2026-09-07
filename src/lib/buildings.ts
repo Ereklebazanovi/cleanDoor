@@ -3,6 +3,7 @@ import {
   addDoc,
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   getDocs,
@@ -79,6 +80,28 @@ export function setBuildingStatus(
   status: BuildingStatus,
 ): Promise<void> {
   return updateDoc(doc(db, "buildings", id), { status });
+}
+
+/**
+ * Assign this building to a courier, or hand it back to nobody (`null`).
+ *
+ * 🚚 Takes effect on the courier's screen the moment it is written: /staff
+ * reads the assignment through the building, not off a copy taken when the day
+ * was generated. That is what makes this the force-majeure tool as well as the
+ * planning one - a courier who cannot go out is fixed by moving their
+ * buildings to somebody else, and the change lands mid-morning.
+ *
+ * ⚠️ Being unassigned is a real state and `deleteField()` is how it is stored:
+ * writing `""` or `null` would leave a value that reads as an id everywhere
+ * else and would never match `undefined` in the filters on /staff.
+ */
+export function setBuildingCourier(
+  id: string,
+  courierId: string | null,
+): Promise<void> {
+  return updateDoc(doc(db, "buildings", id), {
+    courierId: courierId ?? deleteField(),
+  });
 }
 
 /** What opening a building did: who was waiting, and who was actually reached. */

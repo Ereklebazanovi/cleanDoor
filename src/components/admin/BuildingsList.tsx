@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { DoorOpen } from "lucide-react";
 import {
   openBuilding,
+  setBuildingCourier,
   subscribeBuildings,
   isBuildingLive,
   type BuildingWithId,
@@ -67,6 +68,37 @@ export function BuildingsList() {
     ];
     return () => unsubs.forEach((u) => u());
   }, []);
+
+  /**
+   * Who can be given a building. Alphabetical, because `subscribeUsers` already
+   * orders by name and this is a list an admin reads rather than searches.
+   */
+  const couriers = useMemo(
+    () => users.filter((u) => u.role === "courier"),
+    [users],
+  );
+
+  /**
+   * Assign, or hand the building back to nobody.
+   *
+   * No confirmation dialog. Unlike opening a building this spends no money and
+   * texts nobody, it is reversible by picking again, and an admin fixing a
+   * courier who has just called in sick is doing it in a hurry.
+   */
+  async function onAssign(b: BuildingWithId, courierId: string) {
+    setBusy(b.id);
+    try {
+      await setBuildingCourier(b.id, courierId || null);
+      const name = couriers.find((c) => c.uid === courierId)?.name;
+      toast.success(
+        name ? `„${b.name}" გადაეცა: ${name}` : `„${b.name}" განუაწილებელია`,
+      );
+    } catch {
+      toast.error("ვერ შეინახა. სცადეთ თავიდან.");
+    } finally {
+      setBusy(null);
+    }
+  }
 
   const rows = useMemo(() => {
     // Paying, or paused mid-month: either way they are already ours and are not
@@ -172,39 +204,70 @@ export function BuildingsList() {
             </p>
           </div>
 
-          {!live && (
-            <AlertDialog>
-              <AlertDialogTrigger
-                render={
-                  <Button
-                    className="h-11 w-full sm:w-auto"
-                    disabled={busy === building.id || waiting === 0}
-                  >
-                    <DoorOpen className="size-4" />
-                    გახსნა
-                  </Button>
-                }
-              />
-              <AlertDialogContent>
-                <AlertDialogHeader>
-                  <AlertDialogTitle>
-                    გავხსნათ „{building.name}“?
-                  </AlertDialogTitle>
-                  <AlertDialogDescription>
-                    მოლოდინში მყოფი {waiting} მეზობელი მიიღებს SMS-ს და შეძლებს
-                    გამოწერის გააქტიურებას. კურიერი ამ მისამართზე მხოლოდ მაშინ
-                    წავა, როცა ვინმე გადაიხდის.
-                  </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                  <AlertDialogCancel>ჯერ არა</AlertDialogCancel>
-                  <AlertDialogAction onClick={() => onOpen(building)}>
-                    გახსნა
-                  </AlertDialogAction>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
-          )}
+          <div className="flex shrink-0 items-center gap-2">
+            {/* 🚚 Who walks this building. A plain `<select>` and not a custom
+                menu: it is one choice from a short list, the native control is
+                already a full-height touch target on a phone, and it is the
+                only widget on this screen an admin might use while somebody is
+                on the telephone telling them they cannot come in today.
+
+                Amber while nobody has it, because an unassigned building is
+                not a neutral state - it is work that appears on no courier's
+                default screen until someone picks a name here. */}
+            <label className="sr-only" htmlFor={`courier-${building.id}`}>
+              კურიერი
+            </label>
+            <select
+              id={`courier-${building.id}`}
+              value={building.courierId ?? ""}
+              disabled={busy === building.id}
+              onChange={(e) => onAssign(building, e.target.value)}
+              className={`h-11 min-w-0 flex-1 rounded-md border bg-background px-2 text-sm sm:flex-none ${
+                building.courierId ? "" : "border-amber-300 text-amber-700"
+              }`}
+            >
+              <option value="">განუაწილებელი</option>
+              {couriers.map((c) => (
+                <option key={c.uid} value={c.uid}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+
+            {!live && (
+              <AlertDialog>
+                <AlertDialogTrigger
+                  render={
+                    <Button
+                      className="h-11 w-full sm:w-auto"
+                      disabled={busy === building.id || waiting === 0}
+                    >
+                      <DoorOpen className="size-4" />
+                      გახსნა
+                    </Button>
+                  }
+                />
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>
+                      გავხსნათ „{building.name}“?
+                    </AlertDialogTitle>
+                    <AlertDialogDescription>
+                      მოლოდინში მყოფი {waiting} მეზობელი მიიღებს SMS-ს და შეძლებს
+                      გამოწერის გააქტიურებას. კურიერი ამ მისამართზე მხოლოდ მაშინ
+                      წავა, როცა ვინმე გადაიხდის.
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel>ჯერ არა</AlertDialogCancel>
+                    <AlertDialogAction onClick={() => onOpen(building)}>
+                      გახსნა
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
+            )}
+          </div>
         </div>
       ))}
     </div>

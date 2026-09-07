@@ -93,6 +93,26 @@ export interface Building {
    */
   geo?: Geo;
   /**
+   * Which courier walks this building, chosen by an admin at /admin/buildings.
+   *
+   * 🚚 Added 2026-09-07. Until now every courier saw every visit in the city,
+   * so with more than one on the road nothing said who had which door: two
+   * could climb the same stairwell, or neither could.
+   *
+   * Deliberately per BUILDING and never per district. A district is not how
+   * the work divides - a Vake address can be a shorter walk from Saburtalo
+   * than from the rest of Vake - and there are only two of them, which would
+   * cap the whole service at two couriers. A building is the unit somebody
+   * actually walks to, so an admin can split ten of them across one courier
+   * or five without the model changing.
+   *
+   * Absent means UNASSIGNED, which is a visible state on the courier's screen
+   * ("განუაწილებელი"), never a hidden one. Every building starts this way, so
+   * a filter that quietly dropped them would have emptied the whole route on
+   * the day this shipped.
+   */
+  courierId?: string;
+  /**
    * Waitlist gate. New buildings start `forming`; an admin opens them to `live`.
    * Optional for backward compatibility: legacy docs without it are treated as
    * `live` (see `isBuildingLive`).

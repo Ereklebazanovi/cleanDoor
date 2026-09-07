@@ -24,7 +24,6 @@
 import { formatPaidUntil } from "@/lib/billing";
 import { formatGeorgianDayKeyFrom } from "@/lib/date";
 import { FAIL_REASON_LABEL } from "@/lib/pickupReasons";
-import type { DeliveryPolicy } from "@/lib/sms/schedule";
 import type { NotificationType, PickupFailReason } from "@/types";
 
 /**
@@ -41,7 +40,20 @@ export interface BuiltEvent {
   sms: string | null;
   key: string;
   urgent?: boolean;
-  policy: DeliveryPolicy;
+  /* ⏰ `policy` ("immediate" | "midday") lived here until 2026-09-07, with
+     `@/lib/sms/schedule` behind it: nothing was delivered between 21:00 and
+     09:00, and anything the daily run produced was held until noon.
+
+     Deleted on the founders' instruction, and the reason is stronger than the
+     rule was. In production the hold protected nobody. Visit and package
+     messages fire between 10:00 and 12:00; the renewal reminder comes off an
+     08:00 cron. The ONLY message that can land at night is a payment receipt,
+     which is the one message a client is awake and actively waiting for, and
+     holding that until nine the next morning is the opposite of the service.
+
+     What it did do was catch us: a test run at three in the morning arrived
+     as three messages stacked at 09:00, which reads as a broken system rather
+     than a considerate one. Every message now goes the moment it is real. */
 }
 
 /** Everything that can happen to one person. */
@@ -119,7 +131,6 @@ export function buildEvent(e: EventInput): BuiltEvent {
         // Pinned to the month it belongs to: the same paid month can never
         // produce a second reminder however many times the run repeats.
         key: `rnw_${e.uid}_${e.paidUntil}`,
-        policy: "midday",
       };
 
     case "expired":
@@ -133,7 +144,6 @@ export function buildEvent(e: EventInput): BuiltEvent {
         // The service has actually stopped. That is a fact about the client's
         // own account, not marketing, and it goes through a block.
         urgent: true,
-        policy: "midday",
       };
 
     case "closed":
@@ -147,7 +157,6 @@ export function buildEvent(e: EventInput): BuiltEvent {
         // arguing with them at our own expense.
         sms: null,
         key: `cls_${e.uid}_${e.paidUntil}`,
-        policy: "midday",
       };
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -172,7 +181,6 @@ export function buildEvent(e: EventInput): BuiltEvent {
         // the only time a subscriber does not yet know when to expect us.
         sms: `მომსახურება ${formatGeorgianDayKeyFrom(e.startsOn)} ჩაირთვება. ყოველდღე 10:00-12:00.`,
         key: `act_${e.uid}_${e.paidUntil}`,
-        policy: "immediate",
       };
 
     case "payment":
@@ -199,7 +207,6 @@ export function buildEvent(e: EventInput): BuiltEvent {
         // A receipt for money the client has already handed over. If anything
         // in this product earns the right to pass a block, it is this.
         urgent: true,
-        policy: "immediate",
       };
 
     case "payment_reversed":
@@ -218,7 +225,6 @@ export function buildEvent(e: EventInput): BuiltEvent {
         // Keyed on the instant of the reversal: two corrections on the same
         // account are two separate events and both belong in the feed.
         key: `rev_${e.uid}_${e.at}`,
-        policy: "immediate",
       };
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -235,7 +241,6 @@ export function buildEvent(e: EventInput): BuiltEvent {
           "სერვისი შეჩერდა 🌙 დაბრუნებისას ერთი ღილაკით განაახლებთ, პაუზის დღეები დაგიბრუნდებათ.",
         sms: null,
         key: `pau_${e.uid}_${e.at}`,
-        policy: "immediate",
       };
 
     case "resumed":
@@ -245,7 +250,6 @@ export function buildEvent(e: EventInput): BuiltEvent {
         inApp: `სერვისი განახლდა ✅ ხვალიდან ისევ ყოველდღე მოვალთ. ვადა: ${formatPaidUntil(e.paidUntil)}.`,
         sms: null,
         key: `res_${e.uid}_${e.paidUntil}`,
-        policy: "immediate",
       };
 
     case "canceling":
@@ -255,7 +259,6 @@ export function buildEvent(e: EventInput): BuiltEvent {
         inApp: `გამოწერა აღარ განახლდება. ვიზიტები ${formatPaidUntil(e.paidUntil)}-მდე ჩვეულებრივ გაგრძელდება.`,
         sms: null,
         key: `can_${e.uid}_${e.paidUntil}`,
-        policy: "immediate",
       };
 
     case "uncanceling":
@@ -265,7 +268,6 @@ export function buildEvent(e: EventInput): BuiltEvent {
         inApp: `გამოწერა გრძელდება ✅ ვადა: ${formatPaidUntil(e.paidUntil)}.`,
         sms: null,
         key: `unc_${e.uid}_${e.paidUntil}`,
-        policy: "immediate",
       };
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -285,7 +287,6 @@ export function buildEvent(e: EventInput): BuiltEvent {
         // Per building, per person. Reopening a building that was closed by
         // mistake will not text the same neighbours twice.
         key: `bop_${e.uid}_${e.buildingId}`,
-        policy: "immediate",
       };
 
     case "pickup_done":
@@ -300,7 +301,6 @@ export function buildEvent(e: EventInput): BuiltEvent {
         // wiring can switch it back on by accident.
         sms: null,
         key: `pkd_${e.pickupId}`,
-        policy: "immediate",
       };
 
     case "pickup_failed": {
@@ -318,7 +318,6 @@ export function buildEvent(e: EventInput): BuiltEvent {
             : null,
         // Keyed on the visit, so a courier tapping twice sends one message.
         key: `pkf_${e.pickupId}`,
-        policy: "immediate",
       };
     }
 
@@ -339,7 +338,6 @@ export function buildEvent(e: EventInput): BuiltEvent {
         // is what answers the question they actually asked.
         sms: "ახალი პაკეტები მოწოდებულია.",
         key: `bag_${e.requestId}`,
-        policy: "immediate",
       };
   }
 }

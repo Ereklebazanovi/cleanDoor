@@ -20,7 +20,6 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { buildEvent, EVENT_NAMES } from "@/lib/sms/events.ts";
-import { deliverAt, isQuietHour, MIDDAY } from "@/lib/sms/schedule.ts";
 
 const UID = "aB7xK9mQ2pLr4sT6vW8yZ0cD1eF3";
 
@@ -202,80 +201,20 @@ describe("urgent is spent on exactly two events", () => {
 // Delivery time
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** A Tbilisi wall-clock hour, as the UTC instant it really is. */
-const at = (hour, minute = 0) =>
-  new Date(Date.UTC(2026, 8, 18, hour - 4, minute)); // Tbilisi = UTC+4
-
-const hourOf = (unixSeconds) =>
-  new Date(unixSeconds * 1000 + 4 * 3600_000).getUTCHours();
-
-describe("quiet hours: nothing arrives between 21:00 and 09:00", () => {
-  test("the small hours wait for this morning", () => {
-    for (const h of [0, 3, 6, 8]) {
-      const when = deliverAt(at(h), "immediate");
-      assert.ok(when, `${h}:00 should be held`);
-      assert.equal(hourOf(when), 9);
-      // Same calendar day: 03:00 waits six hours, not thirty.
-      assert.ok(when * 1000 - at(h).getTime() < 24 * 3600_000);
-    }
-  });
-
-  test("late evening waits for tomorrow morning", () => {
-    for (const h of [21, 22, 23]) {
-      const when = deliverAt(at(h), "immediate");
-      assert.ok(when, `${h}:00 should be held`);
-      assert.equal(hourOf(when), 9);
-      assert.ok(when * 1000 > at(h).getTime());
-    }
-  });
-
-  test("inside working hours nothing is scheduled at all", () => {
-    // `undefined` means send now. Asking a provider to hold something for zero
-    // seconds makes us depend on their scheduler for no reason.
-    for (const h of [9, 12, 15, 18, 20]) {
-      assert.equal(deliverAt(at(h), "immediate"), undefined, `${h}:00`);
-    }
-  });
-
-  test("20:59 goes out, 21:00 waits", () => {
-    assert.equal(deliverAt(at(20, 59), "immediate"), undefined);
-    assert.ok(deliverAt(at(21, 0), "immediate"));
-  });
-
-  test("isQuietHour agrees with deliverAt", () => {
-    for (let h = 0; h < 24; h++) {
-      // For the `immediate` policy the two are the same statement: a message is
-      // held if and only if the hour is a quiet one.
-      assert.equal(
-        isQuietHour(at(h)),
-        deliverAt(at(h), "immediate") !== undefined,
-        `${h}:00`,
+describe("no message is ever held back", () => {
+  test("no event carries a delivery policy", () => {
+    // ⏰ `policy` ("immediate" | "midday") and `@/lib/sms/schedule` behind it
+    // were deleted on 2026-09-07: quiet hours held everything between 21:00
+    // and 09:00, and the daily run waited for noon. The rule caught test runs
+    // and payment receipts, which are the two things nobody wants delayed.
+    //
+    // This test is what stops it coming back by accident. A `policy` field
+    // reappearing on the catalogue means somewhere a message is being held.
+    for (const name of EVENT_NAMES) {
+      assert.ok(
+        !("policy" in buildEvent(WORST[name])),
+        `${name} carries a delivery policy`,
       );
     }
-  });
-});
-
-describe("midday: where the daily run's messages land", () => {
-  test("the 08:00 cron schedules for 12:00 the same day", () => {
-    // The reason the number is 12 and not 9: the visit window is 10:00-12:00,
-    // so the message arrives just after the client has seen the tidied space.
-    const when = deliverAt(at(8), "midday");
-    assert.ok(when);
-    assert.equal(hourOf(when), MIDDAY);
-  });
-
-  test("a run before dawn still lands at midday, not at 09:00", () => {
-    // The midday rule is checked before quiet hours, so a 04:00 manual run does
-    // not get demoted to the generic morning slot.
-    assert.equal(hourOf(deliverAt(at(4), "midday")), MIDDAY);
-  });
-
-  test("a manual afternoon run sends at once rather than waiting a day", () => {
-    // An admin repairing a missed day at 15:00 wants the reminder to go out.
-    assert.equal(deliverAt(at(15), "midday"), undefined);
-  });
-
-  test("a manual run late at night still respects quiet hours", () => {
-    assert.equal(hourOf(deliverAt(at(23), "midday")), 9);
   });
 });

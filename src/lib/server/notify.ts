@@ -31,7 +31,6 @@ import type { Firestore, Transaction } from "firebase-admin/firestore";
 import { normalisePhone } from "@/lib/phone";
 import { smsReference } from "@/lib/server/reference";
 import { sendSms, smsConfig, isConfigError, type SmsMode } from "@/lib/server/sms";
-import { deliverAt } from "@/lib/sms/schedule";
 import type { BuiltEvent } from "@/lib/sms/events";
 import type { AppNotification, User } from "@/types";
 
@@ -225,12 +224,11 @@ export async function notifyUser(
     return { ...result, sms: "no-phone" };
   }
 
-  // ── When it may arrive ─────────────────────────────────────────────────────
-  //
-  // Decided here rather than by the caller, so quiet hours cannot be forgotten
-  // at one of five call sites, and so there is exactly one place where a test
-  // can be allowed to skip the wait.
-  const scheduledAt = cfg.quietHours ? deliverAt(now, event.policy) : undefined;
+  // ⏰ A delivery time was computed here until 2026-09-07: quiet hours held
+  // everything between 21:00 and 09:00, and the daily run's messages waited
+  // for noon. Both are gone on the founders' instruction — see the note on
+  // `BuiltEvent` in `@/lib/sms/events` for why the rule protected nobody. A
+  // message now leaves the moment the thing it describes has happened.
 
   // ── Claim it ───────────────────────────────────────────────────────────────
   const reference = smsReference(event.code, event.key);
@@ -250,7 +248,6 @@ export async function notifyUser(
       status: "reserved",
       mode: cfg.mode,
       createdAt: nowISO,
-      ...(scheduledAt ? { scheduledAt } : {}),
     },
     cfg.mode,
   );
@@ -265,7 +262,6 @@ export async function notifyUser(
     text: event.sms,
     reference,
     urgent: event.urgent,
-    scheduledAt,
   });
 
   // The row is updated with the outcome whatever it was. A failed message stays
