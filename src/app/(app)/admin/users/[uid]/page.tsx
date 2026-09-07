@@ -317,10 +317,15 @@ function UserDetail() {
                 under the picker so the two are read together. */}
             {user.role === "user" && !user.buildingId && request && (
               <p className="mt-3 rounded-md border border-amber-300 bg-amber-500/5 px-3 py-2 text-sm">
-                მოთხოვნილი მისამართი:{" "}
+                აბონენტმა ეს მისამართი ხელით ჩაწერა:{" "}
                 <span className="font-medium">{request.address}</span>
                 <span className="mt-1 block text-xs text-muted-foreground">
-                  შექმენით ეს კორპუსი და აირჩიეთ ზემოთ, რომ ანგარიში მიება.
+                  დაამატეთ ეს მისამართი კორპუსების სიაში და აირჩიეთ ზემოთ, რომ
+                  სერვისი გაუაქტიურდეს. ერთი ნაბიჯით იგივე კეთდება{" "}
+                  <Link href="/admin/leads" className="underline">
+                    მოთხოვნების გვერდზე
+                  </Link>
+                  .
                 </span>
               </p>
             )}
@@ -403,8 +408,8 @@ function UserDetail() {
               <p className="text-sm">
                 {!user.buildingId ? (
                   <span className="text-muted-foreground">
-                    კორპუსი მითითებული არ არის. სანამ არ მიება, გამოწერა ვერ
-                    გააქტიურდება.
+                    კორპუსი ჯერ არჩეული არ არის. აირჩიეთ ზემოთ, რომ გამოწერის
+                    გააქტიურება შესაძლებელი გახდეს.
                   </span>
                 ) : openBuildings.has(user.buildingId) ? (
                   <span className="font-medium text-amber-700">
@@ -441,6 +446,17 @@ function UserDetail() {
                       <Button
                         className="h-11"
                         disabled={renewing || !servable}
+                        /* Says WHY on hover, because a disabled button with no
+                           reason is indistinguishable from a broken one. The
+                           sentence above the button says the same thing; this
+                           is for the admin whose cursor got there first. */
+                        title={
+                          servable
+                            ? undefined
+                            : !user.buildingId
+                              ? "ჯერ აირჩიეთ კორპუსი"
+                              : "კორპუსი ჯერ დახურულია"
+                        }
                       >
                         {renewing
                           ? "…"

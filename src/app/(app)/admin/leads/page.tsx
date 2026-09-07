@@ -8,6 +8,9 @@ import { PageHeading } from "@/components/app-shell/PageHeading";
 import { formatGeorgianNumericDate } from "@/lib/date";
 import { subscribeLeads, type LeadWithId } from "@/lib/leads";
 import { subscribeUsers, type UserWithId } from "@/lib/users";
+import { subscribeBuildings, type BuildingWithId } from "@/lib/buildings";
+import { RequestResolver } from "@/components/admin/RequestResolver";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Card,
@@ -54,8 +57,11 @@ export default function AdminLeadsPage() {
 function Leads() {
   const [leads, setLeads] = useState<LeadWithId[]>([]);
   const [users, setUsers] = useState<UserWithId[]>([]);
+  const [buildings, setBuildings] = useState<BuildingWithId[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  /** Which request has its form open. One at a time, like the courier list. */
+  const [openId, setOpenId] = useState<string | null>(null);
 
   useEffect(() => {
     const unsubs = [
@@ -70,6 +76,7 @@ function Leads() {
         },
       ),
       subscribeUsers(setUsers),
+      subscribeBuildings(setBuildings),
     ];
     return () => unsubs.forEach((u) => u());
   }, []);
@@ -108,7 +115,7 @@ function Leads() {
     <div className="p-4 md:p-8">
       <PageHeading
         title="მოთხოვნები"
-        description="მისამართები, რომლებიც კლიენტებმა ხელით ჩაწერეს, და ადრეული წვდომის მსურველები."
+        description="ახალი მისამართები, რომლებიც აბონენტებმა ხელით ჩაწერეს, და ადრეული წვდომის მსურველები."
       />
 
       {error && <p className="mb-4 text-sm text-destructive">{error}</p>}
@@ -119,16 +126,17 @@ function Leads() {
       <Card className="mb-6">
         <CardHeader>
           <CardTitle className="text-lg">
-            კორპუსის მოთხოვნები{" "}
+            ახალი მისამართების მოთხოვნები{" "}
             {!loading && pendingCount > 0 && (
               <span className="ml-1 rounded-full bg-amber-500/15 px-2 py-0.5 align-middle text-xs font-medium text-amber-700 dark:text-amber-400">
-                {pendingCount} მოლოდინში
+                {pendingCount}
               </span>
             )}
           </CardTitle>
           <CardDescription>
-            კლიენტის კორპუსი სიაში არ იყო და მისამართი ხელით ჩაწერა. შექმენით
-            კორპუსი და მიაბით ანგარიში, თორემ ვიზიტები არ დაიგეგმება.
+            აბონენტის მისამართი სიაში არ იყო და მან ხელით ჩაწერა. დაამატეთ ეს
+            მისამართი კორპუსების სიაში, თორემ კურიერი ვერ მივა და გამოწერასაც
+            ვერ გაუაქტიურებთ.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -139,51 +147,68 @@ function Leads() {
             </div>
           ) : requests.length === 0 ? (
             <p className="text-sm text-muted-foreground">
-              კორპუსის მოთხოვნა არ ფიქსირდება.
+              ახალი მისამართის მოთხოვნა არ ფიქსირდება.
             </p>
           ) : (
             <div className="grid gap-2">
               {requests.map(({ lead, done }) => (
                 <div
                   key={lead.id}
-                  className={`flex flex-col gap-3 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between ${
+                  className={`rounded-lg border p-3 ${
                     done ? "opacity-60" : "border-amber-300 bg-amber-500/5"
                   }`}
                 >
-                  <div className="min-w-0">
-                    {/* The address first and at reading size: it is the one
-                        thing the admin has to act on, and it used to be the
-                        fifth column of a table. */}
-                    <p className="font-medium">{lead.address}</p>
-                    <p className="mt-0.5 text-sm text-muted-foreground">
-                      {lead.name} · {lead.phone || lead.email} ·{" "}
-                      {formatGeorgianNumericDate(lead.createdAt)}
-                      {done && " · მიბმულია"}
-                    </p>
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0">
+                      {/* The address first and at reading size: it is the one
+                          thing the admin has to act on, and it used to be the
+                          fifth column of a table. */}
+                      <p className="font-medium">{lead.address}</p>
+                      <p className="mt-0.5 text-sm text-muted-foreground">
+                        {lead.name} · {lead.phone || lead.email} ·{" "}
+                        {formatGeorgianNumericDate(lead.createdAt)}
+                        {done && " · დამატებულია"}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 flex-wrap gap-2">
+                      {lead.userId && !done && (
+                        <Button
+                          className="h-11"
+                          variant={openId === lead.id ? "outline" : "default"}
+                          onClick={() =>
+                            setOpenId(openId === lead.id ? null : lead.id)
+                          }
+                        >
+                          <Building2 className="size-4" />
+                          {openId === lead.id ? "დახურვა" : "მისამართის დამატება"}
+                        </Button>
+                      )}
+                      {lead.userId && (
+                        <Link
+                          href={`/admin/users/${lead.userId}`}
+                          className="inline-flex h-11 items-center justify-center gap-1.5 rounded-md border px-3 text-sm font-medium transition-colors hover:bg-muted"
+                        >
+                          აბონენტის პროფილი
+                          <ArrowRight className="size-4" />
+                        </Link>
+                      )}
+                    </div>
                   </div>
-                  {/* Straight to the client's own page, where the building
-                      picker is. Creating the building itself is one screen
-                      over, and the card below says so. */}
-                  {lead.userId && !done && (
-                    <Link
-                      href={`/admin/users/${lead.userId}`}
-                      className="inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-md border px-3 text-sm font-medium transition-colors hover:bg-muted"
-                    >
-                      ანგარიშის გახსნა
-                      <ArrowRight className="size-4" />
-                    </Link>
+
+                  {/* 🏢 The whole job, inline, under the address it is about.
+                      It used to be a link to a second screen, from which an
+                      admin had to remember the address, retype it on a third,
+                      and come back to a fourth. */}
+                  {openId === lead.id && lead.userId && (
+                    <RequestResolver
+                      requestedAddress={lead.address}
+                      userId={lead.userId}
+                      buildings={buildings}
+                      onDone={() => setOpenId(null)}
+                    />
                   )}
                 </div>
               ))}
-              {pendingCount > 0 && (
-                <Link
-                  href="/admin/buildings"
-                  className="mt-1 inline-flex items-center gap-1.5 text-sm text-primary hover:underline"
-                >
-                  <Building2 className="size-4" />
-                  კორპუსების გვერდი, ახალი კორპუსის დასამატებლად
-                </Link>
-              )}
             </div>
           )}
         </CardContent>
