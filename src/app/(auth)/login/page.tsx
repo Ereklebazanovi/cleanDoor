@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { login, authErrorMessage } from "@/lib/auth";
+import { PasswordField } from "@/components/PasswordField";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -76,13 +77,12 @@ export default function LoginPage() {
                 დაგავიწყდათ პაროლი?
               </Link>
             </div>
-            <Input
+            <PasswordField
               id="password"
-              type="password"
               autoComplete="current-password"
               required
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={setPassword}
             />
           </div>
           {error && <p className="text-sm text-destructive">{error}</p>}

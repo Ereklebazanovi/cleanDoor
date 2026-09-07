@@ -66,10 +66,18 @@ export interface BuiltEvent {
  * anything, and the message an admin gets must still be one SMS.
  *
  * So the budget is spent explicitly rather than discovered at the gateway:
- * 13 units of label, 20 of name, 3 of separator, 32 of address, which is 68 of
- * the 70 available. An address is worth more units than a name because it is
- * the half an admin acts on; the name is only there so they know who to ring,
- * and the phone number is in the panel either way.
+ * 13 units of label, 30 of address, 3 of separator, 22 of name, which is 68 of
+ * the 70 available.
+ *
+ * ✂️ The first real test still arrived cut off, and the fix was NOT more
+ * clipping or a dictionary of abbreviations. The caller was sending the whole
+ * lead address, flat number included, and "ბინა 5 სადარბაზო 4" is 21 units
+ * answering a question nobody asked: an admin reading this is deciding which
+ * BUILDING to create. `/api/register/notify` now sends the building half alone
+ * (`splitRequest`), which fits with room to spare. Abbreviating "სადარბაზო" to
+ * "სად." would have saved units by inventing a second spelling of an address
+ * the admin also reads on screen, to rescue a field that should not have been
+ * in the message at all.
  *
  * The ellipsis is the single character U+2026, not three dots, so a truncated
  * message does not silently cost two more units than the budget allows.
@@ -404,7 +412,11 @@ export function buildEvent(e: EventInput): BuiltEvent {
          * building over its threshold, or a new address to create - and an
          * admin can tell which from the phone, without opening anything.
          */
-        sms: `რეგისტრაცია: ${clip(e.who, 20)} · ${clip(e.where, 32)}`,
+        // Address FIRST. It is the half an admin acts on, and putting it in
+        // front means the clip, if it ever bites, eats a surname rather than a
+        // street. The name is only there so they know who to ring, and the
+        // phone number is in the panel either way.
+        sms: `რეგისტრაცია: ${clip(e.where, 30)} · ${clip(e.who, 22)}`,
         /**
          * Per registration AND per admin.
          *

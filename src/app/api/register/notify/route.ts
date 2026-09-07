@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getAdmin } from "@/lib/firebaseAdmin";
 import { notifyUser } from "@/lib/server/notify";
 import { buildEvent } from "@/lib/sms/events";
+import { splitRequest } from "@/lib/buildingMatch";
 import type { Building, User } from "@/types";
 
 // firebase-admin needs the Node.js runtime (not Edge).
@@ -91,12 +92,22 @@ export async function POST(request: Request) {
     const requested = leadSnap.docs
       .map((d) => d.data() as { address?: string; createdAt?: string })
       .sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""))[0];
-    // "ახალი:" and not "(ახალი მისამართი)". The SMS clips this field to 32
-    // units, so a marker on the END would be the first thing cut, and the one
-    // registration an admin most needs to recognise would arrive looking
-    // exactly like all the others.
+    /**
+     * The BUILDING half only, never the flat.
+     *
+     * ✂️ Sending the whole lead address cost us a truncated message on the
+     * first real test: "ბინა 5 სადარბაზო 4" is 21 of the SMS's units, and it
+     * answers nothing an admin is deciding at that moment. The question this
+     * message exists to provoke is "which building do I create", and a flat
+     * number has no part in it. The flat is on the request row and on the
+     * client's own page, both one tap away.
+     *
+     * "ახალი:" leads rather than trails, because a marker on the end is the
+     * first thing a clip would take, and this is the one registration an admin
+     * must be able to recognise at a glance.
+     */
     where = requested?.address
-      ? `ახალი: ${requested.address}`
+      ? `ახალი: ${splitRequest(requested.address).building}`
       : "კორპუსი მიბმული არ არის";
   }
 

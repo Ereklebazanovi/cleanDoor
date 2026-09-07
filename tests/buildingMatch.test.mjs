@@ -19,6 +19,7 @@ import assert from "node:assert/strict";
 import {
   normalizeBuildingName,
   findDuplicates,
+  splitRequest,
 } from "../src/lib/buildingMatch.ts";
 
 /** Roughly 250m east of the ვაჟა-ფშაველა seed point. */
@@ -159,5 +160,42 @@ describe("findDuplicates: what must NOT be flagged", () => {
     );
     assert.equal(hits.length, 1);
     assert.equal(hits[0].distanceM, null);
+  });
+});
+
+describe("splitRequest: undoing the join registration made", () => {
+  test("the building half is what becomes a building", () => {
+    // The exact string `registerWithProfile` writes: what the client typed for
+    // their building, then their flat, joined with " · ".
+    const { building, unit } = splitRequest("ბარნოვის 1 · ბინა 5 სადარბაზო 4");
+    assert.equal(building, "ბარნოვის 1");
+    assert.equal(unit, "ბინა 5 სადარბაზო 4");
+  });
+
+  test("the flat is what kept truncating the admin's SMS", () => {
+    // 🚨 The regression this exists to stop. The whole address was 38 units
+    // against a 30-unit field, so a real message arrived as
+    // "ახალი: ბარნოვის 1 · ბინა 5 სადა…". The building half is 10.
+    const units = (t) =>
+      [...t].reduce((n, c) => n + (c.codePointAt(0) > 0xffff ? 2 : 1), 0);
+    const full = "ბარნოვის 1 · ბინა 5 სადარბაზო 4";
+    assert.ok(units(full) > 30);
+    assert.ok(units(splitRequest(full).building) <= 30);
+  });
+
+  test("no separator means the whole thing is the building", () => {
+    // A hand-typed address, or one from before the join existed. Treating it
+    // as the building is the safe way round: a wrong street name is visible
+    // and editable, a flat number promoted into one is not.
+    const { building, unit } = splitRequest("აბაშიძის 5");
+    assert.equal(building, "აბაშიძის 5");
+    assert.equal(unit, "");
+  });
+
+  test("a second separator stays with the flat", () => {
+    // "ბინა 5 · სართული 2" must not silently lose its tail.
+    const { building, unit } = splitRequest("პეკინის 30 · ბინა 5 · სართული 2");
+    assert.equal(building, "პეკინის 30");
+    assert.equal(unit, "ბინა 5 · სართული 2");
   });
 });

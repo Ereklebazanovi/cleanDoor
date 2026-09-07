@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { CheckCircle2 } from "lucide-react";
 import { createLead } from "@/lib/leads";
+import { parsePhone } from "@/lib/phone";
+import { PhoneField } from "@/components/PhoneField";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -20,9 +22,21 @@ export function EarlyAccessForm() {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** Set once the button has been pressed, so the number can explain itself. */
+  const [attempted, setAttempted] = useState(false);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
+    setAttempted(true);
+
+    // 📞 A lead is never sent an SMS, but somebody eventually PHONES it, and a
+    // number that cannot be dialled is a neighbour who asked for the service
+    // and was never called back. Same gate as registration, same reason.
+    if (!parsePhone(phone).ok) {
+      document.getElementById("ea-phone")?.focus();
+      return;
+    }
+
     setBusy(true);
     setError(null);
     try {
@@ -85,14 +99,16 @@ export function EarlyAccessForm() {
       </div>
       <div className="grid gap-2">
         <Label htmlFor="ea-phone" className="font-plate text-[0.62rem] tracking-[0.22em] text-muted-foreground">საკონტაქტო ნომერი</Label>
-        <Input
+        <PhoneField
           id="ea-phone"
-          type="tel"
           required
-          maxLength={30}
           value={phone}
-          onChange={(e) => setPhone(e.target.value)}
+          onChange={setPhone}
+          showError={attempted}
           className={fieldClass}
+          // The box has no left padding on this form, so the `+995` sits
+          // flush with the rule under it rather than indented into nothing.
+          prefixClassName="pl-0"
         />
       </div>
       <div className="grid gap-2">

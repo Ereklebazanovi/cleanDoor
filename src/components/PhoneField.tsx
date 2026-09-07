@@ -57,6 +57,15 @@ interface PhoneFieldProps {
   showError?: boolean;
   required?: boolean;
   disabled?: boolean;
+  /**
+   * Extra classes for the box itself. The landing form draws its fields as a
+   * hairline rule with no padding rather than as app chrome, so it has to be
+   * able to say so; `pl-14` is kept regardless, because that space belongs to
+   * the `+995` and is not decoration.
+   */
+  className?: string;
+  /** Matches `className`: where the prefix sits when the box has no padding. */
+  prefixClassName?: string;
 }
 
 export function PhoneField({
@@ -66,6 +75,8 @@ export function PhoneField({
   showError = false,
   required = false,
   disabled = false,
+  className,
+  prefixClassName,
 }: PhoneFieldProps) {
   // Nobody is told their number is incomplete while they are still typing it.
   const [blurred, setBlurred] = useState(false);
@@ -80,7 +91,10 @@ export function PhoneField({
       <div className="relative">
         <span
           aria-hidden
-          className="pointer-events-none absolute inset-y-0 left-0 flex select-none items-center pl-2.5 font-num text-base text-muted-foreground md:text-sm"
+          className={cn(
+            "pointer-events-none absolute inset-y-0 left-0 flex select-none items-center pl-2.5 font-num text-base text-muted-foreground md:text-sm",
+            prefixClassName,
+          )}
         >
           +995
         </span>
@@ -103,7 +117,12 @@ export function PhoneField({
           aria-describedby={hintId}
           onChange={(e) => onChange(toNationalDigits(e.target.value))}
           onBlur={() => setBlurred(true)}
-          className="pl-14 font-num tracking-[0.08em] tabular-nums"
+          // ⚠️ The caller's classes go FIRST and `pl-14` LAST, which is the
+          // opposite of the usual order and is load bearing. The landing form
+          // passes `px-0`, and tailwind-merge lets the later class win: with
+          // the caller last, the left padding disappears and the typed digits
+          // are printed straight on top of the `+995`.
+          className={cn(className, "pl-14 font-num tracking-[0.08em] tabular-nums")}
         />
       </div>
       {/* Fixed height: the line changes with every keystroke and must not make

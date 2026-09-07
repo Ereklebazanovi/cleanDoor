@@ -8,6 +8,7 @@ import { registerWithProfile, authErrorMessage } from "@/lib/auth";
 import { getBuildings, isBuildingLive, type BuildingWithId } from "@/lib/buildings";
 import { parsePhone } from "@/lib/phone";
 import { PhoneField } from "@/components/PhoneField";
+import { PasswordField } from "@/components/PasswordField";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -69,6 +70,14 @@ export default function RegisterPage() {
   const [address, setAddress] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  /**
+   * The same password, typed a second time. A password is the one field on
+   * this form whose mistakes cannot be discovered later: it is stored hashed,
+   * nobody can read it back, and a typo turns into a locked-out subscriber
+   * emailing us on collection day. Two boxes that must agree is the cheapest
+   * way to catch it while they are still here.
+   */
+  const [passwordAgain, setPasswordAgain] = useState("");
 
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -135,6 +144,14 @@ export default function RegisterPage() {
      */
     if (!parsePhone(phone).ok) {
       document.getElementById("phone")?.focus();
+      return;
+    }
+
+    // Nothing is created until the two boxes agree. Checked here rather than
+    // by disabling the button, so the reason is on screen instead of being a
+    // button that quietly does nothing.
+    if (password !== passwordAgain) {
+      document.getElementById("password-again")?.focus();
       return;
     }
 
@@ -261,14 +278,31 @@ export default function RegisterPage() {
           </div>
           <div className="grid gap-2">
             <Label htmlFor="password">პაროლი (მინ. 6 სიმბოლო)</Label>
-            <Input
+            <PasswordField
               id="password"
-              type="password"
               autoComplete="new-password"
               required
               minLength={6}
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={setPassword}
+            />
+          </div>
+          <div className="grid gap-2">
+            <Label htmlFor="password-again">გაიმეორეთ პაროლი</Label>
+            <PasswordField
+              id="password-again"
+              autoComplete="new-password"
+              required
+              value={passwordAgain}
+              onChange={setPasswordAgain}
+              // Silent until there is something to compare: an empty second
+              // box is a box nobody has reached yet, not a mistake.
+              error={
+                passwordAgain && passwordAgain !== password
+                  ? "პაროლები არ ემთხვევა."
+                  : null
+              }
+              showError={attempted}
             />
           </div>
           {error && <p className="text-sm text-destructive">{error}</p>}

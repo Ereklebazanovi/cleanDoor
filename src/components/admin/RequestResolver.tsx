@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
   findDuplicates,
+  splitRequest,
   DUPLICATE_REASON_LABEL,
   type DuplicateHit,
 } from "@/lib/buildingMatch";
@@ -20,24 +21,6 @@ import { Label } from "@/components/ui/label";
 
 /** The option value standing for "none of these, make a new one". */
 const NEW = "__new__";
-
-/**
- * Split what the client typed back into the two halves it was written from.
- *
- * `registerWithProfile` joins them itself - `${building} · ${flat}` - so this
- * is not address parsing, it is undoing a join we control. The building half is
- * the only part that becomes a `buildings` record; the flat stays on the
- * person, where it already is.
- *
- * A string with no separator predates the join, or was typed by hand: the whole
- * thing is treated as the building, which is the safe way round. A wrong
- * building name is visible and editable in the field below; a flat number
- * silently promoted into a street name would not be.
- */
-export function splitRequest(address: string): { building: string; unit: string } {
-  const [building, ...rest] = address.split("·");
-  return { building: building.trim(), unit: rest.join("·").trim() };
-}
 
 /**
  * Turn one "my building is not on the list" request into a real building and a

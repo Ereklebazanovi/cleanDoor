@@ -133,6 +133,31 @@ function keyWords(name: string): string[] {
     .filter((t) => t.length >= 5 && !ROAD_WORDS.has(t) && !/^\d+$/.test(t));
 }
 
+/**
+ * Split a building request back into the two halves it was written from.
+ *
+ * `registerWithProfile` joins them itself - `${building} · ${flat}` - so this
+ * is not address parsing, it is undoing a join we control.
+ *
+ * 🏢 Lives here, in the pure module, because BOTH sides need it: the admin form
+ * that turns a request into a building, and the server route that texts an
+ * admin about a new registration. It was a helper inside a `"use client"`
+ * component until 2026-09-07, which meant the route could not reach it and
+ * texted the whole string, flat number and all.
+ *
+ * A string with no separator predates the join, or was typed by hand: the whole
+ * thing is treated as the building, which is the safe way round. A wrong
+ * building name is visible and editable wherever it is shown; a flat number
+ * silently promoted into a street name would not be.
+ */
+export function splitRequest(address: string): {
+  building: string;
+  unit: string;
+} {
+  const [building, ...rest] = address.split("·");
+  return { building: building.trim(), unit: rest.join("·").trim() };
+}
+
 export type DuplicateReason = "same-name" | "same-spot" | "similar-nearby";
 
 export interface DuplicateHit<T> {
