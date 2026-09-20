@@ -16,7 +16,7 @@ import {
   markAllRead,
   type NotificationWithId,
 } from "@/lib/notifications";
-import { formatGeorgianDateShort, formatGeorgianTime } from "@/lib/date";
+import { formatGeorgianDateShort, formatTbilisiTime } from "@/lib/date";
 import type { NotificationType } from "@/types";
 import { cn } from "@/lib/utils";
 
@@ -40,7 +40,7 @@ function when(iso: string): string {
   const d = new Date(iso);
   const today = new Date();
   const sameDay = d.toDateString() === today.toDateString();
-  const time = formatGeorgianTime(d);
+  const time = formatTbilisiTime(d);
   return sameDay ? time : `${formatGeorgianDateShort(d)}, ${time}`;
 }
 

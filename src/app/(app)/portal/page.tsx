@@ -36,7 +36,7 @@ import { useSettings } from "@/context/SettingsContext";
 import {
   formatGeorgianDate,
   formatGeorgianDayKeyFrom,
-  formatGeorgianTime,
+  formatTbilisiTime,
   formatGeorgianWeekday,
   tbilisiDayKey,
 } from "@/lib/date";
@@ -74,7 +74,7 @@ const STATUS_CLASS: Record<SubscriptionStatus, string> = {
 
 function timeOf(iso?: string): string | null {
   if (!iso) return null;
-  return formatGeorgianTime(iso);
+  return formatTbilisiTime(iso);
 }
 
 function dateOf(iso: string): string {

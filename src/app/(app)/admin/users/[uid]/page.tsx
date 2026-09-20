@@ -31,7 +31,7 @@ import {
   formatPaidUntil,
   planLabel,
 } from "@/lib/billing";
-import { formatGeorgianDate, formatGeorgianTime } from "@/lib/date";
+import { formatGeorgianDate, formatTbilisiTime } from "@/lib/date";
 import { subscribeMyPickups, FAIL_REASON_LABEL, type PickupWithId } from "@/lib/pickups";
 import {
   getBuildings,
@@ -574,7 +574,7 @@ function UserDetail() {
                   <span className="text-xs text-muted-foreground">
                     {p.status === "done"
                       ? p.completedAt
-                        ? formatGeorgianTime(p.completedAt)
+                        ? formatTbilisiTime(p.completedAt)
                         : "შესრულებულია"
                       : p.status === "failed"
                         ? `${p.failReason ? FAIL_REASON_LABEL[p.failReason] : "ვერ შესრულდა"}${p.note ? ` · „${p.note}"` : ""}`

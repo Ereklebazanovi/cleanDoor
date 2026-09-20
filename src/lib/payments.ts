@@ -33,6 +33,32 @@
 export type PaymentsMode = "off" | "mock";
 
 export function paymentsMode(): PaymentsMode {
+  /**
+   * 🚨 On a PRODUCTION deployment this flag does not exist, whatever it is set
+   * to, and that is not belt-and-braces: it is the only thing standing between
+   * a stray environment variable and giving the service away.
+   *
+   * What `mock` unlocks is the `!byAdmin` door in `/api/subscription`, and
+   * behind that door a client calling `{"action":"subscribe"}` grants THEMSELVES
+   * a paid month, an SMS promising a courier tomorrow, and a place on the
+   * round. Nothing charges them. That is exactly what happened during the
+   * 2026-09-05 walkthrough, and the only reason it was not worse is that the
+   * portal does not draw the button - but the endpoint never needed the button.
+   *
+   * The variable it guards is the easiest one in the project to set by
+   * accident. It is `NEXT_PUBLIC_`, so it is inlined at BUILD time and cannot
+   * be checked or corrected on a running deployment; Vercel copies environment
+   * variables from Preview to Production when somebody promotes a branch; and
+   * the only visible symptom is a subscription nobody paid for, discovered
+   * whenever the bank statement is next reconciled.
+   *
+   * `NEXT_PUBLIC_VERCEL_ENV` is Vercel's own, set by the platform rather than by
+   * us, and inlined by the same mechanism at the same moment - so it cannot be
+   * out of step with the flag it overrules. Preview and local builds are
+   * untouched, which is the entire point of the mock existing.
+   */
+  if (process.env.NEXT_PUBLIC_VERCEL_ENV === "production") return "off";
+
   return (process.env.NEXT_PUBLIC_PAYMENTS_MODE ?? "").trim().toLowerCase() ===
     "mock"
     ? "mock"

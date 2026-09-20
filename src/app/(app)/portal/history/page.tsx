@@ -14,7 +14,7 @@ import {
   formatGeorgianDate,
   formatGeorgianDayWeekday,
   formatGeorgianMonthYear,
-  formatGeorgianTime,
+  formatTbilisiTime,
 } from "@/lib/date";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -29,7 +29,7 @@ const FILTERS: { key: Filter; label: string }[] = [
 
 function timeOf(iso?: string): string | null {
   if (!iso) return null;
-  return formatGeorgianTime(iso);
+  return formatTbilisiTime(iso);
 }
 
 function dayOf(iso: string): string {

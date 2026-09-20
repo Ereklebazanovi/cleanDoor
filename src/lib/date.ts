@@ -126,15 +126,29 @@ export function formatGeorgianDayWeekday(value: Date | string): string {
 }
 
 /**
- * "19:42" — always 24-hour.
+ * "11:15" — always 24-hour, and always the Tbilisi wall clock.
  *
- * The old call produced "07:58 PM" whenever the locale fell back, which is
- * doubly wrong here: the brand sells a fixed EVENING time, and a 12-hour clock
- * makes the one number the product is built around ambiguous.
+ * 🚨 There was a `formatGeorgianTime` here that read the LOCAL clock, and it
+ * was deleted on 2026-09-20 rather than fixed, because the bug it caused was a
+ * bug of choosing the wrong one of two functions. It is correct in a Tbilisi
+ * browser and four hours wrong in a Vercel function, where the runtime is UTC,
+ * and both call it: a courier closed a visit at 11:15, their own screen said
+ * 11:15, and the notification the client received said "ვიზიტი შესრულებულია
+ * 07:15-ზე" - three hours before a window that opens at 10:00. There is now
+ * one function and it cannot be held the wrong way round.
+ *
+ * Every time in this product is a Tbilisi fact: the visit window, the moment a
+ * courier closed a door, the hour a notice was written. None of them mean
+ * anything in the reader's own zone, so none of them are rendered in it.
+ *
+ * (The 12-hour clock was the earlier reason this file exists at all:
+ * `toLocaleTimeString` produced "07:58 PM" whenever the ICU locale fell back.)
+ *
+ * Georgia has no daylight saving, so the offset is a constant and not a lookup.
  */
-export function formatGeorgianTime(value: Date | string): string {
-  const d = toDate(value);
-  return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+export function formatTbilisiTime(value: Date | string): string {
+  const d = new Date(toDate(value).getTime() + TBILISI_OFFSET_MS);
+  return `${pad2(d.getUTCHours())}:${pad2(d.getUTCMinutes())}`;
 }
 
 /** "17.07.2026" — dense admin tables. */

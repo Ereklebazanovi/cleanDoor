@@ -116,7 +116,7 @@ export interface Building {
    * or five without the model changing.
    *
    * Absent means UNASSIGNED, which is a visible state on the courier's screen
-   * ("განუაწილებელი"), never a hidden one. Every building starts this way, so
+   * ("გაუნაწილებელი"), never a hidden one. Every building starts this way, so
    * a filter that quietly dropped them would have emptied the whole route on
    * the day this shipped.
    */

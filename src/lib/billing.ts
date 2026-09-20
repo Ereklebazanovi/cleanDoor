@@ -18,7 +18,7 @@
  * screens share one definition of "paid up" instead of two that drift.
  */
 import {
-  formatGeorgianDate,
+  formatGeorgianDayKey,
   tbilisiDayKey,
   tbilisiMidnightISO,
 } from "@/lib/date";
@@ -204,7 +204,24 @@ export function resumedPaidUntil(
   return credit > 0 ? addMs(sub.paidUntil, credit) : sub.paidUntil;
 }
 
-/** Georgian date for the end of the paid month, e.g. "12 სექტემბერი". */
+/**
+ * Georgian date for the last day of the paid month, e.g. "12 სექტემბერი".
+ *
+ * 🚨 Read in TBILISI, and that is the whole of this function. `formatGeorgianDate`
+ * reads the caller's own clock, and this one field is printed by both halves of
+ * the app: a Vercel function on UTC writes the SMS receipt, a browser on UTC+4
+ * draws the portal. `paidUntil` is anchored at Tbilisi midnight, which is
+ * 20:00 UTC the day before, so the two printed DIFFERENT DATES for the same
+ * subscription - "ვადა: 20 ოქტომბერი" in the text message, "21 ოქტომბერი" on
+ * the screen the client opened to check it.
+ *
+ * ⏱ And one millisecond back, because `paidUntil` is EXCLUSIVE: it is the
+ * instant the month runs out, so the last day actually served is the one
+ * before it. Subtracting the instant rather than a whole day is what keeps
+ * this right for the legacy documents too, whose `paidUntil` carries the hour
+ * of a click instead of a midnight.
+ */
 export function formatPaidUntil(iso: string): string {
-  return formatGeorgianDate(iso);
+  const lastInstant = new Date(new Date(iso).getTime() - 1);
+  return formatGeorgianDayKey(tbilisiDayKey(lastInstant));
 }

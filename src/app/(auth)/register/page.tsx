@@ -69,6 +69,22 @@ export default function RegisterPage() {
   const [requestedBuilding, setRequestedBuilding] = useState("");
   const [address, setAddress] = useState("");
   const [email, setEmail] = useState("");
+  /**
+   * The same address, typed a second time.
+   *
+   * 📧 The email is the ONLY credential this product has, and the only key back
+   * into an account whose password is forgotten. A typo in it is therefore not
+   * a cosmetic mistake: `sendPasswordResetEmail` succeeds silently for an
+   * address that does not exist (the enumeration guard on /forgot-password
+   * depends on that), `updateMyProfile` deliberately cannot change the email,
+   * and the admin panel prints it read-only. So a subscriber who typed
+   * `gmial.com` is locked out the day they forget their password, and NOBODY -
+   * not them, not an admin - has a way to put it right.
+   *
+   * Two boxes that must agree is the cheapest place to catch it, and the only
+   * one where the person who made the mistake is still on screen.
+   */
+  const [emailAgain, setEmailAgain] = useState("");
   const [password, setPassword] = useState("");
   /**
    * The same password, typed a second time. A password is the one field on
@@ -144,6 +160,17 @@ export default function RegisterPage() {
      */
     if (!parsePhone(phone).ok) {
       document.getElementById("phone")?.focus();
+      return;
+    }
+
+    /**
+     * 📧 Compared the way the address is STORED, not the way it was typed.
+     * `registerWithProfile` writes `email.trim().toLowerCase()`, so refusing
+     * `Beka@Gmail.com` against `beka@gmail.com` would reject two spellings of
+     * one address that Firebase Auth itself treats as identical.
+     */
+    if (email.trim().toLowerCase() !== emailAgain.trim().toLowerCase()) {
+      document.getElementById("email-again")?.focus();
       return;
     }
 
@@ -275,6 +302,30 @@ export default function RegisterPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
             />
+          </div>
+          <div className="grid gap-2">
+            <Label htmlFor="email-again">გაიმეორეთ ელ. ფოსტა</Label>
+            <Input
+              id="email-again"
+              type="email"
+              /* No autofill here on purpose. The browser would helpfully put
+                 the same address in both boxes, which is exactly the check
+                 being made, and a check a machine passes for you is not one. */
+              autoComplete="off"
+              required
+              value={emailAgain}
+              onChange={(e) => setEmailAgain(e.target.value)}
+            />
+            {/* Silent until there is something to compare and the form has
+                actually been submitted, matching the password field below: an
+                empty second box is a box nobody has reached yet. */}
+            {attempted &&
+              emailAgain &&
+              email.trim().toLowerCase() !== emailAgain.trim().toLowerCase() && (
+                <p className="text-sm text-destructive">
+                  ელ. ფოსტა არ ემთხვევა.
+                </p>
+              )}
           </div>
           <div className="grid gap-2">
             <Label htmlFor="password">პაროლი (მინ. 6 სიმბოლო)</Label>

@@ -11,6 +11,20 @@ import type { Pickup, Subscription, User } from "@/types";
 export const runtime = "nodejs";
 
 /**
+ * ⏱ Vercel's default is 10-15 seconds, and this run cannot promise to fit in it.
+ *
+ * One pass reads `config/app`, every active subscription and every building,
+ * then a user and a pickup per subscriber, then the whole of today's route, and
+ * only then starts handing messages to SMSOffice - where `TIMEOUT_MS` in
+ * `@/lib/server/sms` allows each call ten seconds on its own. A single hung
+ * request to Tbilisi was therefore enough to kill the function, and killing it
+ * halfway is the expensive failure: the batch may already have committed while
+ * the `outbox` had not been sent, so the day exists and nobody was told about
+ * it. The cron has no second attempt to fix that with.
+ */
+export const maxDuration = 300;
+
+/**
  * The daily run: today's route, plus the billing month it depends on.
  *
  * ⏰ This used to be an admin button and nothing else, which made a service
@@ -39,6 +53,8 @@ export interface DailyRunResult {
   reminded: number;
   /** Visits cancelled because the client paused or lapsed after generation. */
   withdrawn: number;
+  /** Yesterday's visits nobody ever closed, written off as `failed`. */
+  stale: number;
   /** How many of the above actually reached a phone. */
   texted: number;
 }
@@ -206,6 +222,7 @@ async function runDaily(
   let expired = 0;
   let reminded = 0;
   let withdrawn = 0;
+  let stale = 0;
   let texted = 0;
   const queue = new BatchQueue(db);
 
@@ -386,6 +403,57 @@ async function runDaily(
     withdrawn++;
   }
 
+  // ── Close yesterday, silently ──────────────────────────────────────────────
+  //
+  // 🌙 A visit the courier never closed stayed `pending` FOREVER. Nothing else
+  // in the product ever revisits a past day: the courier walks today's route,
+  // the sweep above only looks at today, and the row simply aged in place.
+  //
+  // Three things were wrong downstream, and none of them looked like this bug:
+  //
+  //   · the client's week ribbon in /portal drew an open "waiting" circle
+  //     against a day that ended sixteen hours ago, so the screen whose whole
+  //     job is "did they come?" answered "still coming".
+  //   · `failureStreak` in /api/pickups/notify walks backwards by document id
+  //     and breaks on anything that is not `failed`. A stale `pending` broke
+  //     the chain, so the streak never grew past 1, so the "only text the
+  //     FIRST failure" rule silently stopped working and a client with a run
+  //     of failures was texted every single morning.
+  //   · every count of a day's outcomes was short by however many nobody had
+  //     touched.
+  //
+  // Written off as `failed`, which is the honest record: the day is over and
+  // the visit did not happen. `other` rather than a reason we would be
+  // inventing - nobody was at that door to say why.
+  //
+  // 🔇 SILENT by construction, not by a flag. The client notice for a failed
+  // visit is sent by `/api/pickups/notify`, which the COURIER's screen calls;
+  // nothing here talks to `notifyUser`, so this cannot text anybody. That
+  // matters: the founders' rule is that we never tell a client something they
+  // cannot act on, and "yesterday went unrecorded" is our bookkeeping, not
+  // their problem.
+  const yesterday = new Date(now);
+  yesterday.setUTCDate(yesterday.getUTCDate() - 1);
+  const yBounds = dayBoundsUTC(yesterday);
+  const staleSnap = await db
+    .collection("pickups")
+    .where("date", ">=", yBounds.startISO)
+    .where("date", "<", yBounds.endISO)
+    .get();
+
+  for (const doc of staleSnap.docs) {
+    if ((doc.data() as Pickup).status !== "pending") continue;
+    await queue.update(doc.ref, {
+      status: "failed",
+      failReason: "other",
+      note: "დღის ბოლოს დაუხურავი",
+      // The moment we wrote it off, not a time we are pretending somebody was
+      // at the door. `completedAt` means "resolved at" for a failure.
+      completedAt: dateISO,
+    });
+    stale++;
+  }
+
   await queue.flush();
 
   // ── Now, and only now, talk to the outside world ───────────────────────────
@@ -407,7 +475,7 @@ async function runDaily(
     }
   }
 
-  return { created, skipped, expired, reminded, withdrawn, texted };
+  return { created, skipped, expired, reminded, withdrawn, stale, texted };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

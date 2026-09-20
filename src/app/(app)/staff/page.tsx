@@ -30,7 +30,7 @@ import {
 } from "@/lib/bagRequests";
 import { walkingRouteUrl } from "@/lib/routing";
 import { orderByDistrictAndStreet, DISTRICT_LABEL } from "@/lib/districts";
-import { formatGeorgianDate, formatGeorgianTime } from "@/lib/date";
+import { formatGeorgianDate, formatTbilisiTime } from "@/lib/date";
 import type { PickupFailReason } from "@/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -465,13 +465,13 @@ function Staff() {
           30" over their own twelve flats is reading the city as their round.
 
           Three buttons and not a dropdown, because the COUNTS are half the
-          point. "განუაწილებელი: 3" has to be legible without opening anything,
+          point. "გაუნაწილებელი: 3" has to be legible without opening anything,
           or unassigned work becomes work nobody knows about. */}
       <div className="mb-4 flex gap-1 rounded-xl border bg-card p-1">
         {(
           [
             ["mine", "ჩემი მარშრუტი", scopeCounts.mine],
-            ["unassigned", "განუაწილებელი", scopeCounts.unassigned],
+            ["unassigned", "გაუნაწილებელი", scopeCounts.unassigned],
             ["all", "ყველა", scopeCounts.all],
           ] as const
         ).map(([value, label, count]) => (
@@ -553,7 +553,7 @@ function Staff() {
               onClick={() => setDayOffset(0)}
               className="ml-2 text-xs text-primary underline-offset-2 hover:underline"
             >
-              დღესზე დაბრუნება
+              დღევანდელზე დაბრუნება
             </button>
           )}
         </span>
@@ -599,9 +599,9 @@ function Staff() {
                 work, and must never be dressed up as the first. */}
             {pickups.length > 0
               ? scope === "mine"
-                ? "თქვენზე კორპუსი მიბმული არ არის. იხილეთ „განუაწილებელი“ ან „ყველა“."
+                ? "თქვენზე კორპუსი მიბმული არ არის. იხილეთ „გაუნაწილებელი“ ან „ყველა“."
                 : scope === "unassigned"
-                  ? "განუაწილებელი კორპუსი არ არის: ყველა კურიერზეა მიბმული."
+                  ? "გაუნაწილებელი კორპუსი არ არის: ყველა კურიერზეა მიბმული."
                   : "ვიზიტები არ იძებნება."
               : isToday
                 ? "დღეს ვიზიტები არ არის. (დაელოდეთ განრიგის გენერაციას.)"
@@ -691,7 +691,7 @@ function Staff() {
                             makes sense to a courier, since every stop is
                             somebody else's to the admin reading over them. */}
                         {!building?.courierId ? (
-                          <span className="text-amber-700"> · განუაწილებელი</span>
+                          <span className="text-amber-700"> · გაუნაწილებელი</span>
                         ) : (
                           !isReadOnly &&
                           building.courierId !== profile?.uid && <> · სხვისი</>
@@ -777,7 +777,7 @@ function Staff() {
                               </span>
                               <span className="shrink-0 font-num text-sm text-muted-foreground tabular-nums">
                                 {p.completedAt
-                                  ? formatGeorgianTime(p.completedAt)
+                                  ? formatTbilisiTime(p.completedAt)
                                   : "✓"}
                               </span>
                             </div>

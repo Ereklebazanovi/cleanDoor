@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAdmin } from "@/lib/firebaseAdmin";
-import { formatGeorgianTime } from "@/lib/date";
+import { formatTbilisiTime } from "@/lib/date";
 import { buildEvent } from "@/lib/sms/events";
 import { notifyUser } from "@/lib/server/notify";
 import type { Pickup, User } from "@/types";
@@ -121,7 +121,7 @@ export async function POST(request: Request) {
       name: "pickup_done",
       uid: pickup.userId,
       pickupId,
-      time: formatGeorgianTime(pickup.completedAt ?? now.toISOString()),
+      time: formatTbilisiTime(pickup.completedAt ?? now.toISOString()),
     });
   } else if (pickup.status === "failed") {
     event = buildEvent({

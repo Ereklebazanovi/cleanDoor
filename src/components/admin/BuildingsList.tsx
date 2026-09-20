@@ -92,7 +92,7 @@ export function BuildingsList() {
       await setBuildingCourier(b.id, courierId || null);
       const name = couriers.find((c) => c.uid === courierId)?.name;
       toast.success(
-        name ? `„${b.name}" გადაეცა: ${name}` : `„${b.name}" განუაწილებელია`,
+        name ? `„${b.name}" გადაეცა: ${name}` : `„${b.name}" გაუნაწილებელია`,
       );
     } catch {
       toast.error("ვერ შეინახა. სცადეთ თავიდან.");
@@ -250,7 +250,7 @@ export function BuildingsList() {
                 building.courierId ? "" : "border-amber-300 text-amber-700"
               }`}
             >
-              <option value="">განუაწილებელი</option>
+              <option value="">გაუნაწილებელი</option>
               {couriers.map((c) => (
                 <option key={c.uid} value={c.uid}>
                   {c.name}
