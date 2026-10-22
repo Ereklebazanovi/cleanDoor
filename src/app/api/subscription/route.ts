@@ -3,13 +3,12 @@ import { FieldValue } from "firebase-admin/firestore";
 import { getAdmin } from "@/lib/firebaseAdmin";
 import { isMockPayments } from "@/lib/payments";
 import {
-  isPaidUp,
-  nextPaidUntil,
-  paidUntilFromStart,
-  PLAN_ID,
+  applyPayment,
+  PAYMENT_CLEARS,
   resumedPaidUntil,
   serviceStartsOn,
 } from "@/lib/billing";
+import { buildingGate } from "@/lib/server/buildingGate";
 import { buildEvent, type EventInput } from "@/lib/sms/events";
 import { notifyUser } from "@/lib/server/notify";
 import type { Subscription, User } from "@/types";
@@ -240,132 +239,31 @@ export async function POST(request: Request) {
           return NextResponse.json({ error: "stale" }, { status: 409 });
         }
 
-        // The waitlist gate, enforced server-side. The portal already hides the
-        // CTA for a building that is `forming` or not yet created, but that is
-        // a UI courtesy: this endpoint is reachable directly, and billing state
-        // must never depend on the client having behaved. Taking money for a
-        // building no courier visits is the worst version of that bug.
-        //
-        // An admin recording a payment is exempt: the admin IS the gate, and
-        // they may legitimately settle an account while a building is reopened.
+        // 🏢 The waitlist gate. An admin recording a payment is exempt: the
+        // admin IS the gate. See `@/lib/server/buildingGate`.
         if (!byAdmin) {
-          const userSnap = await admin.db.collection("users").doc(uid).get();
-          const buildingId = userSnap.exists
-            ? ((userSnap.data() as { buildingId?: string }).buildingId ?? "")
-            : "";
-          if (!buildingId) {
-            return NextResponse.json(
-              { error: "building_pending" },
-              { status: 409 },
-            );
-          }
-          const buildingSnap = await admin.db
-            .collection("buildings")
-            .doc(buildingId)
-            .get();
-          // Legacy docs without `status` count as live, as everywhere else.
-          const status = buildingSnap.exists
-            ? ((buildingSnap.data() as { status?: string }).status ?? "live")
-            : null;
-          if (status !== "live") {
-            return NextResponse.json(
-              { error: "building_forming" },
-              { status: 409 },
-            );
+          const refusal = await buildingGate(admin.db, uid);
+          if (refusal) {
+            return NextResponse.json({ error: refusal }, { status: 409 });
           }
         }
 
-        // 🗓 Does this payment START the visits, or continue them?
+        // 💳 The arithmetic of a paid month (pause credit, start date, stacking,
+        // the undo record) lives in `applyPayment`, shared with the card
+        // processor's callback. This branch only decides WHO may pay.
         //
-        // Both arrive here as the same act, and everything the client is told
-        // afterwards depends on the answer. Nobody is walking to their door
-        // today if there was no paid month a second ago: a first subscriber
-        // has never been visited, and a lapsed one stopped being visited when
-        // the month ran out. Either way the service begins tomorrow, and the
-        // date is recorded rather than described, so the generator and the
-        // message cannot disagree about it.
-        //
-        // A renewal made while the month is still running restarts nothing, so
-        // it keeps whatever start date it already had and says nothing about
-        // one. See the founders' instruction of 2026-09-06.
-        //
-        // ⏸ A PAUSED client is a restart too: nobody has been walking to their
-        // door either. And their payment is a resume and a payment in one act,
-        // in that order. The pause is credited FIRST, exactly as `resume` would
-        // credit it, and the new month is stacked on top of that.
-        //
-        // This used to read the stored `paidUntil` as if the pause had never
-        // happened, add thirty days to it, and then delete `pausedAt` below -
-        // the one field the credit could have been computed from. A client six
-        // days into a holiday paid for a month and silently lost six days they
-        // had already paid for, against the founders' rule that a pause costs
-        // nothing. Found by the Codex review of 2026-10-22 (F-02).
-        const paused = current?.status === "paused";
-        const balance: Subscription | null =
-          current && paused
-            ? { ...current, paidUntil: resumedPaidUntil(current, now) }
-            : current;
-        const restarting = !current || paused || !isPaidUp(current, now);
-        // What THIS payment starts, if anything...
-        const starting = restarting ? serviceStartsOn(now) : undefined;
-        // ...and the start date the subscription carries afterwards, which for
-        // a plain renewal is the one it already had.
-        const startsOn = starting ?? current?.startsOn;
-        // Days still owed to the client, pause credit included. When there are
-        // any, the new month goes on the end of them; when there are none, it
-        // is thirty days from the first visit.
-        const stillOwed = !!balance && isPaidUp(balance, now);
-
-        // 💳 The payment itself is still a MOCK: no card is charged. Everything
-        // around it (the ledger, the expiry date, the gate) is real, so wiring
-        // TBC in later is a change of trigger, not a change of model.
-        next = {
-          status: "active",
-          tbcRecurringId: current?.tbcRecurringId ?? "mock",
-          planId: current?.planId ?? PLAN_ID,
-          paidMonths: (current?.paidMonths ?? 0) + 1,
-          // Thirty days on the end of whatever is still owed, and thirty days
-          // from the first day of service when nothing is.
-          paidUntil: stillOwed
-            ? nextPaidUntil(balance, now)
-            : paidUntilFromStart(starting ?? serviceStartsOn(now)),
-          lastPaymentAt: nowISO,
-          // Firestore rejects an explicit `undefined`, and a legacy renewal
-          // that never had a start date must not acquire an empty one.
-          ...(startsOn ? { startsOn } : {}),
-          ...(byAdmin ? { lastPaymentBy: callerUid } : {}),
-        };
-        startedOn = starting;
-        // ⏪ What this payment is about to overwrite, kept verbatim so it can
-        // be put back. NOT recomputed on the way out: `nextPaidUntil` counts
-        // thirty days from TODAY when the month had already lapsed, so
-        // subtracting thirty afterwards lands on a date that never existed.
-        //
-        // Its presence is also the permission to undo, and reversing spends
-        // it. One payment, one undo, however many times the button is hit.
-        //
-        // The stored copy drops its OWN undo record. Keeping it would nest a
-        // payment inside a payment inside a payment, and a client renewing
-        // for two years would eventually hit Firestore's depth limit. One
-        // level is all an undo needs: the mistake being corrected is always
-        // the one just made.
-        const priorDoc = { ...(current ?? {}) } as Partial<Subscription>;
-        delete priorDoc.previousBilling;
-        const previousBilling = {
-          existed: !!current,
-          doc: current ? (priorDoc as Subscription) : null,
-          at: nowISO,
-          by: callerUid,
-        };
-        // A fresh month means the previous "your month is ending" notice is
-        // spent, a payment while paused lifts the pause, and paying again is
-        // the plainest possible statement that the client is not leaving.
+        // The payment itself is still a MOCK here: no card is charged.
+        // Everything around it (the ledger, the expiry date, the gate) is real,
+        // so a card payment is a change of trigger, not a change of model.
+        const paid = applyPayment(current, now, { by: callerUid, byAdmin });
+        next = paid.next;
+        startedOn = paid.startedOn;
         write = {
-          ...next,
-          previousBilling,
-          pausedAt: FieldValue.delete(),
-          renewalNoticeFor: FieldValue.delete(),
-          cancelAtPeriodEnd: FieldValue.delete(),
+          ...paid.next,
+          previousBilling: paid.previousBilling,
+          ...Object.fromEntries(
+            PAYMENT_CLEARS.map((field) => [field, FieldValue.delete()]),
+          ),
         };
         break;
       }

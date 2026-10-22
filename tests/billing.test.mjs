@@ -25,12 +25,15 @@ import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import {
   addDays,
+  applyPayment,
   CYCLE_DAYS,
   daysLeft,
   effectiveStatus,
   isPaidUp,
   nextPaidUntil,
   paidUntilFromStart,
+  PAYMENT_CLEARS,
+  PLAN_ID,
   planLabel,
   resumedPaidUntil,
   RENEWAL_NOTICE_DAYS,
@@ -366,5 +369,117 @@ describe("day keys", () => {
       assert.ok(text.endsWith("დან"), text);
       assert.ok(!text.includes("undefined"), text);
     }
+  });
+});
+
+describe("applyPayment", () => {
+  // 💳 One paid month, whoever records it. The admin's button and the card
+  // processor's callback both land here, so every rule below holds for both.
+  // NOW is 16:00 in Tbilisi on 2026-08-11, so "tomorrow" is the 12th.
+  const TOMORROW = "2026-08-12";
+  const CLIENT = { by: "client-uid", byAdmin: false };
+  const ADMIN = { by: "admin-uid", byAdmin: true };
+  const daysAgo = (n) => new Date(NOW.getTime() - n * 86_400_000).toISOString();
+
+  test("a first payment starts tomorrow and runs thirty days from then", () => {
+    const { next, startedOn } = applyPayment(null, NOW, CLIENT);
+    assert.equal(startedOn, TOMORROW);
+    assert.equal(next.startsOn, TOMORROW);
+    assert.equal(next.paidUntil, paidUntilFromStart(TOMORROW));
+    assert.equal(next.status, "active");
+    assert.equal(next.paidMonths, 1);
+    assert.equal(next.planId, PLAN_ID);
+    assert.equal(next.lastPaymentAt, NOW.toISOString());
+  });
+
+  test("renewing early stacks on the days left and restarts nothing", () => {
+    const current = paidFor(10, { startsOn: "2026-07-01", paidMonths: 3 });
+    const { next, startedOn } = applyPayment(current, NOW, CLIENT);
+    assert.equal(next.paidUntil, addDays(current.paidUntil, CYCLE_DAYS));
+    // No start to announce, and the start the client already had is kept.
+    assert.equal(startedOn, undefined);
+    assert.equal(next.startsOn, "2026-07-01");
+    assert.equal(next.paidMonths, 4);
+  });
+
+  test("a legacy renewal with no start date does not acquire one", () => {
+    // Firestore rejects an explicit undefined, so the key must be ABSENT.
+    const { next } = applyPayment(paidFor(10), NOW, CLIENT);
+    assert.equal("startsOn" in next, false);
+  });
+
+  test("paying after a lapse starts tomorrow, not from the old date", () => {
+    const { next, startedOn } = applyPayment(paidFor(-4), NOW, CLIENT);
+    assert.equal(startedOn, TOMORROW);
+    assert.equal(next.paidUntil, paidUntilFromStart(TOMORROW));
+  });
+
+  test("⏸ paying while paused credits the pause FIRST, then adds the month", () => {
+    // Five days left when they paused three days ago: eight are owed, and
+    // the new month goes on the end of those eight. Codex review F-02: this
+    // used to drop the three paused days on the floor.
+    const current = paidFor(5, { status: "paused", pausedAt: daysAgo(3) });
+    const { next, startedOn } = applyPayment(current, NOW, CLIENT);
+    assert.equal(next.paidUntil, addDays(addDays(current.paidUntil, 3), CYCLE_DAYS));
+    assert.equal(next.status, "active");
+    // Nobody has been visiting a paused door, so the visits restart tomorrow.
+    assert.equal(startedOn, TOMORROW);
+  });
+
+  test("a pause whose credit still lands in the past buys a fresh month", () => {
+    // Lapsed ten days ago, paused two days ago: credit leaves them eight days
+    // short, so nothing is owed and the month counts from tomorrow.
+    const current = paidFor(-10, { status: "paused", pausedAt: daysAgo(2) });
+    const { next } = applyPayment(current, NOW, CLIENT);
+    assert.equal(next.paidUntil, paidUntilFromStart(TOMORROW));
+  });
+
+  test("an admin's payment is stamped with who granted it, a client's is not", () => {
+    assert.equal(applyPayment(paidFor(3), NOW, ADMIN).next.lastPaymentBy, "admin-uid");
+    assert.equal("lastPaymentBy" in applyPayment(paidFor(3), NOW, CLIENT).next, false);
+  });
+
+  test("the stored ids carry over, and a first payment is a mock until a card exists", () => {
+    const legacy = paidFor(3, { planId: "basic", tbcRecurringId: "seed_mock" });
+    const { next } = applyPayment(legacy, NOW, CLIENT);
+    assert.equal(next.planId, "basic");
+    assert.equal(next.tbcRecurringId, "seed_mock");
+    assert.equal(applyPayment(null, NOW, CLIENT).next.tbcRecurringId, "mock");
+  });
+
+  test("⏪ the undo record is the old document verbatim, minus its own undo record", () => {
+    const older = { existed: false, doc: null, at: daysAgo(30), by: "x" };
+    const current = paidFor(3, { previousBilling: older, renewalNoticeFor: "z" });
+    const { previousBilling } = applyPayment(current, NOW, ADMIN);
+    assert.equal(previousBilling.existed, true);
+    assert.equal(previousBilling.at, NOW.toISOString());
+    assert.equal(previousBilling.by, "admin-uid");
+    const rest = { ...current };
+    delete rest.previousBilling;
+    assert.deepEqual(previousBilling.doc, rest);
+    // ...and the caller's object is untouched.
+    assert.equal(current.previousBilling, older);
+  });
+
+  test("a first payment's undo record says there was nothing before it", () => {
+    const { previousBilling } = applyPayment(null, NOW, CLIENT);
+    assert.equal(previousBilling.existed, false);
+    assert.equal(previousBilling.doc, null);
+  });
+
+  test("a payment lifts the pause, spends the notice and withdraws the cancellation", () => {
+    assert.deepEqual([...PAYMENT_CLEARS].sort(), [
+      "cancelAtPeriodEnd",
+      "pausedAt",
+      "renewalNoticeFor",
+    ]);
+    const current = paidFor(5, {
+      status: "paused",
+      pausedAt: daysAgo(1),
+      renewalNoticeFor: "2026-08-16",
+      cancelAtPeriodEnd: true,
+    });
+    const { next } = applyPayment(current, NOW, CLIENT);
+    for (const field of PAYMENT_CLEARS) assert.equal(field in next, false, field);
   });
 });

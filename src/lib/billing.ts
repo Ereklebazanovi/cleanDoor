@@ -206,6 +206,143 @@ export function resumedPaidUntil(
 }
 
 /**
+ * Stored fields a payment takes away. Named rather than deleted here: this
+ * file imports no Firebase, so the writer turns them into deletes.
+ *
+ * A fresh month means the previous "your month is ending" notice is spent, a
+ * payment while paused lifts the pause, and paying again is the plainest
+ * possible statement that the client is not leaving.
+ */
+export const PAYMENT_CLEARS = [
+  "pausedAt",
+  "renewalNoticeFor",
+  "cancelAtPeriodEnd",
+] as const;
+
+/** Everything one paid month does to a subscription. */
+export interface PaymentOutcome {
+  /** The subscription afterwards, without its undo record. */
+  next: Subscription;
+  /** What the payment overwrote, verbatim, so it can be put back. */
+  previousBilling: NonNullable<Subscription["previousBilling"]>;
+  /**
+   * The day THIS payment starts the visits on, when it starts them at all.
+   *
+   * Deliberately not `next.startsOn`: that field carries the date even for a
+   * renewal that changed nothing, and the message must only mention a start
+   * when there is one.
+   */
+  startedOn?: string;
+}
+
+/**
+ * One paid month, applied to whatever the subscription is now.
+ *
+ * 💳 The single definition of what a payment buys, whoever records it: an
+ * admin confirming a transfer in `/api/subscription` today, the card
+ * processor's callback tomorrow. Both call this rather than each other, so
+ * the pause credit and the start date cannot be right in one and wrong in the
+ * other.
+ *
+ * Pure: no clock, no database. The caller reads the document, passes it in
+ * with the moment of payment, and writes `next` and `previousBilling` back,
+ * removing `PAYMENT_CLEARS`.
+ */
+export function applyPayment(
+  current: Subscription | null,
+  now: Date,
+  {
+    by,
+    byAdmin,
+  }: {
+    /** uid of whoever recorded the payment; kept on the undo record. */
+    by: string;
+    /** An admin recorded it on the client's behalf; stamped as `lastPaymentBy`. */
+    byAdmin: boolean;
+  },
+): PaymentOutcome {
+  const nowISO = now.toISOString();
+
+  // 🗓 Does this payment START the visits, or continue them?
+  //
+  // Both arrive here as the same act, and everything the client is told
+  // afterwards depends on the answer. Nobody is walking to their door today if
+  // there was no paid month a second ago: a first subscriber has never been
+  // visited, and a lapsed one stopped being visited when the month ran out.
+  // Either way the service begins tomorrow, and the date is recorded rather
+  // than described, so the generator and the message cannot disagree about it.
+  //
+  // A renewal made while the month is still running restarts nothing, so it
+  // keeps whatever start date it already had and says nothing about one. See
+  // the founders' instruction of 2026-09-06.
+  //
+  // ⏸ A PAUSED client is a restart too: nobody has been walking to their door
+  // either. And their payment is a resume and a payment in one act, in that
+  // order. The pause is credited FIRST, exactly as `resume` would credit it,
+  // and the new month is stacked on top of that.
+  //
+  // This used to read the stored `paidUntil` as if the pause had never
+  // happened, add thirty days to it, and then delete `pausedAt` - the one
+  // field the credit could have been computed from. A client six days into a
+  // holiday paid for a month and silently lost six days they had already paid
+  // for, against the founders' rule that a pause costs nothing. Found by the
+  // Codex review of 2026-10-22 (F-02).
+  const paused = current?.status === "paused";
+  const balance: Subscription | null =
+    current && paused
+      ? { ...current, paidUntil: resumedPaidUntil(current, now) }
+      : current;
+  const restarting = !current || paused || !isPaidUp(current, now);
+  // What THIS payment starts, if anything...
+  const starting = restarting ? serviceStartsOn(now) : undefined;
+  // ...and the start date the subscription carries afterwards, which for a
+  // plain renewal is the one it already had.
+  const startsOn = starting ?? current?.startsOn;
+  // Days still owed to the client, pause credit included. When there are any,
+  // the new month goes on the end of them; when there are none, it is thirty
+  // days from the first visit.
+  const stillOwed = !!balance && isPaidUp(balance, now);
+
+  const next: Subscription = {
+    status: "active",
+    tbcRecurringId: current?.tbcRecurringId ?? "mock",
+    planId: current?.planId ?? PLAN_ID,
+    paidMonths: (current?.paidMonths ?? 0) + 1,
+    paidUntil: stillOwed
+      ? nextPaidUntil(balance, now)
+      : paidUntilFromStart(starting ?? serviceStartsOn(now)),
+    lastPaymentAt: nowISO,
+    // Firestore rejects an explicit `undefined`, and a legacy renewal that
+    // never had a start date must not acquire an empty one.
+    ...(startsOn ? { startsOn } : {}),
+    ...(byAdmin ? { lastPaymentBy: by } : {}),
+  };
+
+  // ⏪ What this payment is about to overwrite, kept verbatim so it can be put
+  // back. NOT recomputed on the way out: `nextPaidUntil` counts thirty days
+  // from TODAY when the month had already lapsed, so subtracting thirty
+  // afterwards lands on a date that never existed.
+  //
+  // Its presence is also the permission to undo, and reversing spends it. One
+  // payment, one undo, however many times the button is hit.
+  //
+  // The stored copy drops its OWN undo record. Keeping it would nest a payment
+  // inside a payment inside a payment, and a client renewing for two years
+  // would eventually hit Firestore's depth limit. One level is all an undo
+  // needs: the mistake being corrected is always the one just made.
+  const priorDoc = { ...(current ?? {}) } as Partial<Subscription>;
+  delete priorDoc.previousBilling;
+  const previousBilling = {
+    existed: !!current,
+    doc: current ? (priorDoc as Subscription) : null,
+    at: nowISO,
+    by,
+  };
+
+  return { next, previousBilling, startedOn: starting };
+}
+
+/**
  * Georgian date for the last day of the paid month, e.g. "12 სექტემბერი".
  *
  * 🚨 Read in TBILISI, and that is the whole of this function. `formatGeorgianDate`
