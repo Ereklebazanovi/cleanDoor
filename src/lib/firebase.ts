@@ -7,14 +7,38 @@
  * Config comes from `NEXT_PUBLIC_FIREBASE_*` env vars (see `.env.example`).
  */
 import { initializeApp, getApp, getApps, type FirebaseApp } from "firebase/app";
-import { getAuth, type Auth } from "firebase/auth";
+import { connectAuthEmulator, getAuth, type Auth } from "firebase/auth";
 import {
+  connectFirestoreEmulator,
   getFirestore,
   initializeFirestore,
   persistentLocalCache,
   persistentMultipleTabManager,
   type Firestore,
 } from "firebase/firestore";
+
+/**
+ * 🧪 The local Firebase emulators instead of production.
+ *
+ * Without this the browser had no way to reach the emulators at all, so the
+ * only way to click through the three roles was `npm run seed` + `npm run dev`
+ * against the LIVE project: ten fake buildings and fifty-eight fake clients in
+ * the real database, and the 08:00 run building real visits for them the next
+ * morning. Every test of a flow that crosses roles (admin records a payment →
+ * courier sees the stop → client sees the visit) paid that price.
+ *
+ * ⚠️ Never set this by hand. `npm run dev:emu` (see `scripts/emu.mjs`) sets it
+ * together with the server-side emulator hosts, the dry SMS mode and a fake SMS
+ * key, as one unit. Half of that setup - this browser on the emulator, the API
+ * routes on production - is refused by `getAdmin()`.
+ *
+ * Production builds ignore it whatever it says, by the same rule as
+ * `paymentsMode()`: a Vercel production deployment pointed at 127.0.0.1 would
+ * simply be a broken site, and there is no reason to allow even that.
+ */
+const USE_EMULATORS =
+  process.env.NEXT_PUBLIC_USE_EMULATORS === "1" &&
+  process.env.NEXT_PUBLIC_VERCEL_ENV !== "production";
 
 const firebaseConfig = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
@@ -28,6 +52,17 @@ const firebaseConfig = {
 const app: FirebaseApp = getApps().length ? getApp() : initializeApp(firebaseConfig);
 
 export const auth: Auth = getAuth(app);
+if (USE_EMULATORS) {
+  try {
+    // Firebase also draws its own "Running in emulator mode" strip at the
+    // bottom of the page. Left on deliberately: it is the one visible proof,
+    // for a person or an automated tester, that nothing here is production.
+    connectAuthEmulator(auth, "http://127.0.0.1:9099");
+  } catch {
+    // Fast refresh re-ran this module on an instance that is already
+    // connected. Nothing to do.
+  }
+}
 
 /**
  * Firestore with an ON-DISK cache, so the app survives losing signal.
@@ -71,6 +106,16 @@ function createDb(firebaseApp: FirebaseApp): Firestore {
 }
 
 export const db: Firestore = createDb(app);
+if (USE_EMULATORS) {
+  try {
+    // Before any read or write, which is why it sits directly under the
+    // initialisation. The on-disk cache is per ORIGIN, and the emulator app runs
+    // on its own port, so it never shares a cache with a production session.
+    connectFirestoreEmulator(db, "127.0.0.1", 8080);
+  } catch {
+    // Already connected (fast refresh).
+  }
+}
 export default app;
 
 /**

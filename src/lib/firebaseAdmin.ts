@@ -42,6 +42,21 @@ function loadServiceAccount(): ServiceAccountJson {
 export function getAdmin(): { auth: Auth; db: Firestore } {
   if (cached) return cached;
 
+  // 🧪 Half an emulator setup is worse than none. With only the public flag
+  // set, the browser writes to the emulator while these routes read and write
+  // PRODUCTION, and every screen then disagrees with every route. The Admin SDK
+  // follows the two host variables on its own; `npm run dev:emu` sets them
+  // together with the flag, so the only way to reach this line is setting the
+  // flag by hand - and that should fail loudly, not half-work.
+  if (
+    process.env.NEXT_PUBLIC_USE_EMULATORS === "1" &&
+    !(process.env.FIRESTORE_EMULATOR_HOST && process.env.FIREBASE_AUTH_EMULATOR_HOST)
+  ) {
+    throw new Error(
+      "NEXT_PUBLIC_USE_EMULATORS=1 without FIRESTORE_EMULATOR_HOST / FIREBASE_AUTH_EMULATOR_HOST. Start the app with `npm run dev:emu`; never set the flag by hand.",
+    );
+  }
+
   const sa = loadServiceAccount();
   const app: App = getApps().length
     ? getApp()
