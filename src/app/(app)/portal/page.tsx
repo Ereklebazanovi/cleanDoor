@@ -16,8 +16,8 @@ import {
 import { AuthGate } from "@/components/AuthGate";
 import { useAuth } from "@/context/AuthContext";
 import {
-  getBuilding,
   isBuildingLive,
+  subscribeBuilding,
   type BuildingWithId,
 } from "@/lib/buildings";
 import {
@@ -109,7 +109,16 @@ function Portal() {
   const [loadingPickups, setLoadingPickups] = useState(true);
   /** The visit status came off disk and the server has not confirmed it yet. */
   const [pickupsFromCache, setPickupsFromCache] = useState(false);
-  const [building, setBuilding] = useState<BuildingWithId | null>(null);
+  /**
+   * The client's building as last heard, tagged with the id it was heard FOR.
+   * The tag is what lets a re-link to another building read as "not loaded
+   * yet" instead of briefly showing the old building's state, without an
+   * effect having to clear anything.
+   */
+  const [buildingSeen, setBuildingSeen] = useState<{
+    forId: string;
+    building: BuildingWithId | null;
+  } | null>(null);
   const [neighbors, setNeighbors] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -146,17 +155,29 @@ function Portal() {
     return () => unsubs.forEach((u) => u());
   }, [firebaseUser]);
 
-  // Resolve the user's building to know if it's open (`live`) or still forming.
+  // Whether the user's building is open (`live`) or still forming, LIVE.
+  //
+  // 🏢 This was a one-shot `getBuilding` on mount. The admin opened the
+  // building, the neighbours got the "your building is open" text, and a client
+  // who already had the portal open kept reading "კორპუსი ჯერ არ გახსნილა",
+  // with no payment option, until they happened to reload. Found by the Codex
+  // review of 2026-10-22 (F-01).
   useEffect(() => {
-    if (!profile?.buildingId) return;
-    let active = true;
-    getBuilding(profile.buildingId)
-      .then((b) => active && setBuilding(b))
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
+    const id = profile?.buildingId;
+    if (!id) return;
+    return subscribeBuilding(
+      id,
+      (b) => setBuildingSeen({ forId: id, building: b }),
+      // Unreadable is not the same as missing: leave it unresolved, which the
+      // screen treats as live exactly as it always has.
+      () => {},
+    );
   }, [profile?.buildingId]);
+  /** `undefined` while loading, `null` when the document does not exist. */
+  const building =
+    buildingSeen && buildingSeen.forId === profile?.buildingId
+      ? buildingSeen.building
+      : undefined;
 
   const todayPickup = useMemo(() => {
     const { startISO, endISO } = todayBoundsUTC();
@@ -266,10 +287,18 @@ function Portal() {
    * did - it showed the full service UI to someone we cannot serve.
    *
    * The `: true` only ever existed for legacy docs saved before `status` was
-   * introduced, which do have a `buildingId`. So: no id means pending, an id
-   * we could not resolve means assume live, as before.
+   * introduced, which do have a `buildingId`. So: no id means pending, and a
+   * building still LOADING means assume live, as before, so a paying client
+   * sees no flicker.
+   *
+   * 🏚 A building that loaded and does NOT EXIST is pending, not live. It used
+   * to fall into the same "assume live" branch as loading, so a client whose
+   * building had been deleted was offered a payment the server then refused
+   * (`building_forming`). Their address needs an admin, which is exactly what
+   * the pending state says. (Codex review, F-01.)
    */
-  const pendingBuilding = !!profile && !profile.buildingId;
+  const pendingBuilding =
+    !!profile && (!profile.buildingId || building === null);
   const buildingLive = pendingBuilding
     ? false
     : building
@@ -423,7 +452,7 @@ function Portal() {
             </p>
             <p className="mt-2 text-sm text-muted-foreground">
               {sub?.paidUntil
-                ? `სერვისი აქტიური იყო ${formatPaidUntil(sub.paidUntil)}-მდე. განაახლეთ თვე და ვიზიტები მომდევნო დღიდან გაგრძელდება.`
+                ? `სერვისი აქტიური იყო ${formatPaidUntil(sub.paidUntil, "until")}. განაახლეთ თვე და ვიზიტები მომდევნო დღიდან გაგრძელდება.`
                 : "განაახლეთ თვე და ვიზიტები მომდევნო დღიდან გაგრძელდება."}
             </p>
             {/* ⏳ No self-service renewal while nothing can charge a card.
@@ -618,7 +647,7 @@ function Portal() {
                         {" "}
                         ვიზიტები{" "}
                         <span className="font-medium text-foreground">
-                          {formatPaidUntil(sub.paidUntil)}-მდე
+                          {formatPaidUntil(sub.paidUntil, "until")}
                         </span>{" "}
                         ჩვეულებრივ გაგრძელდება.
                       </>

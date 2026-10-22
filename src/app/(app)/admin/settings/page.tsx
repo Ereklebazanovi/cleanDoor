@@ -437,23 +437,41 @@ function SettingsForm({ initial }: { initial: AppSettings }) {
   }));
   const [saving, setSaving] = useState(false);
 
-  const parsed = useMemo(
-    () =>
-      Object.fromEntries(
+  /**
+   * The WHOLE settings object: the stored values, with the fields on screen
+   * laid over them.
+   *
+   * 🚨 This used to be built from the visible keys alone and then cast to
+   * `AppSettings`, which the type system accepted and the database did not.
+   * `HIDDEN` takes two of the three fields off the screen, so the object
+   * reaching `saveSettings` carried `viable: undefined, starterBags: undefined`,
+   * Firestore refuses an explicit `undefined` outright, and EVERY save failed
+   * with "ვერ შეინახა" - the page could not change the one setting it shows.
+   * The same gap made `settingsEqual` see a difference that was never there.
+   * Found by the Codex review of 2026-10-22 (F-05).
+   *
+   * Merging over `initial` keeps hidden fields exactly as stored, which is the
+   * promise `HIDDEN` makes: off the screen, not reset.
+   */
+  const parsed = useMemo<AppSettings>(
+    () => ({
+      ...initial,
+      ...Object.fromEntries(
         SETTING_KEYS.map((k) => [k, Number(draft[k].trim())]),
-      ) as Record<SettingKey, number>,
-    [draft],
+      ),
+    }),
+    [draft, initial],
   );
 
   const invalid = SETTING_KEYS.filter(
     (k) => draft[k].trim() === "" || !isValidSetting(k, parsed[k]),
   );
-  const changed = !settingsEqual(initial, parsed as AppSettings);
+  const changed = !settingsEqual(initial, parsed);
 
   async function save() {
     setSaving(true);
     try {
-      await saveSettings(parsed as AppSettings);
+      await saveSettings(parsed);
       toast.success("წესები შენახულია. ცვლილება უკვე ძალაშია.");
     } catch {
       toast.error("ვერ შეინახა. სცადეთ თავიდან.");

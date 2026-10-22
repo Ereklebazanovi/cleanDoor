@@ -64,11 +64,24 @@ service cloud.firestore {
                     && request.auth.uid == uid
                     && request.resource.data.buildingId is string
                     && request.resource.data.role == 'user';
-      // Users may edit their own profile but NOT escalate their role. Admins may edit anyone.
+      // Users may edit their own name, phone and flat. Admins may edit anyone.
+      //
+      // 🚨 An ALLOW-list of fields, not "anything but the role". The old rule
+      // only checked that `role` was unchanged, so a client could rewrite their
+      // own `buildingId` straight through the REST API: move themselves out of
+      // a `forming` building into an open one and skip the waitlist that the
+      // whole density model rests on. `/api/subscription` trusts exactly that
+      // field to decide whether a client may pay, and once the client pays by
+      // card themselves that is a door into service for a building no courier
+      // walks to. Found by the Codex review of 2026-10-22 (F-04).
+      //
+      // These three are the whole of `updateMyProfile` in src/lib/users.ts;
+      // `buildingId`, `email` and `role` belong to an admin.
       allow update: if isAdmin()
                     || (isSignedIn()
                         && request.auth.uid == uid
-                        && request.resource.data.role == resource.data.role);
+                        && request.resource.data.diff(resource.data).affectedKeys()
+                             .hasOnly(['name', 'phone', 'address']));
       allow delete: if isAdmin();
     }
 

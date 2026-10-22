@@ -168,8 +168,25 @@ describe("billingStateOf", () => {
     assert.equal(billingStateOf(paidFor(-1), { now: NOW }), "past_due");
   });
 
-  test("canceled is chased like past_due, since the money did stop", () => {
-    assert.equal(billingStateOf(paidFor(5, { status: "canceled" }), { now: NOW }), "past_due");
+  // 🚪 Reversed on 2026-10-22 (Codex review, F-03). This used to assert the
+  // opposite - "chased like past_due, since the money did stop" - which
+  // contradicted the cancellation design itself: the daily run closes a leaver
+  // as `canceled` precisely so they do NOT land in the chase-for-money list,
+  // and the catalogue refuses to text them about renewing. The admin screen
+  // was the one place still treating them as a debt.
+  test("canceled is its own state, never a debt", () => {
+    assert.equal(billingStateOf(paidFor(5, { status: "canceled" }), { now: NOW }), "canceled");
+    assert.equal(isCollectable("canceled", true), false);
+  });
+
+  test("a leaver whose month ran out before the 08:00 run is already 'canceled'", () => {
+    const sub = paidFor(-1, { cancelAtPeriodEnd: true });
+    assert.equal(billingStateOf(sub, { now: NOW }), "canceled");
+  });
+
+  test("a leaver still inside the paid month is still paid", () => {
+    const sub = paidFor(20, { cancelAtPeriodEnd: true });
+    assert.equal(billingStateOf(sub, { now: NOW }), "active");
   });
 
   test("paused is its own state and never appears overdue", () => {

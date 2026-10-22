@@ -20,7 +20,7 @@ export function Wordmark({
   return (
     <Link
       href="/"
-      aria-label="Clean Door — მთავარი გვერდი"
+      aria-label="Clean Door, მთავარი გვერდი"
       className={`inline-flex flex-col leading-none outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-background ${className}`}
     >
       <span className="font-wordmark text-[1.15rem] font-semibold uppercase leading-none tracking-[0.16em]">

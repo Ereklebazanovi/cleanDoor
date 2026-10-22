@@ -58,6 +58,58 @@ const MONTHS_FROM = [
   "დეკემბრიდან",
 ] as const;
 
+/**
+ * The dative, for "on" a day: "იწურება 24 ოქტომბერს".
+ *
+ * 🗣 The code used to glue a suffix onto the nominative instead -
+ * `${formatPaidUntil(…)}-ს` - which printed "24 ოქტომბერი-ს" to clients. Found
+ * by the Codex review of 2026-10-22 (F-07). Same principle as `MONTHS_FROM`:
+ * twelve literal words, not a declension rule.
+ */
+const MONTHS_ON = [
+  "იანვარს",
+  "თებერვალს",
+  "მარტს",
+  "აპრილს",
+  "მაისს",
+  "ივნისს",
+  "ივლისს",
+  "აგვისტოს",
+  "სექტემბერს",
+  "ოქტომბერს",
+  "ნოემბერს",
+  "დეკემბერს",
+] as const;
+
+/**
+ * The terminative, for "until" a day: "აქტიურია 20 ნოემბრამდე", the usual way
+ * to say a thing is valid THROUGH that day. It replaces a glued `-მდე` that
+ * printed "ნოემბერი-მდე" (F-07).
+ */
+const MONTHS_UNTIL = [
+  "იანვრამდე",
+  "თებერვლამდე",
+  "მარტამდე",
+  "აპრილამდე",
+  "მაისამდე",
+  "ივნისამდე",
+  "ივლისამდე",
+  "აგვისტომდე",
+  "სექტემბრამდე",
+  "ოქტომბრამდე",
+  "ნოემბრამდე",
+  "დეკემბრამდე",
+] as const;
+
+/** Which form of the month a sentence needs. Each is a list above. */
+export type MonthCase = "nominative" | "on" | "until";
+
+const MONTHS_BY_CASE: Record<MonthCase, readonly string[]> = {
+  nominative: MONTHS,
+  on: MONTHS_ON,
+  until: MONTHS_UNTIL,
+};
+
 const MONTHS_SHORT = [
   "იან",
   "თებ",
@@ -196,10 +248,16 @@ export function tbilisiMidnightISO(dayKey: string, addDays = 0): string {
   ).toISOString();
 }
 
-/** "7 სექტემბერი" from a day key, read as that calendar day and no other. */
-export function formatGeorgianDayKey(dayKey: string): string {
+/**
+ * "7 სექტემბერი" from a day key, read as that calendar day and no other.
+ * `form` picks the case the sentence needs: "7 სექტემბერს", "7 სექტემბრამდე".
+ */
+export function formatGeorgianDayKey(
+  dayKey: string,
+  form: MonthCase = "nominative",
+): string {
   const [, m, d] = dayKey.split("-").map(Number);
-  return `${d} ${MONTHS[m - 1]}`;
+  return `${d} ${MONTHS_BY_CASE[form][m - 1]}`;
 }
 
 /** "7 სექტემბრიდან" from a day key — when something begins. */

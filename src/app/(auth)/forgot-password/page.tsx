@@ -32,17 +32,25 @@ export default function ForgotPasswordPage() {
       // Success regardless of whether the address exists (enumeration guard).
       setSent(true);
     } catch (err) {
-      // Only hard input errors are worth surfacing. Everything else (including
-      // "user not found") resolves to the same reassuring confirmation.
-      if (err instanceof FirebaseError && err.code === "auth/invalid-email") {
+      const code = err instanceof FirebaseError ? err.code : null;
+      if (code === "auth/user-not-found") {
+        // The enumeration guard, and the ONLY failure that is dressed up as
+        // success: whether an address has an account is not something this
+        // page may reveal to whoever typed it.
+        setSent(true);
+      } else if (code === "auth/invalid-email") {
         setError("ელ. ფოსტის ფორმატი არასწორია.");
-      } else if (
-        err instanceof FirebaseError &&
-        err.code === "auth/too-many-requests"
-      ) {
+      } else if (code === "auth/too-many-requests") {
         setError("ბევრი მცდელობა იყო. სცადეთ ცოტა ხანში.");
       } else {
-        setSent(true);
+        // 📶 Anything else means the request never did its job: no signal,
+        // a blocked network, the service down. This used to show the same
+        // "check your inbox" as a real send, so somebody in a lift with no
+        // signal was told a link was on its way and waited for an email that
+        // nobody had asked to send. Found by the Codex review of 2026-10-22
+        // (F-06). Saying so costs the enumeration guard nothing: it reveals a
+        // failed request, not whether an account exists.
+        setError("მოთხოვნა ვერ გაიგზავნა. შეამოწმეთ ინტერნეტი და სცადეთ თავიდან.");
       }
     } finally {
       setSubmitting(false);

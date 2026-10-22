@@ -21,6 +21,7 @@ import {
   formatGeorgianDayKey,
   tbilisiDayKey,
   tbilisiMidnightISO,
+  type MonthCase,
 } from "@/lib/date";
 import { DEFAULT_SETTINGS } from "@/lib/settings";
 import type { Subscription, SubscriptionStatus } from "@/types";
@@ -221,7 +222,11 @@ export function resumedPaidUntil(
  * this right for the legacy documents too, whose `paidUntil` carries the hour
  * of a click instead of a midnight.
  */
-export function formatPaidUntil(iso: string): string {
+export function formatPaidUntil(
+  iso: string,
+  /** "on" → "24 ოქტომბერს", "until" → "24 ოქტომბრამდე". Never glue a suffix. */
+  form: MonthCase = "nominative",
+): string {
   const lastInstant = new Date(new Date(iso).getTime() - 1);
-  return formatGeorgianDayKey(tbilisiDayKey(lastInstant));
+  return formatGeorgianDayKey(tbilisiDayKey(lastInstant), form);
 }

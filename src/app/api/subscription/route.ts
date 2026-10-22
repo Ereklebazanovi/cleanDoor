@@ -87,6 +87,12 @@ export async function POST(request: Request) {
   const body = (await request.json().catch(() => ({}))) as {
     action?: Action;
     uid?: string;
+    /**
+     * `lastPaymentAt` as the caller SAW it when they decided to pay, `null`
+     * for "there was none". Optional; see the `stale` check in the payment
+     * branch for why the admin screens always send it.
+     */
+    expectLastPaymentAt?: string | null;
   };
   const action = body.action;
   if (!action || !ACTIONS.includes(action)) {
@@ -217,6 +223,23 @@ export async function POST(request: Request) {
           );
         }
 
+        // 👥 Somebody else already recorded a payment since this one was
+        // decided on. Refused, not repeated.
+        //
+        // Two admins with the panel open, one bank transfer: both see the
+        // client as unpaid, both confirm, and the client got SIXTY days for
+        // thirty. Reproduced in the Codex review (paidMonths 4 → 6). The same
+        // shape covers a retry after a timeout whose first attempt had in fact
+        // gone through. The server cannot know whether two payments are the
+        // same money; it CAN know the screen was out of date, and then the
+        // honest answer is to stop and make a person look.
+        if (
+          body.expectLastPaymentAt !== undefined &&
+          (current?.lastPaymentAt ?? null) !== body.expectLastPaymentAt
+        ) {
+          return NextResponse.json({ error: "stale" }, { status: 409 });
+        }
+
         // The waitlist gate, enforced server-side. The portal already hides the
         // CTA for a building that is `forming` or not yet created, but that is
         // a UI courtesy: this endpoint is reachable directly, and billing state
@@ -265,12 +288,33 @@ export async function POST(request: Request) {
         // A renewal made while the month is still running restarts nothing, so
         // it keeps whatever start date it already had and says nothing about
         // one. See the founders' instruction of 2026-09-06.
-        const restarting = !current || !isPaidUp(current, now);
+        //
+        // ⏸ A PAUSED client is a restart too: nobody has been walking to their
+        // door either. And their payment is a resume and a payment in one act,
+        // in that order. The pause is credited FIRST, exactly as `resume` would
+        // credit it, and the new month is stacked on top of that.
+        //
+        // This used to read the stored `paidUntil` as if the pause had never
+        // happened, add thirty days to it, and then delete `pausedAt` below -
+        // the one field the credit could have been computed from. A client six
+        // days into a holiday paid for a month and silently lost six days they
+        // had already paid for, against the founders' rule that a pause costs
+        // nothing. Found by the Codex review of 2026-10-22 (F-02).
+        const paused = current?.status === "paused";
+        const balance: Subscription | null =
+          current && paused
+            ? { ...current, paidUntil: resumedPaidUntil(current, now) }
+            : current;
+        const restarting = !current || paused || !isPaidUp(current, now);
         // What THIS payment starts, if anything...
         const starting = restarting ? serviceStartsOn(now) : undefined;
         // ...and the start date the subscription carries afterwards, which for
         // a plain renewal is the one it already had.
         const startsOn = starting ?? current?.startsOn;
+        // Days still owed to the client, pause credit included. When there are
+        // any, the new month goes on the end of them; when there are none, it
+        // is thirty days from the first visit.
+        const stillOwed = !!balance && isPaidUp(balance, now);
 
         // 💳 The payment itself is still a MOCK: no card is charged. Everything
         // around it (the ledger, the expiry date, the gate) is real, so wiring
@@ -280,11 +324,11 @@ export async function POST(request: Request) {
           tbcRecurringId: current?.tbcRecurringId ?? "mock",
           planId: current?.planId ?? PLAN_ID,
           paidMonths: (current?.paidMonths ?? 0) + 1,
-          // Thirty days from the first day of service when the service is
-          // starting, and from the end of the running month when it is not.
-          paidUntil: starting
-            ? paidUntilFromStart(starting)
-            : nextPaidUntil(current, now),
+          // Thirty days on the end of whatever is still owed, and thirty days
+          // from the first day of service when nothing is.
+          paidUntil: stillOwed
+            ? nextPaidUntil(balance, now)
+            : paidUntilFromStart(starting ?? serviceStartsOn(now)),
           lastPaymentAt: nowISO,
           // Firestore rejects an explicit `undefined`, and a legacy renewal
           // that never had a start date must not acquire an empty one.
@@ -389,6 +433,13 @@ export async function POST(request: Request) {
           // Spread conditionally: an explicit `undefined` is a value Firestore
           // rejects outright, unlike an absent key.
           ...(paidUntil ? { paidUntil } : {}),
+          // 🗓 Back TOMORROW, which is what the `resumed` notice tells them.
+          // Without the date, the courier's safety net (`ensureTodayPickups`
+          // on opening /staff) put a client who resumed at half past nine on
+          // TODAY's route: a door with nothing left at it, a failed visit, and
+          // a "today's visit failed" text to somebody who was told we would
+          // come tomorrow. The same rule as a payment that restarts service.
+          ...(paidUp ? { startsOn: serviceStartsOn(now) } : {}),
         };
         delete next.pausedAt;
         write = { ...next, pausedAt: FieldValue.delete() };
@@ -396,7 +447,41 @@ export async function POST(request: Request) {
       }
     }
 
-    await ref.set(write, { merge: true });
+    // 🔒 Written only if the document is still exactly the one read above.
+    //
+    // The `stale` check catches two PEOPLE racing; this catches two REQUESTS
+    // racing inside the same few milliseconds, which a check-then-write cannot.
+    // Both requests would otherwise read the same state, both pass every guard,
+    // and the second would overwrite the first with a month computed from data
+    // that was no longer true.
+    //
+    // `update` rather than the merging `set` this used to be, and not only for
+    // the precondition: a merge DEEP-merges nested maps, so the previous
+    // `previousBilling.doc` left its fields behind inside the new one, and an
+    // undo could restore a field (a `pausedAt`, say) the subscription no longer
+    // had. `update` replaces each top-level field whole.
+    try {
+      if (snap.exists && snap.updateTime) {
+        await ref.update(write, { lastUpdateTime: snap.updateTime });
+      } else {
+        // No document: only a first `subscribe` reaches this. `create` fails if
+        // one appeared in the meantime, the same guard for that case. It cannot
+        // carry delete sentinels, and a new document has nothing to delete.
+        await ref.create(
+          Object.fromEntries(
+            Object.entries(write).filter(([, v]) => !(v instanceof FieldValue)),
+          ),
+        );
+      }
+    } catch (e) {
+      // FAILED_PRECONDITION (9) and ALREADY_EXISTS (6): somebody got there
+      // first. Anything else is a real failure and falls through to the 500.
+      const code = (e as { code?: number }).code;
+      if (code === 9 || code === 6) {
+        return NextResponse.json({ error: "conflict" }, { status: 409 });
+      }
+      throw e;
+    }
   } catch (e) {
     // Surface the real reason instead of a bare 500 / "action_failed".
     return NextResponse.json(

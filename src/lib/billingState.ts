@@ -27,6 +27,8 @@ export type BillingState =
   | "expiring"
   | "paused"
   | "none"
+  /** Asked to leave, and the paid month has run out. Owes nothing. */
+  | "canceled"
   | "active";
 
 export const BILLING_STATE: Record<
@@ -63,12 +65,19 @@ export const BILLING_STATE: Record<
     badge: "bg-muted text-muted-foreground",
     priority: 3,
   },
+  // Below the people who never started: a client who left is not a lead to
+  // chase today, and they are certainly not a debt.
+  canceled: {
+    label: "გაუქმებული",
+    badge: "bg-muted text-muted-foreground",
+    priority: 4,
+  },
   active: {
     // Not "აქტიური": that describes a row in a database. What an admin wants
     // to know about this person is that their money is in.
     label: "გადახდილი",
     badge: "bg-emerald-500/15 text-emerald-700",
-    priority: 4,
+    priority: 5,
   },
 };
 
@@ -78,6 +87,7 @@ export const BILLING_ORDER: BillingState[] = [
   "expiring",
   "paused",
   "none",
+  "canceled",
   "active",
 ];
 
@@ -104,7 +114,23 @@ export function billingStateOf(
   if (!sub) return "none";
   const status = effectiveStatus(sub, now);
   if (status === "paused") return "paused";
-  if (status === "past_due" || status === "canceled") return "past_due";
+  // 🚪 Somebody who LEFT is not somebody who owes us. Both used to come out of
+  // here as `past_due`, so a client who cancelled sat in the red overdue
+  // count at /admin/money with "N დღეა ვადაგასული" against their name, inviting
+  // an admin to chase money from a person who had said goodbye - while the
+  // database said `canceled` all along. Found by the Codex review of
+  // 2026-10-22 (F-03).
+  //
+  // `cancelAtPeriodEnd` covers the hours between the month running out and the
+  // 08:00 run writing `canceled`: the same person, the same answer, whichever
+  // side of that run the admin happens to look.
+  if (
+    status === "canceled" ||
+    (status === "past_due" && sub.cancelAtPeriodEnd === true)
+  ) {
+    return "canceled";
+  }
+  if (status === "past_due") return "past_due";
   const left = daysLeft(sub, now);
   if (left !== null && left <= noticeDays) return "expiring";
   return "active";

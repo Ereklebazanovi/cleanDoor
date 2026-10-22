@@ -45,6 +45,29 @@ export async function getBuilding(id: string): Promise<BuildingWithId | null> {
   return snap.exists() ? { id: snap.id, ...(snap.data() as Building) } : null;
 }
 
+/**
+ * Live view of ONE building, `null` when the document does not exist.
+ *
+ * For the client's own building in /portal, where the moment it matters most
+ * is the moment it changes: an admin opens it, the neighbours are texted, and
+ * a client who already had the page open must see the payment option appear
+ * rather than "კორპუსი ჯერ არ გახსნილა" until they think to reload.
+ */
+export function subscribeBuilding(
+  id: string,
+  onChange: (building: BuildingWithId | null) => void,
+  onError?: (error: Error) => void,
+): () => void {
+  return onSnapshot(
+    doc(db, "buildings", id),
+    (snap) =>
+      onChange(
+        snap.exists() ? { id: snap.id, ...(snap.data() as Building) } : null,
+      ),
+    (error) => onError?.(error),
+  );
+}
+
 /** Live subscription (used by the admin list). Returns an unsubscribe fn. */
 export function subscribeBuildings(
   onChange: (buildings: BuildingWithId[]) => void,

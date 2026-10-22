@@ -268,6 +268,9 @@ function Money() {
       const updated = await runSubscriptionAction(
         row.sub ? "renew" : "subscribe",
         row.user.uid,
+        // `row` is the object the dialog was opened with, so this is what the
+        // admin saw when they decided - not whatever the live list holds now.
+        { expectLastPaymentAt: row.sub?.lastPaymentAt ?? null },
       );
       toast.success(
         updated.paidUntil
@@ -428,7 +431,12 @@ function Money() {
                       next morning whenever they are not already running, and
                       an admin who does not know that will answer a phone call
                       about it wrongly. */}
-                  {!target.sub || target.left === null || target.left <= 0 ? (
+                  {/* A paused client restarts too: their visits are not
+                      running, and the payment brings them back tomorrow. */}
+                  {!target.sub ||
+                  target.sub.status === "paused" ||
+                  target.left === null ||
+                  target.left <= 0 ? (
                     <>
                       {" "}და მომსახურება{" "}
                       {formatGeorgianDayKeyFrom(serviceStartsOn())} ჩაირთვება.
@@ -437,8 +445,8 @@ function Money() {
                   ) : (
                     <>{" "}და გაეგზავნება SMS.</>
                   )}{" "}
-                  დარწმუნდით, რომ თანხა ნამდვილად შემოვიდა: მოქმედება უკან არ
-                  ბრუნდება.
+                  დარწმუნდით, რომ თანხა ნამდვილად შემოვიდა. შეცდომის
+                  შემთხვევაში ბოლო ჩანაწერი აბონენტის გვერდიდან გააუქმეთ.
                 </>
               )}
             </AlertDialogDescription>
@@ -500,7 +508,9 @@ function MoneyRow({
         ? `დარჩა ${left} დღე`
         : state === "paused"
           ? "პაუზაზეა"
-          : sub?.paidUntil
+          : state === "canceled"
+            ? "გამოწერა გაუქმდა"
+            : sub?.paidUntil
             ? `ვადა ${formatPaidUntil(sub.paidUntil)}`
             : "გადახდა არ დაფიქსირებულა";
 

@@ -72,6 +72,18 @@ export type SubscriptionAction =
 export async function runSubscriptionAction(
   action: SubscriptionAction,
   uid?: string,
+  {
+    expectLastPaymentAt,
+  }: {
+    /**
+     * 💳 For a payment: the `lastPaymentAt` the admin was LOOKING AT when they
+     * decided to record it (`null` if there was none). Capture it when the
+     * confirmation opens, not when it is clicked, so that a payment somebody
+     * else records in between is refused instead of doubled. See the `stale`
+     * check in `/api/subscription`.
+     */
+    expectLastPaymentAt?: string | null;
+  } = {},
 ): Promise<Subscription> {
   const user = auth.currentUser;
   if (!user) throw new Error("არ ხართ ავტორიზებული.");
@@ -83,7 +95,11 @@ export async function runSubscriptionAction(
       "Content-Type": "application/json",
       Authorization: `Bearer ${token}`,
     },
-    body: JSON.stringify(uid ? { action, uid } : { action }),
+    body: JSON.stringify({
+      action,
+      ...(uid ? { uid } : {}),
+      ...(expectLastPaymentAt !== undefined ? { expectLastPaymentAt } : {}),
+    }),
   });
 
   if (!res.ok) {
@@ -91,6 +107,15 @@ export async function runSubscriptionAction(
       error?: string;
       detail?: string;
     };
+    // The two answers a second admin, a double submit or a retried request
+    // gets. Translated because they are not faults: the system refused to
+    // give a month away twice, and the admin needs to know to look, not to
+    // try again blindly.
+    if (data.error === "stale" || data.error === "conflict") {
+      throw new Error(
+        "ამ აბონენტის გამოწერა ახლახან შეიცვალა, შესაძლოა გადახდა უკვე ჩაიწერა. გადაამოწმეთ და საჭიროების შემთხვევაში თავიდან სცადეთ.",
+      );
+    }
     throw new Error(data.detail ?? data.error ?? "action_failed");
   }
 

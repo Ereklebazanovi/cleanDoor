@@ -31,7 +31,12 @@ import {
   formatPaidUntil,
   planLabel,
 } from "@/lib/billing";
-import { formatGeorgianDate, formatTbilisiTime } from "@/lib/date";
+import {
+  formatGeorgianDate,
+  formatGeorgianDayKey,
+  formatTbilisiTime,
+  tbilisiDayKey,
+} from "@/lib/date";
 import { subscribeMyPickups, FAIL_REASON_LABEL, type PickupWithId } from "@/lib/pickups";
 import {
   getBuildings,
@@ -91,6 +96,12 @@ function UserDetail() {
   /** The address they typed at registration, when their building was missing. */
   const [request, setRequest] = useState<LeadWithId | null>(null);
   const [renewing, setRenewing] = useState(false);
+  /**
+   * 💳 `lastPaymentAt` at the moment the payment dialog OPENED: what the admin
+   * was looking at when they decided. Sent with the payment so that one
+   * recorded by somebody else in the meantime is refused, not doubled.
+   */
+  const [seenPaymentAt, setSeenPaymentAt] = useState<string | null>(null);
   const [reversing, setReversing] = useState(false);
   const [linking, setLinking] = useState(false);
 
@@ -187,6 +198,7 @@ function UserDetail() {
       const updated = await runSubscriptionAction(
         sub ? "renew" : "subscribe",
         uid,
+        { expectLastPaymentAt: seenPaymentAt },
       );
       toast.success(
         updated.paidUntil
@@ -429,10 +441,15 @@ function UserDetail() {
             {user.role === "user" && (
               <div className="mt-4 flex flex-wrap items-center gap-3 border-t pt-4">
                 {/* Confirmed, not one-tap. This button grants a month of paid
-                    service and nothing undoes it: money never comes back, so a
-                    misplaced tap is a month given away with no way to reverse
-                    it. Who pressed it is recorded on the subscription. */}
-                <AlertDialog>
+                    service and texts the client a receipt. The month itself
+                    can be taken back once with "ბოლო გადახდის გაუქმება"
+                    below, but the SMS cannot. Who pressed it is recorded on
+                    the subscription. */}
+                <AlertDialog
+                  onOpenChange={(open) => {
+                    if (open) setSeenPaymentAt(sub?.lastPaymentAt ?? null);
+                  }}
+                >
                   <AlertDialogTrigger
                     render={
                       /* 💳 Off unless the client is actually servable.
@@ -474,7 +491,8 @@ function UserDetail() {
                       <AlertDialogDescription>
                         „{user.name}“-ს დაემატება {CYCLE_DAYS} დღე
                         {sub?.paidUntil ? " დარჩენილ დღეებზე" : ""}. დარწმუნდით,
-                        რომ თანხა ნამდვილად შემოვიდა. მოქმედება უკან არ ბრუნდება.
+                        რომ თანხა ნამდვილად შემოვიდა. შეცდომის შემთხვევაში აქვე
+                        გამოიყენეთ „ბოლო გადახდის გაუქმება“.
                       </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
@@ -510,7 +528,7 @@ function UserDetail() {
                         </AlertDialogTitle>
                         <AlertDialogDescription>
                           „{user.name}“-ის გამოწერა დაბრუნდება იმ
-                          მდგომარეობაში, რაც {formatGeorgianDate(sub.previousBilling.at)}-ს
+                          მდგომარეობაში, რაც {formatGeorgianDayKey(tbilisiDayKey(sub.previousBilling.at), "on")}
                           გადახდის ჩაწერამდე იყო.
                           {sub.previousBilling.existed
                             ? " ვადა და გადახდილი თვეები დაბრუნდება."

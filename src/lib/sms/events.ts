@@ -171,7 +171,7 @@ export function buildEvent(e: EventInput): BuiltEvent {
         // The visits moved to 10:00-12:00; this went on saying otherwise to
         // the one person who would notice, on the message that asks them for
         // money.
-        inApp: `გამოწერის ვადა იწურება ${formatPaidUntil(e.paidUntil)}-ს. განაახლეთ, რომ ვიზიტები არ შეწყდეს.`,
+        inApp: `გამოწერის ვადა იწურება ${formatPaidUntil(e.paidUntil, "on")}. განაახლეთ, რომ ვიზიტები არ შეწყდეს.`,
         // A nudge, not a fact about their account, so it does not force its way
         // through a block the subscriber chose to set.
         sms: `გამოწერის ვადა ${e.days} დღეში იწურება. განახლება: ${PORTAL}`,
@@ -236,7 +236,7 @@ export function buildEvent(e: EventInput): BuiltEvent {
         type: "subscription",
         inApp: e.startsOn
           ? `თვე განახლდა ✅ ვიზიტები ${formatGeorgianDayKeyFrom(e.startsOn)} განახლდება. ვადა: ${formatPaidUntil(e.paidUntil)}.`
-          : `თვე განახლდა ✅ სერვისი აქტიურია ${formatPaidUntil(e.paidUntil)}-მდე.`,
+          : `თვე განახლდა ✅ სერვისი აქტიურია ${formatPaidUntil(e.paidUntil, "until")}.`,
         // 📌 "ვადა: 28 სექტემბერი" and not "28 სექტემბრამდე" on purpose: the
         // stored month names are nominative, and a colon takes them unchanged.
         // Declining them in code would be a grammar engine nobody asked for.
@@ -303,7 +303,7 @@ export function buildEvent(e: EventInput): BuiltEvent {
       return {
         code: "can",
         type: "subscription",
-        inApp: `გამოწერა აღარ განახლდება. ვიზიტები ${formatPaidUntil(e.paidUntil)}-მდე ჩვეულებრივ გაგრძელდება.`,
+        inApp: `გამოწერა აღარ განახლდება. ვიზიტები ${formatPaidUntil(e.paidUntil, "until")} ჩვეულებრივ გაგრძელდება.`,
         sms: null,
         key: `can_${e.uid}_${e.paidUntil}`,
       };

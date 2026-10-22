@@ -280,6 +280,37 @@ describe("roles: a client cannot promote itself", () => {
     );
   });
 
+  // 🚨 F-04 (Codex review, 2026-10-22). The building decides whether a client
+  // may pay at all; a client choosing their own would walk past the waitlist.
+  // ALICE lives in `b_live` (see `userDoc`), so the target must be a DIFFERENT
+  // building: writing the value she already has changes nothing and is allowed.
+  test("a user cannot move themselves to another building", async () => {
+    await assertFails(
+      updateDoc(doc(as(ALICE), "users", ALICE), { buildingId: "b_elsewhere" }),
+    );
+  });
+
+  test("a user cannot change their own email on the profile", async () => {
+    await assertFails(
+      updateDoc(doc(as(ALICE), "users", ALICE), { email: "other@example.com" }),
+    );
+  });
+
+  test("a user cannot slip a building change in with a name change", async () => {
+    await assertFails(
+      updateDoc(doc(as(ALICE), "users", ALICE), {
+        name: "ახალი სახელი",
+        buildingId: "b_elsewhere",
+      }),
+    );
+  });
+
+  test("an admin moves a client to another building", async () => {
+    await assertSucceeds(
+      updateDoc(doc(as(ADMIN), "users", ALICE), { buildingId: "b_elsewhere" }),
+    );
+  });
+
   test("an admin changes somebody's role", async () => {
     await assertSucceeds(
       updateDoc(doc(as(ADMIN), "users", ALICE), { role: "courier" }),
