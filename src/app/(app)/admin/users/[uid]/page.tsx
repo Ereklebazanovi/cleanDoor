@@ -402,12 +402,29 @@ function UserDetail() {
                 <dd>
                   {sub.lastPaymentAt ? formatPaidUntil(sub.lastPaymentAt) : "-"}
                 </dd>
+                {/* 💳 How the LAST month arrived, from `lastPaymentVia`.
+                    This read `tbcRecurringId` and called everything that was
+                    not a mock "ბარათი მიბმულია, ავტომატური განახლება", which
+                    nothing in the product does: card payments are one month
+                    at a time, no card is stored. Documents from before card
+                    payments have no `lastPaymentVia` and were all recorded by
+                    hand or rehearsed. */}
                 <dt className="text-muted-foreground">გადახდა</dt>
                 <dd>
-                  {sub.tbcRecurringId.includes("mock") ||
-                  sub.tbcRecurringId.includes("seed")
-                    ? "ხელით დაფიქსირება (TBC ინტეგრაცია მოლოდინშია)"
-                    : "ბარათი მიბმულია, ავტომატური განახლება"}
+                  {sub.lastPaymentVia === "card" ? (
+                    <>
+                      ბარათით (Flitt)
+                      {sub.lastPaymentRef && (
+                        <span className="ml-2 font-mono text-xs text-muted-foreground">
+                          {sub.lastPaymentRef}
+                        </span>
+                      )}
+                    </>
+                  ) : sub.lastPaymentVia === "mock" ? (
+                    "ტესტური გადახდა"
+                  ) : (
+                    "ხელით დაფიქსირება"
+                  )}
                 </dd>
               </dl>
             ) : (

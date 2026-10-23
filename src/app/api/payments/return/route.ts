@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAdmin } from "@/lib/firebaseAdmin";
+import type { ReturnOutcome } from "@/lib/paymentCopy";
 import { fetchFlittOrderStatus, flittConfig } from "@/lib/server/flitt";
 import { isOrderId } from "@/lib/server/paymentLedger";
 import { settleFlittReport, type Settlement } from "@/lib/server/settlePayment";
@@ -29,7 +30,7 @@ export const dynamic = "force-dynamic";
  */
 async function handle(request: Request): Promise<Response> {
   const url = new URL(request.url);
-  const to = (outcome: string) =>
+  const to = (outcome: ReturnOutcome) =>
     NextResponse.redirect(new URL(`/portal?payment=${outcome}`, url.origin), 303);
 
   const orderId = url.searchParams.get("order");
@@ -60,10 +61,13 @@ async function handle(request: Request): Promise<Response> {
   return to(OUTCOME[decision.kind === "final" ? decision.state : decision.kind]);
 }
 
-/** What the portal is told, by what the report turned out to mean. */
+/**
+ * What the portal is told, by what the report turned out to mean. The words
+ * the client then reads are in `@/lib/paymentCopy`.
+ */
 const OUTCOME: Record<
   Exclude<Settlement["kind"], "final"> | "declined" | "expired",
-  string
+  ReturnOutcome
 > = {
   apply: "paid",
   already_paid: "paid",

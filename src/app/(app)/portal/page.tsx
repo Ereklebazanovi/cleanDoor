@@ -21,8 +21,11 @@ import {
   type BuildingWithId,
 } from "@/lib/buildings";
 import {
+  getCardPayments,
+  startCardPayment,
   subscribeSubscription,
   runSubscriptionAction,
+  type CardPayments,
   type SubscriptionAction,
 } from "@/lib/subscriptions";
 import {
@@ -30,8 +33,10 @@ import {
   effectiveStatus,
   formatPaidUntil,
   MONTHLY_PRICE_GEL,
+  resumedPaidUntil,
 } from "@/lib/billing";
 import { isMockPayments } from "@/lib/payments";
+import { isReturnOutcome, PAY_COPY, RETURN_COPY } from "@/lib/paymentCopy";
 import { useSettings } from "@/context/SettingsContext";
 import {
   formatGeorgianDate,
@@ -127,6 +132,33 @@ function Portal() {
 
   /** 🧪 Build-time flag: is the rehearsal payment button in this build at all? */
   const mockPayments = isMockPayments();
+
+  /** 💳 Card payments here, asked once; `null` until the answer is in. */
+  const [card, setCard] = useState<CardPayments | null>(null);
+  /** On its way to Flitt's payment page. Never reset on success: we leave. */
+  const [paying, setPaying] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    getCardPayments().then((c) => active && setCard(c));
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // 💳 Back from Flitt's payment page: `/portal?payment=paid` and the like,
+  // set by `/api/payments/return` from what Flitt itself reported. Said once,
+  // then taken off the address, so a refresh does not say it again. The month
+  // itself arrives through the subscription listener, not through this word.
+  useEffect(() => {
+    const outcome = new URLSearchParams(window.location.search).get("payment");
+    if (!isReturnOutcome(outcome)) return;
+    const { tone, text } = RETURN_COPY[outcome];
+    const show =
+      tone === "success" ? toast.success : tone === "error" ? toast.error : toast.info;
+    show(text, { duration: 10_000 });
+    window.history.replaceState(null, "", window.location.pathname);
+  }, []);
 
   useEffect(() => {
     if (!firebaseUser) return;
@@ -246,6 +278,41 @@ function Portal() {
     }
   }
 
+  async function payByCard() {
+    setPaying(true);
+    try {
+      window.location.assign(await startCardPayment());
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : PAY_COPY.checkoutFailed);
+      setPaying(false);
+    }
+  }
+
+  /**
+   * 💳 The card button. On Flitt's test merchant it says so in its own label
+   * and wears the dashed outline of the old rehearsal button: a test payment
+   * that looks like a real one is how a screenshot ends up read as a receipt.
+   */
+  function payButton(first: boolean, className = "") {
+    const sandbox = card?.sandbox === true;
+    return (
+      <Button
+        variant={sandbox ? "outline" : "default"}
+        className={`h-11 ${sandbox ? "border-dashed" : ""} ${className}`}
+        disabled={paying}
+        onClick={payByCard}
+      >
+        {paying
+          ? "…"
+          : sandbox
+            ? PAY_COPY.sandbox
+            : first
+              ? PAY_COPY.payFirst
+              : PAY_COPY.renew}
+      </Button>
+    );
+  }
+
   async function act(action: SubscriptionAction) {
     setBusy(true);
     setError(null);
@@ -336,6 +403,31 @@ function Portal() {
 
   const waitlisted = !buildingLive && !(subStatus === "active");
 
+  /**
+   * 💳 Is a card payment the next thing this client needs?
+   *
+   * When the month is ending or has ended, when they left and may come back,
+   * and when they are paused with little paid time left. The pause case asks
+   * about the CREDITED balance: a client paused with twenty days owed must not
+   * be nudged to buy a month they do not need yet, while one whose month ran
+   * out before the pause will be overdue the moment they resume.
+   *
+   * Only for an open building: the server refuses a payment for any other,
+   * and a button that can only fail is worse than none.
+   */
+  const cardOn = card?.enabled === true;
+  const owedLeft =
+    sub && subStatus === "paused"
+      ? daysLeft({ ...sub, paidUntil: resumedPaidUntil(sub) })
+      : left;
+  const renewDue =
+    cardOn &&
+    buildingLive &&
+    (endingSoon ||
+      subStatus === "past_due" ||
+      subStatus === "canceled" ||
+      (subStatus === "paused" &&
+        (owedLeft === null || owedLeft <= renewalNoticeDays)));
 
   // Social proof: once we know the user is on a waitlist, fetch how many
   // neighbours have registered to the same building (server-computed, since
@@ -455,12 +547,17 @@ function Portal() {
                 ? `სერვისი აქტიური იყო ${formatPaidUntil(sub.paidUntil, "until")}. განაახლეთ თვე და ვიზიტები მომდევნო დღიდან გაგრძელდება.`
                 : "განაახლეთ თვე და ვიზიტები მომდევნო დღიდან გაგრძელდება."}
             </p>
-            {/* ⏳ No self-service renewal while nothing can charge a card.
-                The button granted a free month; see the note in
-                /api/subscription. It returns when TBC does. */}
-            <p className="mt-4 text-sm text-muted-foreground">
-              განახლებისთვის დაგვიკავშირდით. ბარათით გადახდა მალე ჩაირთვება.
-            </p>
+            {/* 💳 The renewal is a card payment where cards are on. Where they
+                are not (no keys yet), the old line stays: a renewal button
+                that granted a month without charging was removed on purpose,
+                see the note in /api/subscription. */}
+            {card === null ? null : renewDue ? (
+              payButton(false, "mt-4 w-full")
+            ) : (
+              <p className="mt-4 text-sm text-muted-foreground">
+                განახლებისთვის დაგვიკავშირდით. ბარათით გადახდა მალე ჩაირთვება.
+              </p>
+            )}
           </div>
         ) : waitlisted ? (
           /* მოლოდინის სია: კორპუსი ჯერ არ გახსნილა */
@@ -598,6 +695,10 @@ function Portal() {
                 </p>
               )}
 
+              {/* 💳 Expired is left out: the status card at the top already
+                  carries the button, and two of them read as two payments. */}
+              {renewDue && subStatus !== "past_due" && payButton(false)}
+
 
 
               {/* Bags: a button, not a balance.
@@ -681,38 +782,47 @@ function Portal() {
               გააქტიურებისთანავე შეტყობინებას მიიღებთ.
             </div>
           ) : (
-            /* ⏳ Early Access: the building is open but the bank is not.
-               This said "გამოწერის დაწყება" and did exactly that, for free.
-               Saying so plainly is better than a button that lies, and the
-               person is already on a list somebody is working through. */
-            <div className="grid gap-2">
-              <div className="rounded-md bg-primary/10 px-3 py-2.5 text-sm text-foreground">
-                თქვენი კორპუსი გაიხსნა. ბარათით გადახდა მალე ჩაირთვება და
-                შეტყობინებას მიიღებთ.
+            /* 💳 The building is open: the first month, by card.
+               Where cards are not on yet (no keys), the old Early Access line
+               stays. It once said "გამოწერის დაწყება" and did exactly that,
+               for free; saying plainly that payment is coming is better than
+               a button that lies.
+
+               Held back until we know which of the two is true, so the client
+               does not read "coming soon" for a moment and then a price. */
+            card === null ? (
+              <Skeleton className="h-24 w-full" />
+            ) : (
+              <div className="grid gap-2">
+                <div className="rounded-md bg-primary/10 px-3 py-2.5 text-sm text-foreground">
+                  {cardOn
+                    ? PAY_COPY.firstMonthIntro
+                    : "თქვენი კორპუსი გაიხსნა. ბარათით გადახდა მალე ჩაირთვება და შეტყობინებას მიიღებთ."}
+                </div>
+                {cardOn && payButton(true)}
+                {/* 🧪 The card payment, rehearsed without a card processor.
+
+                    Present ONLY in a build made with NEXT_PUBLIC_PAYMENTS_MODE=mock,
+                    which production is not (see `@/lib/payments`), and only where
+                    the real card flow is off: with Flitt's sandbox keys present
+                    the button above already rehearses the real thing, and two
+                    "ტესტური გადახდა" buttons would be a guess for the tester.
+
+                    Labelled as a rehearsal in the button itself and not only in a
+                    comment. A fake payment that looks like a real one is how a
+                    screenshot of a test ends up being read as a receipt. */}
+                {mockPayments && !cardOn && (
+                  <Button
+                    variant="outline"
+                    className="h-11 border-dashed"
+                    disabled={busy}
+                    onClick={() => act("subscribe")}
+                  >
+                    {busy ? "…" : `ტესტური გადახდა (${MONTHLY_PRICE_GEL} ₾)`}
+                  </Button>
+                )}
               </div>
-              {/* 🧪 The card payment, rehearsed.
-
-                  Present ONLY in a build made with NEXT_PUBLIC_PAYMENTS_MODE=mock,
-                  which production is not (see `@/lib/payments`). It is the same
-                  button TBC will replace, wired to the same endpoint, so what
-                  gets tested is the real flow: a month is granted, the SMS goes
-                  out with a real start date, and the courier's route grows by
-                  one door tomorrow morning.
-
-                  Labelled as a rehearsal in the button itself and not only in a
-                  comment. A fake payment that looks like a real one is how a
-                  screenshot of a test ends up being read as a receipt. */}
-              {mockPayments && (
-                <Button
-                  variant="outline"
-                  className="h-11 border-dashed"
-                  disabled={busy}
-                  onClick={() => act("subscribe")}
-                >
-                  {busy ? "…" : `ტესტური გადახდა (${MONTHLY_PRICE_GEL} ₾)`}
-                </Button>
-              )}
-            </div>
+            )
           )}
           {error && <p className="text-sm text-destructive">{error}</p>}
         </div>

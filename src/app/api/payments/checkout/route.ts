@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAdmin } from "@/lib/firebaseAdmin";
 import { MONTHLY_PRICE_TETRI } from "@/lib/billing";
+import { PAY_COPY } from "@/lib/paymentCopy";
 import { buildingGate } from "@/lib/server/buildingGate";
 import {
   createFlittCheckout,
@@ -19,13 +20,6 @@ import type { Payment } from "@/types";
 export const runtime = "nodejs";
 /** Whether card payments are on is read from the environment per request. */
 export const dynamic = "force-dynamic";
-
-/**
- * What the client sees on Flitt's payment page.
- *
- * ✍️ Placeholder wording, to be confirmed: it is customer-facing copy.
- */
-const ORDER_DESCRIPTION = "Clean Door: ყოველდღიური სერვისი, 1 თვე";
 
 /** Flitt's payment page in Georgian (accepted by the sandbox, 2026-10-23). */
 const PAGE_LANGUAGE = "ka";
@@ -135,7 +129,7 @@ export async function POST(request: Request) {
   const opened = await createFlittCheckout(config, {
     orderId,
     amountTetri: record.amount,
-    description: ORDER_DESCRIPTION,
+    description: PAY_COPY.orderDescription,
     responseUrl,
     callbackUrl,
     lifetimeSeconds: CHECKOUT_LIFETIME_SECONDS,

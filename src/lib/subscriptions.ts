@@ -1,6 +1,7 @@
 /** Subscriptions — client-side READ + server-action calls. */
 import { collection, doc, onSnapshot } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
+import { PAY_COPY } from "@/lib/paymentCopy";
 import type { Subscription } from "@/types";
 
 export type SubscriptionWithId = Subscription & { uid: string };
@@ -165,4 +166,64 @@ export async function reverseLastPayment(
 
   const data = (await res.json()) as { subscription: Subscription | null };
   return data.subscription;
+}
+
+/** Whether this deployment takes cards, and whether it is Flitt's test merchant. */
+export interface CardPayments {
+  enabled: boolean;
+  sandbox: boolean;
+}
+
+/**
+ * 💳 Can the client pay by card here? Asked once when the portal opens.
+ *
+ * A failed answer reads as "off": the portal then shows the same "coming
+ * soon" line as before card payments existed, which is true enough for a
+ * screen that could not reach the server.
+ */
+export async function getCardPayments(): Promise<CardPayments> {
+  try {
+    const res = await fetch("/api/payments/checkout", { cache: "no-store" });
+    if (!res.ok) return { enabled: false, sandbox: false };
+    const data = (await res.json()) as Partial<CardPayments>;
+    return { enabled: data.enabled === true, sandbox: data.sandbox === true };
+  } catch {
+    return { enabled: false, sandbox: false };
+  }
+}
+
+/**
+ * 💳 Open a payment page for one month, for the signed-in client, and return
+ * its address. The caller sends the browser there.
+ *
+ * Nothing is granted by this call. The month arrives when Flitt reports the
+ * payment, and the live subscription listener shows it.
+ */
+export async function startCardPayment(): Promise<string> {
+  const user = auth.currentUser;
+  if (!user) throw new Error("არ ხართ ავტორიზებული.");
+
+  const token = await user.getIdToken();
+  let res: Response;
+  try {
+    res = await fetch("/api/payments/checkout", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  } catch {
+    throw new Error(PAY_COPY.checkoutFailed);
+  }
+
+  const data = (await res.json().catch(() => ({}))) as {
+    checkoutUrl?: string;
+    error?: string;
+  };
+  if (!res.ok || !data.checkoutUrl) {
+    throw new Error(
+      data.error === "payments_unavailable"
+        ? PAY_COPY.unavailable
+        : PAY_COPY.checkoutFailed,
+    );
+  }
+  return data.checkoutUrl;
 }
