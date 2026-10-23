@@ -194,6 +194,14 @@ export interface Subscription {
    */
   lastPaymentBy?: string;
   /**
+   * How the last payment arrived: an admin recording money paid outside the
+   * app, a card payment through Flitt, or the test-only mock. Absent on
+   * documents from before card payments, which were all admin or mock.
+   */
+  lastPaymentVia?: "admin" | "card" | "mock";
+  /** The card order the last payment came from, `payments/{orderId}`. */
+  lastPaymentRef?: string;
+  /**
    * The client has asked to stop, and the service runs out at `paidUntil`.
    *
    * NOT an immediate switch-off. They already paid for this month and money is
@@ -286,6 +294,19 @@ export interface Payment {
   checkoutUrl?: string;
   /** Why Flitt would not open the page (`state: "failed_to_open"`). */
   error?: { code: string; message: string };
+  /** Flitt's `order_status` in the last report that moved the state. */
+  flittStatus?: string;
+  /** ISO instant the month was granted. */
+  paidAt?: string;
+  /** Which road brought the report that granted it. */
+  settledVia?: "callback" | "return";
+  /** ISO instant Flitt reported the money going back. */
+  reversedAt?: string;
+  /**
+   * The field a signed report disagreed with this record on. Nothing is
+   * granted while it is set: a person has to look.
+   */
+  mismatch?: string;
 }
 
 /**

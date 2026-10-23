@@ -233,12 +233,25 @@ export const PAYMENT_CLEARS = [
   "cancelAtPeriodEnd",
 ] as const;
 
+/**
+ * How a payment reached us. Stamped on the subscription as `lastPaymentVia`,
+ * so "who granted this month" is answerable for every month.
+ */
+export type PaymentVia = "admin" | "card" | "mock";
+
 /** Everything one paid month does to a subscription. */
 export interface PaymentOutcome {
   /** The subscription afterwards, without its undo record. */
   next: Subscription;
   /** What the payment overwrote, verbatim, so it can be put back. */
   previousBilling: NonNullable<Subscription["previousBilling"]>;
+  /**
+   * Stored fields to delete: `PAYMENT_CLEARS`, plus whatever described the
+   * PREVIOUS payment and does not describe this one. Without that, a card
+   * payment after an admin-recorded month kept the admin's `lastPaymentBy`,
+   * and the panel credited a person with a month the bank had taken.
+   */
+  remove: readonly (keyof Subscription)[];
   /**
    * The day THIS payment starts the visits on, when it starts them at all.
    *
@@ -260,19 +273,22 @@ export interface PaymentOutcome {
  *
  * Pure: no clock, no database. The caller reads the document, passes it in
  * with the moment of payment, and writes `next` and `previousBilling` back,
- * removing `PAYMENT_CLEARS`.
+ * deleting `remove`.
  */
 export function applyPayment(
   current: Subscription | null,
   now: Date,
   {
     by,
-    byAdmin,
+    via,
+    ref,
   }: {
     /** uid of whoever recorded the payment; kept on the undo record. */
     by: string;
-    /** An admin recorded it on the client's behalf; stamped as `lastPaymentBy`. */
-    byAdmin: boolean;
+    /** `admin` also stamps `by` as `lastPaymentBy`: a person granted it. */
+    via: PaymentVia;
+    /** The card order this payment came from. */
+    ref?: string;
   },
 ): PaymentOutcome {
   const nowISO = now.toISOString();
@@ -326,11 +342,18 @@ export function applyPayment(
       ? nextPaidUntil(balance, now)
       : paidUntilFromStart(starting ?? serviceStartsOn(now)),
     lastPaymentAt: nowISO,
+    lastPaymentVia: via,
     // Firestore rejects an explicit `undefined`, and a legacy renewal that
     // never had a start date must not acquire an empty one.
     ...(startsOn ? { startsOn } : {}),
-    ...(byAdmin ? { lastPaymentBy: by } : {}),
+    ...(via === "admin" ? { lastPaymentBy: by } : {}),
+    ...(ref ? { lastPaymentRef: ref } : {}),
   };
+  const remove: (keyof Subscription)[] = [
+    ...PAYMENT_CLEARS,
+    ...(via === "admin" ? [] : (["lastPaymentBy"] as const)),
+    ...(ref ? [] : (["lastPaymentRef"] as const)),
+  ];
 
   // ⏪ What this payment is about to overwrite, kept verbatim so it can be put
   // back. NOT recomputed on the way out: `nextPaidUntil` counts thirty days
@@ -353,7 +376,7 @@ export function applyPayment(
     by,
   };
 
-  return { next, previousBilling, startedOn: starting };
+  return { next, previousBilling, remove, startedOn: starting };
 }
 
 /**

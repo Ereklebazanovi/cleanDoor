@@ -4,7 +4,6 @@ import { getAdmin } from "@/lib/firebaseAdmin";
 import { isMockPayments } from "@/lib/payments";
 import {
   applyPayment,
-  PAYMENT_CLEARS,
   resumedPaidUntil,
   serviceStartsOn,
 } from "@/lib/billing";
@@ -255,14 +254,19 @@ export async function POST(request: Request) {
         // The payment itself is still a MOCK here: no card is charged.
         // Everything around it (the ledger, the expiry date, the gate) is real,
         // so a card payment is a change of trigger, not a change of model.
-        const paid = applyPayment(current, now, { by: callerUid, byAdmin });
+        // A client reaches this line only in a mock build (the 403 above), so
+        // a non-admin payment here is always the rehearsal one.
+        const paid = applyPayment(current, now, {
+          by: callerUid,
+          via: byAdmin ? "admin" : "mock",
+        });
         next = paid.next;
         startedOn = paid.startedOn;
         write = {
           ...paid.next,
           previousBilling: paid.previousBilling,
           ...Object.fromEntries(
-            PAYMENT_CLEARS.map((field) => [field, FieldValue.delete()]),
+            paid.remove.map((field) => [field, FieldValue.delete()]),
           ),
         };
         break;

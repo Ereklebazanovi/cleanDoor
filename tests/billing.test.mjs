@@ -377,8 +377,9 @@ describe("applyPayment", () => {
   // processor's callback both land here, so every rule below holds for both.
   // NOW is 16:00 in Tbilisi on 2026-08-11, so "tomorrow" is the 12th.
   const TOMORROW = "2026-08-12";
-  const CLIENT = { by: "client-uid", byAdmin: false };
-  const ADMIN = { by: "admin-uid", byAdmin: true };
+  const CLIENT = { by: "client-uid", via: "mock" };
+  const ADMIN = { by: "admin-uid", via: "admin" };
+  const CARD = { by: "client-uid", via: "card", ref: "cd_mh3x9k2a_1f2e3d4c5b6a" };
   const daysAgo = (n) => new Date(NOW.getTime() - n * 86_400_000).toISOString();
 
   test("a first payment starts tomorrow and runs thirty days from then", () => {
@@ -479,7 +480,43 @@ describe("applyPayment", () => {
       renewalNoticeFor: "2026-08-16",
       cancelAtPeriodEnd: true,
     });
-    const { next } = applyPayment(current, NOW, CLIENT);
-    for (const field of PAYMENT_CLEARS) assert.equal(field in next, false, field);
+    const { next, remove } = applyPayment(current, NOW, CLIENT);
+    for (const field of PAYMENT_CLEARS) {
+      assert.equal(field in next, false, field);
+      assert.ok(remove.includes(field), field);
+    }
+  });
+
+  test("every payment says how it arrived", () => {
+    assert.equal(applyPayment(null, NOW, ADMIN).next.lastPaymentVia, "admin");
+    assert.equal(applyPayment(null, NOW, CLIENT).next.lastPaymentVia, "mock");
+    assert.equal(applyPayment(null, NOW, CARD).next.lastPaymentVia, "card");
+  });
+
+  test("💳 a card payment names its order and clears the last admin's stamp", () => {
+    // An admin recorded last month; the client paid this one by card. Leaving
+    // `lastPaymentBy` behind credited the admin with money the bank took.
+    const current = paidFor(3, { lastPaymentBy: "admin-uid", lastPaymentVia: "admin" });
+    const { next, remove } = applyPayment(current, NOW, CARD);
+    assert.equal(next.lastPaymentRef, CARD.ref);
+    assert.equal("lastPaymentBy" in next, false);
+    assert.ok(remove.includes("lastPaymentBy"));
+    assert.equal(remove.includes("lastPaymentRef"), false);
+  });
+
+  test("an admin payment after a card payment drops the card's order reference", () => {
+    const current = paidFor(3, { lastPaymentRef: "cd_old_000000000000", lastPaymentVia: "card" });
+    const { next, remove } = applyPayment(current, NOW, ADMIN);
+    assert.equal(next.lastPaymentBy, "admin-uid");
+    assert.equal("lastPaymentRef" in next, false);
+    assert.ok(remove.includes("lastPaymentRef"));
+    assert.equal(remove.includes("lastPaymentBy"), false);
+  });
+
+  test("nothing is both written and removed", () => {
+    for (const how of [CLIENT, ADMIN, CARD]) {
+      const { next, remove } = applyPayment(paidFor(3), NOW, how);
+      for (const field of remove) assert.equal(field in next, false, `${how.via}: ${field}`);
+    }
   });
 });

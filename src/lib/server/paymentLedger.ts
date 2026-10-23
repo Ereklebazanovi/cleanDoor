@@ -31,6 +31,14 @@ export function newOrderId(now: Date = new Date()): string {
 }
 
 /**
+ * Is this one of OUR order ids? Checked before a value from a URL or a report
+ * becomes a document path or a question to Flitt.
+ */
+export function isOrderId(value: unknown): value is string {
+  return typeof value === "string" && /^cd_[0-9a-z]{1,12}_[0-9a-f]{12}$/.test(value);
+}
+
+/**
  * Where Flitt sends the client back to, and where it reports the result.
  *
  * Built from the origin the checkout request arrived on, so the same code is
