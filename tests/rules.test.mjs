@@ -40,7 +40,11 @@ import {
 // singleProjectMode.
 const PROJECT_ID = "cleandoor-9d21e";
 const HOST = "127.0.0.1";
-const PORT = 8080;
+// ⚠️ Every test starts with `clearFirestore()`. Pointed at the emulator that
+// `npm run dev:emu` is using, the suite wipes the seeded accounts and whatever
+// state a browser session had built up. RULES_TEST_PORT points it at a second,
+// throwaway emulator instead.
+const PORT = Number(process.env.RULES_TEST_PORT ?? 8080);
 
 /** @type {import("@firebase/rules-unit-testing").RulesTestEnvironment} */
 let env;
@@ -132,6 +136,21 @@ async function seed() {
         addressSnapshot: "ჭავჭავაძის 37, ბინა 12",
         status: "open",
         createdAt: TODAY,
+      });
+      await setDoc(doc(db, "payments", `cd_${uid}`), {
+        uid,
+        provider: "flitt",
+        amount: 7000,
+        currency: "GEL",
+        merchantId: 1549901,
+        sandbox: true,
+        state: "open",
+        createdAt: TODAY,
+        expiresAt: FAR_FUTURE,
+      });
+      await setDoc(doc(db, "payments", `cd_${uid}`, "events", "e1"), {
+        order_status: "created",
+        receivedAt: TODAY,
       });
     }
 
@@ -228,6 +247,62 @@ describe("billing: subscriptions are never client-writable", () => {
 
   test("a user cannot list every subscription", async () => {
     await assertFails(getDocs(collection(as(ALICE), "subscriptions")));
+  });
+});
+
+// 💳 payments/{orderId} is what a card callback is checked against: the amount
+// the client was asked to pay. A browser that could write it could lower its
+// own price; one that could create it could invent an order to settle.
+describe("billing: the card-payment ledger is server-only", () => {
+  test("a user cannot lower the amount of their own order", async () => {
+    await assertFails(
+      updateDoc(doc(as(ALICE), "payments", `cd_${ALICE}`), { amount: 1 }),
+    );
+  });
+
+  test("a user cannot invent an order", async () => {
+    await assertFails(
+      setDoc(doc(as(ALICE), "payments", "cd_invented"), {
+        uid: ALICE,
+        provider: "flitt",
+        amount: 1,
+        currency: "GEL",
+        merchantId: 1549901,
+        sandbox: false,
+        state: "paid",
+        createdAt: TODAY,
+        expiresAt: FAR_FUTURE,
+      }),
+    );
+  });
+
+  test("a user cannot even read their own order", async () => {
+    await assertFails(getDoc(doc(as(ALICE), "payments", `cd_${ALICE}`)));
+  });
+
+  test("a user cannot list the ledger", async () => {
+    await assertFails(getDocs(collection(as(ALICE), "payments")));
+  });
+
+  test("a user cannot forge a report from Flitt", async () => {
+    await assertFails(
+      setDoc(doc(as(ALICE), "payments", `cd_${ALICE}`, "events", "forged"), {
+        order_status: "approved",
+      }),
+    );
+  });
+
+  test("an admin reads the ledger and its reports", async () => {
+    await assertSucceeds(getDocs(collection(as(ADMIN), "payments")));
+    await assertSucceeds(
+      getDocs(collection(as(ADMIN), "payments", `cd_${ALICE}`, "events")),
+    );
+  });
+
+  test("even an admin cannot write it from the browser", async () => {
+    await assertFails(
+      updateDoc(doc(as(ADMIN), "payments", `cd_${ALICE}`), { state: "paid" }),
+    );
   });
 });
 

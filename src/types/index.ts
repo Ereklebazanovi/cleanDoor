@@ -236,6 +236,59 @@ export interface Subscription {
 }
 
 /**
+ * Where a card payment stands, from our side.
+ *
+ * `opening` → `open` is the checkout: the record is written BEFORE Flitt is
+ * asked for a payment page, so no order can exist at Flitt that we have no
+ * record of. `failed_to_open` means Flitt refused the page and no money can
+ * have moved. The rest are set when Flitt reports back.
+ */
+export type PaymentState =
+  | "opening"
+  | "open"
+  | "failed_to_open"
+  /** Approved and the month granted. Terminal; a second report changes nothing. */
+  | "paid"
+  | "declined"
+  | "expired"
+  /** Money returned after it was taken. Recorded, never turned into a month. */
+  | "reversed";
+
+/**
+ * `payments/{orderId}`: one card payment attempt, keyed by OUR order id.
+ *
+ * 💳 The ledger the callback is checked against. A valid signature proves
+ * Flitt sent a message, not that it is about this order at this price, so
+ * the amount, currency and merchant Flitt reports must match what was written
+ * here when the client was sent to pay.
+ *
+ * Server-only, like `subscriptions`: clients can neither read nor write it.
+ */
+export interface Payment {
+  /** Whose month this buys. */
+  uid: string;
+  provider: "flitt";
+  /** In TETRI: exactly what the client was asked to pay. */
+  amount: number;
+  currency: string;
+  /** The merchant the order was opened under. */
+  merchantId: number;
+  /** Opened on Flitt's public test merchant: no money moved. */
+  sandbox: boolean;
+  state: PaymentState;
+  /** ISO instant the record was written, before Flitt was asked. */
+  createdAt: string;
+  /** ISO instant the payment page stops accepting payment. */
+  expiresAt: string;
+  /** Flitt's id for the order, from the checkout reply. */
+  paymentId?: string;
+  /** The payment page the client was sent to. */
+  checkoutUrl?: string;
+  /** Why Flitt would not open the page (`state: "failed_to_open"`). */
+  error?: { code: string; message: string };
+}
+
+/**
  * `inventory/{uid}` existed here until 2026-08-19: an exact bag balance per
  * subscriber. Exact counting was cancelled on 2026-07-19 (a number that drifts
  * from reality is worse than no number) and nothing decremented it afterwards,

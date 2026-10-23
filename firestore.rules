@@ -149,6 +149,21 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // payments/{orderId} — the card-payment ledger. Written only by the
+    // checkout and the settlement (Admin SDK). Not readable by the client it
+    // belongs to either: the portal learns the outcome from the subscription,
+    // and a ledger a browser can read is one more thing a browser can probe.
+    match /payments/{orderId} {
+      allow read: if isAdmin();
+      allow write: if false;
+
+      // Every report Flitt sent about the order, kept as received.
+      match /events/{eventId} {
+        allow read: if isAdmin();
+        allow write: if false;
+      }
+    }
+
     // inventory/{uid} was declared here until 2026-08-19. The collection is gone
     // (see the note in src/types), and an undeclared path is denied by default,
     // so leaving the rule behind would only keep a door open onto an empty room.

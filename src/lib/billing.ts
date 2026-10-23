@@ -45,20 +45,34 @@ export const CYCLE_DAYS = 30;
 export const RENEWAL_NOTICE_DAYS = DEFAULT_SETTINGS.renewalNoticeDays;
 
 /**
- * The standard monthly price, in GEL.
+ * The monthly price, in GEL. 💳 THIS is what a card payment charges.
  *
- * ⚠️ This constant does NOT set the price. The price lives in customer-facing
- * copy (`/terms` and the landing FAQ) and in the founders' heads; this is a
- * mirror of it, so the admin screens can total up money instead of counting
- * people. Change it and those two texts in the same breath, or the panel will
- * quietly disagree with what the client agreed to.
+ * The one place the amount is written: the card checkout derives its tetri
+ * from it (`MONTHLY_PRICE_TETRI`), and the admin screens total money with it.
+ * Since card payments it is no longer a mirror of the price but the price
+ * itself, so changing it changes what the next client is charged.
  *
- * ⚠️ Every total derived from it is therefore an amount AT THE STANDARD RATE,
- * not a ledger of what actually landed in the bank. Nothing records a per
- * payment amount yet, so a discounted Early Access month still counts as 70
- * here. Screens that show money must say which of the two they mean.
+ * ⚠️ The customer-facing copy states it too (`/terms`, the landing FAQ). Change
+ * them in the same breath, or the bank takes one amount while the page
+ * promised another.
+ *
+ * ⏳ 70 is provisional (2026-10-23): the landing promises the first 100
+ * subscribers a discount, and its size is the founders' call. One launch
+ * price for everyone is a change of this number; a different price per
+ * client is not in scope.
+ *
+ * ⚠️ Totals on the admin screens are amounts AT THIS RATE, not what landed in
+ * the bank: what each card payment actually took is on its `payments/{orderId}`
+ * record. Screens that show money must say which of the two they mean.
  */
 export const MONTHLY_PRICE_GEL = 70;
+
+/**
+ * The same price in tetri, which is the unit Flitt charges in: 7000 is shown
+ * to the client as "70.00 GEL" (checked on the sandbox's payment page).
+ * Rounded so a price like 59.9 cannot become 5989.999… tetri.
+ */
+export const MONTHLY_PRICE_TETRI = Math.round(MONTHLY_PRICE_GEL * 100);
 
 /**
  * The only plan on sale: daily evening visits, one prepaid month at a time.

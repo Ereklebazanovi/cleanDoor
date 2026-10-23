@@ -30,6 +30,11 @@
  *   NEXT_PUBLIC_PAYMENTS_MODE=mock
  *       So a client can "pay" for themselves and the whole money flow can be
  *       walked without an admin in the middle.
+ *   FLITT_MERCHANT_ID / FLITT_SECRET_KEY
+ *       Flitt's PUBLIC sandbox (merchant 1549901, key "test", printed in their
+ *       docs), so the real card flow runs locally on test cards and no money
+ *       moves. Forced like the rest: a real key in `.env.local` must never
+ *       reach a run whose database is the emulator.
  */
 import { spawn } from "node:child_process";
 
@@ -50,6 +55,8 @@ const env = {
   SMS_ALLOWLIST: "",
   CRON_SECRET: "emulator-cron",
   NEXT_PUBLIC_PAYMENTS_MODE: "mock",
+  FLITT_MERCHANT_ID: "1549901",
+  FLITT_SECRET_KEY: "test",
 };
 
 console.log("🧪 emulators only: firestore 127.0.0.1:8080, auth 127.0.0.1:9099, SMS dry");

@@ -1,0 +1,174 @@
+import { NextResponse } from "next/server";
+import { getAdmin } from "@/lib/firebaseAdmin";
+import { MONTHLY_PRICE_TETRI } from "@/lib/billing";
+import { buildingGate } from "@/lib/server/buildingGate";
+import {
+  createFlittCheckout,
+  FLITT_CURRENCY,
+  flittConfig,
+} from "@/lib/server/flitt";
+import {
+  CHECKOUT_LIFETIME_SECONDS,
+  newOrderId,
+  PAYMENTS_COLLECTION,
+  paymentUrls,
+} from "@/lib/server/paymentLedger";
+import type { Payment } from "@/types";
+
+// firebase-admin and node:crypto need the Node.js runtime (not Edge).
+export const runtime = "nodejs";
+/** Whether card payments are on is read from the environment per request. */
+export const dynamic = "force-dynamic";
+
+/**
+ * What the client sees on Flitt's payment page.
+ *
+ * ✍️ Placeholder wording, to be confirmed: it is customer-facing copy.
+ */
+const ORDER_DESCRIPTION = "Clean Door: ყოველდღიური სერვისი, 1 თვე";
+
+/** Flitt's payment page in Georgian (accepted by the sandbox, 2026-10-23). */
+const PAGE_LANGUAGE = "ka";
+
+/**
+ * Are card payments on here? `sandbox` is true on Flitt's public test
+ * merchant, so the portal can label the button as a rehearsal: a test payment
+ * that looks like a real one is how a screenshot ends up read as a receipt.
+ *
+ * Public on purpose. It says whether a button should be drawn, nothing more.
+ */
+export async function GET() {
+  const cfg = flittConfig();
+  return NextResponse.json({
+    enabled: cfg.ok,
+    sandbox: cfg.ok ? cfg.config.sandbox : false,
+  });
+}
+
+/**
+ * 💳 Start a card payment for one month: write the ledger record, ask Flitt
+ * for a payment page, hand its address to the client.
+ *
+ * Nothing is granted here. The month is granted only when Flitt reports the
+ * order approved (the callback, or the return page asking Flitt itself), and
+ * only for the amount recorded below.
+ *
+ * The client pays for THEMSELVES only: the uid comes from the verified ID
+ * token, never from the body. An admin recording a transfer still does that
+ * through `/api/subscription`.
+ */
+export async function POST(request: Request) {
+  const authHeader = request.headers.get("authorization") ?? "";
+  const idToken = authHeader.startsWith("Bearer ") ? authHeader.slice(7) : "";
+  if (!idToken) {
+    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  }
+
+  // 🔌 Off, not broken: no keys, or the public test keys on production. The
+  // second one is a configuration mistake somebody has to hear about.
+  const cfg = flittConfig();
+  if (!cfg.ok) {
+    if (cfg.reason !== "unset") {
+      console.error(`[payments] card payments refused: ${cfg.reason}`);
+    }
+    return NextResponse.json({ error: "payments_unavailable" }, { status: 503 });
+  }
+  const { config } = cfg;
+
+  let admin: ReturnType<typeof getAdmin>;
+  try {
+    admin = getAdmin();
+  } catch (e) {
+    return NextResponse.json(
+      { error: "server_misconfigured", detail: (e as Error).message },
+      { status: 500 },
+    );
+  }
+
+  let uid: string;
+  try {
+    uid = (await admin.auth.verifyIdToken(idToken)).uid;
+  } catch {
+    return NextResponse.json({ error: "invalid_token" }, { status: 401 });
+  }
+
+  // 🏢 Asked BEFORE any money can move. Once a card is charged the month is
+  // granted whatever the building's state, because money is never returned.
+  const refusal = await buildingGate(admin.db, uid);
+  if (refusal) {
+    return NextResponse.json({ error: refusal }, { status: 409 });
+  }
+
+  const now = new Date();
+  const orderId = newOrderId(now);
+  const ref = admin.db.collection(PAYMENTS_COLLECTION).doc(orderId);
+
+  // 📒 The record comes FIRST. If it were written after Flitt opened the page,
+  // a failed write would leave an order that can be paid and that we know
+  // nothing about: money taken, no month, no trace.
+  const record: Payment = {
+    uid,
+    provider: "flitt",
+    amount: MONTHLY_PRICE_TETRI,
+    currency: FLITT_CURRENCY,
+    merchantId: config.merchantId,
+    sandbox: config.sandbox,
+    state: "opening",
+    createdAt: now.toISOString(),
+    expiresAt: new Date(
+      now.getTime() + CHECKOUT_LIFETIME_SECONDS * 1000,
+    ).toISOString(),
+  };
+  try {
+    await ref.create(record);
+  } catch (e) {
+    return NextResponse.json(
+      { error: "write_failed", detail: (e as Error).message },
+      { status: 500 },
+    );
+  }
+
+  const { responseUrl, callbackUrl } = paymentUrls(
+    new URL(request.url).origin,
+    orderId,
+  );
+  const opened = await createFlittCheckout(config, {
+    orderId,
+    amountTetri: record.amount,
+    description: ORDER_DESCRIPTION,
+    responseUrl,
+    callbackUrl,
+    lifetimeSeconds: CHECKOUT_LIFETIME_SECONDS,
+    lang: PAGE_LANGUAGE,
+  });
+
+  if (!opened.ok) {
+    // No page means nothing could be paid. Kept, with Flitt's reason, so a
+    // run of these is visible instead of being a vague "it didn't work".
+    console.error(
+      `[payments] Flitt refused ${orderId}: ${opened.error.code} ${opened.error.message}`,
+    );
+    await ref
+      .update({ state: "failed_to_open", error: opened.error })
+      .catch(() => {});
+    return NextResponse.json({ error: "checkout_failed" }, { status: 502 });
+  }
+
+  try {
+    await ref.update({
+      state: "open",
+      paymentId: opened.value.paymentId,
+      checkoutUrl: opened.value.checkoutUrl,
+    });
+  } catch (e) {
+    // The page exists but the client is not sent to it, so it will expire
+    // unpaid. The record stays `opening`, which is still enough to settle it
+    // if somebody pays it anyway.
+    return NextResponse.json(
+      { error: "write_failed", detail: (e as Error).message },
+      { status: 500 },
+    );
+  }
+
+  return NextResponse.json({ checkoutUrl: opened.value.checkoutUrl, orderId });
+}

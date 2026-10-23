@@ -25,6 +25,7 @@
     "test:rules": "node --test tests/rules.test.mjs",
     "test:sw": "node --test tests/sw.test.mjs",
     "test:flitt": "node --import ./tests/register-alias.mjs --test tests/flitt.test.mjs",
+    "test:payments": "node --import ./tests/register-alias.mjs --test tests/payments.test.mjs",
     "test:billing": "node --import ./tests/register-alias.mjs --test tests/billing.test.mjs",
     "test:match": "node --import ./tests/register-alias.mjs --test tests/buildingMatch.test.mjs",
     "test:phone": "node --import ./tests/register-alias.mjs --test tests/phone.test.mjs",
