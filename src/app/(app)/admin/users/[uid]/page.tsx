@@ -59,6 +59,7 @@ import type { Subscription, SubscriptionStatus } from "@/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Section } from "@/components/app-shell/Section";
+import { CardPayments } from "@/components/admin/CardPayments";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -734,6 +735,10 @@ function UserDetail() {
           which nobody had a reason to move, displayed as though it meant
           something. Clients now press "პაკეტები მეწურება" and the request shows
           up on /admin, which is the whole feature. */}
+
+      {/* 💳 Card payments, with money back and "ask Flitt again" per order.
+          Nothing is drawn for a client who never opened a payment page. */}
+      {uid && <CardPayments uid={uid} />}
 
       {/* Pickup history */}
       <Section

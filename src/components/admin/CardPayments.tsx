@@ -1,0 +1,221 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
+import {
+  formatTetri,
+  isCreditDays,
+  refundTetri,
+  type RefundReason,
+} from "@/lib/billing";
+import {
+  recheckCardPayment,
+  refundCardPayment,
+  subscribeCardPayments,
+  type PaymentWithId,
+} from "@/lib/cardPayments";
+import { formatGeorgianDayKey, formatTbilisiTime, tbilisiDayKey } from "@/lib/date";
+import { Section } from "@/components/app-shell/Section";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+
+const REFUND_REASON_LABEL: Record<RefundReason, string> = {
+  company_fault: "კომპანიის მიზეზით",
+  other: "სხვა",
+};
+
+/**
+ * Where an order stands, in the admin's words. A paid order with money
+ * already sent back says how much, because "გადახდილი" alone would hide a
+ * refund the admin may be about to repeat.
+ */
+function stateLabel(p: PaymentWithId): string {
+  switch (p.state) {
+    case "paid":
+      return p.refundedAmount
+        ? `ნაწილობრივ დაბრუნდა: ${formatTetri(p.refundedAmount)} ₾`
+        : "გადახდილი";
+    case "reversed":
+      return "დაბრუნებული";
+    case "declined":
+      return "უარყოფილი";
+    case "expired":
+      return "ვადაგასული";
+    default:
+      // opening, open, failed_to_open: nothing was taken, or not yet.
+      return "დაუსრულებელი";
+  }
+}
+
+/**
+ * 💳 "ბარათით გადახდები": one client's card payments, newest first, read live
+ * from the ledger (admins may read it; only the server writes it).
+ *
+ * Two acts per row, both through admin-only routes:
+ *
+ *   · "თანხის დაბრუნება", on a paid order: days of the month back to the
+ *     card, priced from what this order took. One dialog for the list, like
+ *     the package queue on /admin, rather than one mounted per row.
+ *   · "Flitt-ში გადამოწმება", on every order: asks Flitt and settles the
+ *     answer, for the payment whose callback never came or a reversal made in
+ *     Flitt's own portal. The row changes by itself when the ledger does.
+ *
+ * Draws nothing for a client who never opened a payment page.
+ */
+export function CardPayments({ uid }: { uid: string }) {
+  const [payments, setPayments] = useState<PaymentWithId[]>([]);
+  useEffect(() => subscribeCardPayments(uid, setPayments, () => {}), [uid]);
+
+  const [target, setTarget] = useState<PaymentWithId | null>(null);
+  const [daysInput, setDaysInput] = useState("1");
+  const [reason, setReason] = useState<RefundReason>("company_fault");
+  const [refundingId, setRefundingId] = useState<string | null>(null);
+  const [recheckingId, setRecheckingId] = useState<string | null>(null);
+
+  function openRefund(p: PaymentWithId) {
+    setDaysInput("1");
+    setReason("company_fault");
+    setTarget(p);
+  }
+
+  const days = Number(daysInput);
+  const amount = target && isCreditDays(days) ? refundTetri(target.amount, days) : null;
+  // The server refuses more than is left; the button says so first.
+  const fits =
+    !!target && amount !== null && (target.refundedAmount ?? 0) + amount <= target.amount;
+
+  async function onRefund() {
+    if (!target || !fits) return;
+    const id = target.id;
+    setRefundingId(id);
+    try {
+      await refundCardPayment(id, days, reason);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "ვერ შესრულდა.");
+    } finally {
+      setRefundingId(null);
+    }
+  }
+
+  async function onRecheck(p: PaymentWithId) {
+    setRecheckingId(p.id);
+    try {
+      await recheckCardPayment(p.id);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "ვერ შესრულდა.");
+    } finally {
+      setRecheckingId(null);
+    }
+  }
+
+  if (payments.length === 0) return null;
+
+  return (
+    <Section title="ბარათით გადახდები">
+      <ul className="divide-y text-sm">
+        {payments.map((p) => {
+          const at = p.paidAt ?? p.createdAt;
+          const refunding = refundingId === p.id || !!p.refundInFlight;
+          return (
+            <li
+              key={p.id}
+              className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2.5"
+            >
+              <div className="min-w-0">
+                <p className="tabular-nums">
+                  <span className="font-medium">{formatTetri(p.amount)} ₾</span>
+                  <span className="ml-2 text-muted-foreground">{stateLabel(p)}</span>
+                </p>
+                <p className="mt-0.5 font-mono text-xs text-muted-foreground">
+                  {formatGeorgianDayKey(tbilisiDayKey(at))} {formatTbilisiTime(at)} · {p.id}
+                </p>
+              </div>
+              <div className="flex shrink-0 flex-wrap gap-2">
+                {p.state === "paid" && (
+                  <Button
+                    variant="outline"
+                    className="h-9"
+                    disabled={refunding}
+                    onClick={() => openRefund(p)}
+                  >
+                    {refunding ? "…" : "თანხის დაბრუნება"}
+                  </Button>
+                )}
+                <Button
+                  variant="ghost"
+                  className="h-9 text-xs text-muted-foreground"
+                  disabled={recheckingId === p.id}
+                  onClick={() => onRecheck(p)}
+                >
+                  {recheckingId === p.id ? "…" : "Flitt-ში გადამოწმება"}
+                </Button>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+
+      <AlertDialog
+        open={target !== null}
+        onOpenChange={(open) => {
+          if (!open) setTarget(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>თანხის დაბრუნება</AlertDialogTitle>
+          </AlertDialogHeader>
+          <div className="grid gap-3 text-sm">
+            <label className="grid gap-1.5">
+              <span className="text-muted-foreground">დღეები</span>
+              <Input
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={30}
+                step={1}
+                value={daysInput}
+                onChange={(e) => setDaysInput(e.target.value)}
+                className="h-10 w-24 tabular-nums"
+              />
+            </label>
+            {amount !== null && (
+              <p className="font-medium tabular-nums">დაბრუნდება: {formatTetri(amount)} ₾</p>
+            )}
+            <select
+              value={reason}
+              onChange={(e) => setReason(e.target.value as RefundReason)}
+              className="h-10 w-full rounded-md border bg-background px-2"
+            >
+              {(Object.keys(REFUND_REASON_LABEL) as RefundReason[]).map((r) => (
+                <option key={r} value={r}>
+                  {REFUND_REASON_LABEL[r]}
+                </option>
+              ))}
+            </select>
+            {amount !== null && (
+              <p className="rounded-md bg-amber-500/10 px-3 py-2 text-amber-800 dark:text-amber-300">
+                თანხა კლიენტის ბარათზე დაბრუნდება და გამოწერას {days} დღე მოაკლდება.
+              </p>
+            )}
+          </div>
+          <AlertDialogFooter>
+            <AlertDialogCancel>გაუქმება</AlertDialogCancel>
+            <AlertDialogAction disabled={!fits} onClick={onRefund}>
+              დაბრუნება
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </Section>
+  );
+}
