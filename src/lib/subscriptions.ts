@@ -1,9 +1,10 @@
 /** Subscriptions — client-side READ + server-action calls. */
 import { useEffect, useState } from "react";
-import { collection, doc, onSnapshot } from "firebase/firestore";
+import { collection, doc, onSnapshot, orderBy, query } from "firebase/firestore";
+import type { CreditReason } from "@/lib/billing";
 import { auth, db } from "@/lib/firebase";
 import { PAY_COPY } from "@/lib/paymentCopy";
-import type { Subscription } from "@/types";
+import type { Subscription, SubscriptionCredit } from "@/types";
 
 export type SubscriptionWithId = Subscription & { uid: string };
 
@@ -179,6 +180,66 @@ export async function reverseLastPayment(
 
   const data = (await res.json()) as { subscription: Subscription | null };
   return data.subscription;
+}
+
+/**
+ * 🎁 Give a client days back, e.g. for a visit the courier did not make.
+ * Admin only, enforced on the server; see `applyCredit` in `@/lib/billing` for
+ * what the days are added to.
+ *
+ * Not a payment: no receipt by SMS, no undo record spent. The live
+ * subscription listener shows the new date, and the credit appears in the
+ * list from `subscribeCredits`.
+ */
+export async function creditDays(
+  uid: string,
+  days: number,
+  reason: CreditReason,
+): Promise<Subscription> {
+  const user = auth.currentUser;
+  if (!user) throw new Error("არ ხართ ავტორიზებული.");
+
+  const token = await user.getIdToken();
+  const res = await fetch("/api/subscription", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ action: "credit", uid, days, reason }),
+  });
+
+  const data = (await res.json().catch(() => ({}))) as {
+    subscription?: Subscription;
+    error?: string;
+    detail?: string;
+  };
+  if (!res.ok || !data.subscription) {
+    throw new Error(data.detail ?? data.error ?? "credit_failed");
+  }
+  return data.subscription;
+}
+
+export type SubscriptionCreditWithId = SubscriptionCredit & { id: string };
+
+/**
+ * Admin: every credit given to one client, newest first. Admin-only read by
+ * the rules, like the payment ledger: the client learns about a credit from
+ * its notification and the new date, not from a log.
+ */
+export function subscribeCredits(
+  uid: string,
+  onChange: (credits: SubscriptionCreditWithId[]) => void,
+  onError?: (error: Error) => void,
+): () => void {
+  return onSnapshot(
+    query(collection(db, "subscriptions", uid, "credits"), orderBy("at", "desc")),
+    (snap) =>
+      onChange(
+        snap.docs.map((d) => ({ id: d.id, ...(d.data() as SubscriptionCredit) })),
+      ),
+    (error) => onError?.(error),
+  );
 }
 
 /** Whether this deployment takes cards, and whether it is Flitt's test merchant. */

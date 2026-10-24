@@ -3,14 +3,17 @@ import { FieldValue } from "firebase-admin/firestore";
 import { getAdmin } from "@/lib/firebaseAdmin";
 import { isMockPayments } from "@/lib/payments";
 import {
+  applyCredit,
   applyPayment,
+  isCreditDays,
+  isCreditReason,
   resumedPaidUntil,
   serviceStartsOn,
 } from "@/lib/billing";
 import { buildingGate } from "@/lib/server/buildingGate";
 import { buildEvent, type EventInput } from "@/lib/sms/events";
 import { notifyUser } from "@/lib/server/notify";
-import type { Subscription, User } from "@/types";
+import type { Subscription, SubscriptionCredit, User } from "@/types";
 
 // firebase-admin needs the Node.js runtime (not Edge).
 export const runtime = "nodejs";
@@ -23,7 +26,9 @@ type Action =
   | "cancel"
   | "uncancel"
   /** Take back the last recorded payment. Admin only. */
-  | "reverse";
+  | "reverse"
+  /** Give days back (a missed visit). Admin only, never a payment. */
+  | "credit";
 const ACTIONS: Action[] = [
   "subscribe",
   "renew",
@@ -32,6 +37,7 @@ const ACTIONS: Action[] = [
   "cancel",
   "uncancel",
   "reverse",
+  "credit",
 ];
 
 /**
@@ -91,6 +97,10 @@ export async function POST(request: Request) {
      * branch for why the admin screens always send it.
      */
     expectLastPaymentAt?: string | null;
+    /** `credit` only: whole days, 1 to 30. Checked, never trusted. */
+    days?: unknown;
+    /** `credit` only: `missed_visit` or `other`. */
+    reason?: unknown;
   };
   const action = body.action;
   if (!action || !ACTIONS.includes(action)) {
@@ -193,6 +203,77 @@ export async function POST(request: Request) {
         reversed: true,
         subscription: prev.existed ? prev.doc : null,
       });
+    }
+
+    // 🎁 Days given back. Before the switch for the same reason as `reverse`:
+    // it writes a second document (the credit log) and sends its own notice.
+    if (action === "credit") {
+      // Admin-only ALWAYS, like `reverse`: `byAdmin` is false on one's own
+      // uid, and an admin's own subscription is no exception.
+      const caller = await admin.db.collection("users").doc(callerUid).get();
+      if (!caller.exists || (caller.data() as User).role !== "admin") {
+        return NextResponse.json({ error: "forbidden" }, { status: 403 });
+      }
+      if (!isCreditDays(body.days)) {
+        return NextResponse.json({ error: "invalid_days" }, { status: 400 });
+      }
+      if (!isCreditReason(body.reason)) {
+        return NextResponse.json({ error: "invalid_reason" }, { status: 400 });
+      }
+
+      const credited = applyCredit(current, body.days, now);
+      if (!credited.ok) {
+        return NextResponse.json({ error: credited.reason }, { status: 409 });
+      }
+
+      // One batch: the new date and the line explaining it land together or
+      // not at all, so `paidUntil` never moves without a reason beside it.
+      // Only the three fields a credit can change are written; above all
+      // `previousBilling`, the undo of the last PAYMENT, is left alone.
+      const creditRef = ref.collection("credits").doc();
+      const entry: SubscriptionCredit = {
+        days: body.days,
+        reason: body.reason,
+        by: callerUid,
+        at: nowISO,
+      };
+      const batch = admin.db.batch();
+      batch.update(
+        ref,
+        {
+          status: credited.next.status,
+          paidUntil: credited.next.paidUntil,
+          ...(credited.startedOn ? { startsOn: credited.startedOn } : {}),
+        },
+        // The same guard as every other write below: two admins crediting
+        // the same missed visit at once give it once, not twice.
+        { lastUpdateTime: snap.updateTime },
+      );
+      batch.create(creditRef, entry);
+      try {
+        await batch.commit();
+      } catch (e) {
+        if ((e as { code?: number }).code === 9) {
+          return NextResponse.json({ error: "conflict" }, { status: 409 });
+        }
+        throw e;
+      }
+
+      // In-app only (see the catalogue). The days are already given.
+      try {
+        const event = buildEvent({
+          name: "credited",
+          uid,
+          days: body.days,
+          paidUntil: credited.next.paidUntil!,
+          creditId: creditRef.id,
+        });
+        await notifyUser(admin.db, uid, event, now);
+      } catch {
+        // swallow, as for every notice in this route
+      }
+
+      return NextResponse.json({ subscription: credited.next, credit: entry });
     }
 
     switch (action) {
@@ -412,10 +493,10 @@ export async function POST(request: Request) {
   // event. The first is somebody's first day and has to say when we will come;
   // the second is a receipt for a month they already understand.
   const paidUntil = next.paidUntil ?? nowISO;
-  // `reverse` is absent on purpose: it returned above, having written its own
-  // notification. Excluding it here keeps the compiler checking that every
-  // OTHER action still has something to say to the client.
-  const EVENT: Record<Exclude<Action, "reverse">, EventInput> = {
+  // `reverse` and `credit` are absent on purpose: they returned above, having
+  // written their own notification. Excluding them here keeps the compiler
+  // checking that every OTHER action still has something to say to the client.
+  const EVENT: Record<Exclude<Action, "reverse" | "credit">, EventInput> = {
     // `startedOn` is always set for `subscribe`: a first month has nothing to
     // continue, so it is always a start.
     // A first month has nothing to continue, so `startedOn` is always set here.

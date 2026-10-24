@@ -147,6 +147,16 @@ service cloud.firestore {
     match /subscriptions/{uid} {
       allow read: if isSignedIn() && (request.auth.uid == uid || isAdmin());
       allow write: if false;
+
+      // credits/{autoId} — days an admin gave back, written by
+      // /api/subscription in the same batch as the new `paidUntil`. Admin
+      // read only, like the payment ledger: the client is told by a
+      // notification and sees the new date, and a log a browser could write
+      // would be a way to explain away any date at all.
+      match /credits/{creditId} {
+        allow read: if isAdmin();
+        allow write: if false;
+      }
     }
 
     // payments/{orderId} — the card-payment ledger. Written only by the

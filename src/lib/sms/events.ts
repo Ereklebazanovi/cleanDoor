@@ -103,6 +103,18 @@ export type EventInput =
    */
   | { name: "payment"; uid: string; paidUntil: string; startsOn?: string }
   | { name: "payment_reversed"; uid: string; at: string }
+  /**
+   * Days an admin gave back. `creditId` is the `credits/{autoId}` entry the
+   * route wrote, so two credits on one account are two messages and a retry
+   * of the same one is a single message.
+   */
+  | {
+      name: "credited";
+      uid: string;
+      days: number;
+      paidUntil: string;
+      creditId: string;
+    }
   | { name: "paused"; uid: string; at: string }
   | { name: "resumed"; uid: string; paidUntil: string }
   | { name: "canceling"; uid: string; paidUntil: string }
@@ -274,6 +286,19 @@ export function buildEvent(e: EventInput): BuiltEvent {
         key: `rev_${e.uid}_${e.at}`,
       };
 
+    case "credited":
+      return {
+        code: "crd",
+        type: "subscription",
+        inApp: `გამოწერას დაემატა ${e.days} დღე. ახალი ვადა: ${formatPaidUntil(e.paidUntil)}.`,
+        // 🔇 In-app only. Good news about their own account, but nothing they
+        // must act on and nothing lost by reading it the next time they open
+        // the app; the rule this catalogue was built on spends a message only
+        // when not knowing would cost the client money or service.
+        sms: null,
+        key: `crd_${e.uid}_${e.creditId}`,
+      };
+
     // ─────────────────────────────────────────────────────────────────────────
     // 🚫 Silent by design. Every one of these is something the client did
     // themselves, in the app, one second earlier, and was shown a confirmation
@@ -443,6 +468,7 @@ export const EVENT_NAMES: EventName[] = [
   "activated",
   "payment",
   "payment_reversed",
+  "credited",
   "paused",
   "resumed",
   "canceling",

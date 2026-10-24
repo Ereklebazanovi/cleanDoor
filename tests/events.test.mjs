@@ -63,6 +63,7 @@ const WORST = {
     startsOn: WORST_DAY_KEY,
   },
   payment_reversed: { name: "payment_reversed", uid: UID, at: WORST_DATE },
+  credited: { name: "credited", uid: UID, days: 30, paidUntil: WORST_DATE, creditId: "Xy7Qm2LpR4tVw9ZbN1cD" },
   paused: { name: "paused", uid: UID, at: WORST_DATE },
   resumed: { name: "resumed", uid: UID, paidUntil: WORST_DATE },
   canceling: { name: "canceling", uid: UID, paidUntil: WORST_DATE },
@@ -178,6 +179,12 @@ describe("the events that must never cost money", () => {
     const built = buildEvent(WORST.payment_reversed);
     assert.equal(built.sms, null);
     assert.ok(built.inApp.length > 0);
+  });
+
+  test("days given back are told in the app, not by text", () => {
+    const built = buildEvent(WORST.credited);
+    assert.equal(built.sms, null);
+    assert.equal(built.inApp, "გამოწერას დაემატა 30 დღე. ახალი ვადა: 28 სექტემბერი.");
   });
 
   test("only the first failure in a run is texted", () => {

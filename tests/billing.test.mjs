@@ -25,7 +25,11 @@ import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import {
   addDays,
+  applyCredit,
   applyPayment,
+  CREDIT_MAX_DAYS,
+  isCreditDays,
+  isCreditReason,
   CYCLE_DAYS,
   daysLeft,
   effectiveStatus,
@@ -556,5 +560,120 @@ describe("isVisitDue", () => {
     const sub = { ...paidFor(0), paidUntil: "2026-08-11T20:00:00.000Z" };
     assert.equal(isVisitDue(sub, TODAY, NOW), true);
     assert.equal(isVisitDue(sub, TOMORROW, new Date("2026-08-12T04:00:00.000Z")), false);
+  });
+});
+
+describe("applyCredit", () => {
+  const DAY = 86_400_000;
+  const ms = (iso) => new Date(iso).getTime();
+
+  test("paid up: the days go on the end, exactly days × 24 hours", () => {
+    const sub = paidFor(10);
+    const r = applyCredit(sub, 3, NOW);
+    assert.equal(r.ok, true);
+    assert.equal(ms(r.next.paidUntil) - ms(sub.paidUntil), 3 * DAY);
+    assert.equal(r.next.status, "active");
+    assert.equal(r.startedOn, undefined, "nothing restarts");
+  });
+
+  test("🚨 a credit is not a payment: the payment undo and the ledger are untouched", () => {
+    const previousBilling = { existed: true, doc: paidFor(-2), at: "2026-08-10T09:00:00.000Z", by: "admin-uid" };
+    const sub = paidFor(10, {
+      paidMonths: 4,
+      lastPaymentAt: "2026-08-10T09:00:00.000Z",
+      lastPaymentVia: "admin",
+      lastPaymentBy: "admin-uid",
+      previousBilling,
+    });
+    const { next } = applyCredit(sub, 5, NOW);
+    assert.deepEqual(next.previousBilling, previousBilling);
+    assert.equal(next.paidMonths, 4);
+    assert.equal(next.lastPaymentAt, sub.lastPaymentAt);
+    assert.equal(next.lastPaymentVia, "admin");
+    assert.equal(next.lastPaymentBy, "admin-uid");
+  });
+
+  test("lapsed: back to active, visits from tomorrow, N days counted from that morning", () => {
+    // NOW is 16:00 in Tbilisi, so tomorrow is the 12th.
+    const r = applyCredit(paidFor(-4, { status: "past_due" }), 5, NOW);
+    assert.equal(r.ok, true);
+    assert.equal(r.next.status, "active");
+    assert.equal(r.next.startsOn, "2026-08-12");
+    assert.equal(r.startedOn, "2026-08-12");
+    // Tbilisi midnight of the 17th: the 12th to the 16th, five days.
+    assert.equal(r.next.paidUntil, "2026-08-16T20:00:00.000Z");
+  });
+
+  test("lapsed and credited at 07:00: still exactly N visits, not one fewer", () => {
+    // "now + 1 day" would end at 07:00 tomorrow, an hour before the 08:00 run
+    // that builds tomorrow's visit, and repay nothing at all.
+    const early = new Date("2026-08-11T03:00:00.000Z"); // 07:00 in Tbilisi
+    const { next } = applyCredit(paidFor(-4), 1, early);
+    const run = (day) => new Date(`${day}T04:00:00.000Z`); // 08:00 in Tbilisi
+    assert.equal(isVisitDue(next, "2026-08-11", run("2026-08-11")), false, "not today");
+    assert.equal(isVisitDue(next, "2026-08-12", run("2026-08-12")), true, "tomorrow");
+    assert.equal(isVisitDue(next, "2026-08-13", run("2026-08-13")), false, "one day only");
+  });
+
+  test("a legacy document with no paidUntil restarts like a lapsed one", () => {
+    const legacy = { status: "active", tbcRecurringId: "mock", planId: "daily", paidMonths: 1 };
+    const r = applyCredit(legacy, 2, NOW);
+    assert.equal(r.next.startsOn, "2026-08-12");
+    assert.equal(r.next.paidUntil, "2026-08-13T20:00:00.000Z");
+  });
+
+  test("⏸ paused: added to the paused balance, still paused, and it arrives on resume", () => {
+    const pausedAt = "2026-08-01T12:00:00.000Z";
+    // Paused with 5 days owed, ten days ago: the stored date is already past.
+    const sub = { ...paidFor(-5), status: "paused", pausedAt, paidUntil: "2026-08-06T12:00:00.000Z" };
+    const r = applyCredit(sub, 3, NOW);
+    assert.equal(r.next.status, "paused");
+    assert.equal(r.next.pausedAt, pausedAt);
+    assert.equal(r.startedOn, undefined);
+    // Resumed now: 5 owed + 3 credited, none of the pause eaten.
+    const resumed = resumedPaidUntil(r.next, NOW);
+    assert.equal(ms(resumed) - NOW.getTime(), 8 * DAY);
+  });
+
+  test("⏸ paused after the month ran out: the credit is not swallowed by the lapse", () => {
+    // Lapsed on the 1st, paused on the 5th: nothing owed at the pause.
+    const sub = {
+      ...paidFor(-10),
+      status: "paused",
+      paidUntil: "2026-08-01T12:00:00.000Z",
+      pausedAt: "2026-08-05T12:00:00.000Z",
+    };
+    const { next } = applyCredit(sub, 3, NOW);
+    // Adding to the stored date would land on the 4th, before the pause, and
+    // resume would still find the client overdue.
+    assert.equal(ms(resumedPaidUntil(next, NOW)) - NOW.getTime(), 3 * DAY);
+  });
+
+  test("refused: no subscription, a client who left, and anything but 1-30 whole days", () => {
+    assert.deepEqual(applyCredit(null, 3, NOW), { ok: false, reason: "no_subscription" });
+    assert.deepEqual(applyCredit(paidFor(-3, { status: "canceled" }), 3, NOW), {
+      ok: false,
+      reason: "canceled",
+    });
+    for (const days of [0, -1, 31, 1.5, "5", NaN, null, undefined]) {
+      assert.deepEqual(applyCredit(paidFor(10), days, NOW), { ok: false, reason: "invalid_days" }, String(days));
+    }
+  });
+
+  test("the limits and reasons the route checks", () => {
+    assert.equal(CREDIT_MAX_DAYS, 30);
+    assert.equal(isCreditDays(1), true);
+    assert.equal(isCreditDays(30), true);
+    assert.equal(isCreditDays(31), false);
+    assert.equal(isCreditReason("missed_visit"), true);
+    assert.equal(isCreditReason("other"), true);
+    assert.equal(isCreditReason("refund"), false);
+  });
+
+  test("pure: the subscription passed in is not modified", () => {
+    const sub = paidFor(10);
+    const copy = structuredClone(sub);
+    applyCredit(sub, 7, NOW);
+    assert.deepEqual(sub, copy);
   });
 });

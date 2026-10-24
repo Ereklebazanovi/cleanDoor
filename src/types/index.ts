@@ -244,6 +244,23 @@ export interface Subscription {
 }
 
 /**
+ * `subscriptions/{uid}/credits/{autoId}`: days an admin gave back, one entry
+ * per credit. Written only by `/api/subscription` (Admin SDK), next to the
+ * change to `paidUntil` it explains, so a date that moved without a payment
+ * always has a reason beside it. See `applyCredit` in `src/lib/billing.ts`.
+ */
+export interface SubscriptionCredit {
+  /** Whole days, 1 to 30. */
+  days: number;
+  /** `missed_visit`: the courier did not get there. */
+  reason: "missed_visit" | "other";
+  /** uid of the admin who gave them. */
+  by: string;
+  /** ISO instant. */
+  at: string;
+}
+
+/**
  * Where a card payment stands, from our side.
  *
  * `opening` → `open` is the checkout: the record is written BEFORE Flitt is

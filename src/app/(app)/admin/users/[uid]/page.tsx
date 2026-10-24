@@ -21,17 +21,23 @@ import {
 } from "@/lib/users";
 import {
   CARD_MONTH_NOT_REVERSIBLE,
+  creditDays,
   reverseLastPayment,
   runSubscriptionAction,
+  subscribeCredits,
   subscribeSubscription,
   useCardPayments,
+  type SubscriptionCreditWithId,
 } from "@/lib/subscriptions";
 import {
+  CREDIT_MAX_DAYS,
   CYCLE_DAYS,
   daysLeft,
   effectiveStatus,
   formatPaidUntil,
+  isCreditDays,
   planLabel,
+  type CreditReason,
 } from "@/lib/billing";
 import {
   formatGeorgianDate,
@@ -51,6 +57,7 @@ import {
 } from "@/lib/leads";
 import type { Subscription, SubscriptionStatus } from "@/types";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Section } from "@/components/app-shell/Section";
 import {
   AlertDialog,
@@ -69,6 +76,12 @@ const STATUS_LABEL: Record<SubscriptionStatus, string> = {
   paused: "შეჩერებული",
   past_due: "ვადა ამოიწურა",
   canceled: "გაუქმებული",
+};
+
+/** 🎁 Why days were given back, as the admin chose it. */
+const CREDIT_REASON_LABEL: Record<CreditReason, string> = {
+  missed_visit: "კურიერი ვერ მივიდა",
+  other: "სხვა",
 };
 
 const STATUS_CLASS: Record<SubscriptionStatus, string> = {
@@ -110,6 +123,15 @@ function UserDetail() {
    */
   const [seenPaymentAt, setSeenPaymentAt] = useState<string | null>(null);
   const [reversing, setReversing] = useState(false);
+  /**
+   * 🎁 Days given back to this client, newest first, and the two fields of
+   * the "დღეების დამატება" dialog. The days field is kept as typed (a string)
+   * so an emptied box stays empty instead of snapping to a number.
+   */
+  const [credits, setCredits] = useState<SubscriptionCreditWithId[]>([]);
+  const [creditInput, setCreditInput] = useState("1");
+  const [creditReason, setCreditReason] = useState<CreditReason>("missed_visit");
+  const [crediting, setCrediting] = useState(false);
   const [linking, setLinking] = useState(false);
 
   useEffect(() => {
@@ -180,6 +202,7 @@ function UserDetail() {
       subscribeSubscription(uid, setSub),
       subscribeMyPickups(uid, setPickups),
       subscribeBuildingRequestFor(uid, setRequest),
+      subscribeCredits(uid, setCredits, () => {}),
     ];
     return () => unsubs.forEach((u) => u());
   }, [uid]);
@@ -241,6 +264,25 @@ function UserDetail() {
       toast.error(e instanceof Error ? e.message : "ვერ შესრულდა.");
     } finally {
       setReversing(false);
+    }
+  }
+
+  /**
+   * 🎁 Give days back, typically for a visit the courier did not make. The
+   * server decides what they are added to (see `applyCredit`); the new date
+   * and the credit's line below arrive through the live listeners, which is
+   * all the confirmation this needs.
+   */
+  async function onCredit() {
+    const days = Number(creditInput);
+    if (!uid || !isCreditDays(days)) return;
+    setCrediting(true);
+    try {
+      await creditDays(uid, days, creditReason);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "ვერ შესრულდა.");
+    } finally {
+      setCrediting(false);
     }
   }
 
@@ -535,6 +577,78 @@ function UserDetail() {
                   </AlertDialogContent>
                 </AlertDialog>
 
+                {/* 🎁 Days given back. Outline, like the transfer record when
+                    cards are on: a correction, never the main act on this
+                    card. Not offered without a subscription or for a client
+                    who left, the two cases the server refuses. */}
+                {sub && sub.status !== "canceled" && (
+                  <AlertDialog
+                    onOpenChange={(open) => {
+                      if (open) {
+                        setCreditInput("1");
+                        setCreditReason("missed_visit");
+                      }
+                    }}
+                  >
+                    <AlertDialogTrigger
+                      render={
+                        <Button
+                          variant="outline"
+                          className="h-11"
+                          disabled={crediting}
+                        >
+                          {crediting ? "…" : "დღეების დამატება"}
+                        </Button>
+                      }
+                    />
+                    <AlertDialogContent>
+                      <AlertDialogHeader>
+                        <AlertDialogTitle>დღეების დამატება</AlertDialogTitle>
+                      </AlertDialogHeader>
+                      <div className="grid gap-3">
+                        <div className="flex items-center gap-2">
+                          <Input
+                            type="number"
+                            inputMode="numeric"
+                            min={1}
+                            max={CREDIT_MAX_DAYS}
+                            step={1}
+                            aria-label="დღე"
+                            value={creditInput}
+                            onChange={(e) => setCreditInput(e.target.value)}
+                            className="h-10 w-24 tabular-nums"
+                          />
+                          <span className="text-sm text-muted-foreground">დღე</span>
+                        </div>
+                        <select
+                          value={creditReason}
+                          onChange={(e) =>
+                            setCreditReason(e.target.value as CreditReason)
+                          }
+                          className="h-10 w-full rounded-md border bg-background px-2 text-sm"
+                        >
+                          {(Object.keys(CREDIT_REASON_LABEL) as CreditReason[]).map(
+                            (r) => (
+                              <option key={r} value={r}>
+                                {CREDIT_REASON_LABEL[r]}
+                              </option>
+                            ),
+                          )}
+                        </select>
+                      </div>
+                      <AlertDialogFooter>
+                        <AlertDialogCancel>გაუქმება</AlertDialogCancel>
+                        <AlertDialogAction
+                          disabled={!isCreditDays(Number(creditInput))}
+                          onClick={onCredit}
+                        >
+                          დამატება
+                        </AlertDialogAction>
+                      </AlertDialogFooter>
+                    </AlertDialogContent>
+                  </AlertDialog>
+                )}
+
                 {/* ⏪ Only while there is something to take back. The server
                     spends the undo record on use, so this disappears by
                     itself once the correction has been made: the button is
@@ -591,6 +705,23 @@ function UserDetail() {
                   </AlertDialog>
                 )}
               </div>
+            )}
+
+            {/* 🎁 Every credit, so a date that moved without a payment always
+                shows why. Read straight from `subscriptions/{uid}/credits`,
+                which only the server writes. */}
+            {credits.length > 0 && (
+              <ul className="mt-4 grid gap-1.5 border-t pt-4 text-sm">
+                {credits.map((c) => (
+                  <li key={c.id} className="flex flex-wrap items-baseline justify-between gap-x-3">
+                    <span className="text-muted-foreground">
+                      {formatGeorgianDayKey(tbilisiDayKey(c.at))} ·{" "}
+                      {CREDIT_REASON_LABEL[c.reason] ?? c.reason}
+                    </span>
+                    <span className="font-medium tabular-nums">+{c.days} დღე</span>
+                  </li>
+                ))}
+              </ul>
             )}
           </div>
         </Section>

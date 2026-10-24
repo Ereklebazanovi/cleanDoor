@@ -254,6 +254,55 @@ describe("billing: subscriptions are never client-writable", () => {
 // 💳 payments/{orderId} is what a card callback is checked against: the amount
 // the client was asked to pay. A browser that could write it could lower its
 // own price; one that could create it could invent an order to settle.
+describe("billing: the credit log is server-written, admin-read", () => {
+  /** One credit on ALICE, the way /api/subscription writes it. */
+  async function seedCredit() {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), "subscriptions", ALICE, "credits", "c1"), {
+        days: 3,
+        reason: "missed_visit",
+        by: ADMIN,
+        at: TODAY,
+      });
+    });
+  }
+
+  test("🎁 an admin lists a client's credits (subscribeCredits)", async () => {
+    await seedCredit();
+    await assertSucceeds(
+      getDocs(query(collection(as(ADMIN), "subscriptions", ALICE, "credits"), orderBy("at", "desc"))),
+    );
+  });
+
+  test("🎁 a client cannot write a credit for themselves", async () => {
+    await assertFails(
+      addDoc(collection(as(ALICE), "subscriptions", ALICE, "credits"), {
+        days: 30,
+        reason: "other",
+        by: ALICE,
+        at: TODAY,
+      }),
+    );
+  });
+
+  test("🎁 not even an admin's browser writes one: only the route does", async () => {
+    await assertFails(
+      addDoc(collection(as(ADMIN), "subscriptions", ALICE, "credits"), {
+        days: 3,
+        reason: "missed_visit",
+        by: ADMIN,
+        at: TODAY,
+      }),
+    );
+  });
+
+  test("🎁 a client cannot read the log, theirs or a neighbour's", async () => {
+    await seedCredit();
+    await assertFails(getDocs(collection(as(ALICE), "subscriptions", ALICE, "credits")));
+    await assertFails(getDocs(collection(as(BOB), "subscriptions", ALICE, "credits")));
+  });
+});
+
 describe("billing: the card-payment ledger is server-only", () => {
   test("a user cannot lower the amount of their own order", async () => {
     await assertFails(

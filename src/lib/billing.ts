@@ -24,7 +24,11 @@ import {
   type MonthCase,
 } from "@/lib/date";
 import { DEFAULT_SETTINGS } from "@/lib/settings";
-import type { Subscription, SubscriptionStatus } from "@/types";
+import type {
+  Subscription,
+  SubscriptionCredit,
+  SubscriptionStatus,
+} from "@/types";
 
 /**
  * One prepaid cycle. A fixed 30 days rather than a calendar month: the price is
@@ -402,6 +406,116 @@ export function applyPayment(
   };
 
   return { next, previousBilling, remove, startedOn: starting };
+}
+
+/**
+ * The most days one credit may add. A month of visits is the most a single
+ * correction should ever need; anything bigger is a payment, and goes through
+ * the payment path with its receipt and its undo.
+ */
+export const CREDIT_MAX_DAYS = 30;
+
+/** Why days were given back. `missed_visit` is the courier not getting there. */
+export const CREDIT_REASONS = [
+  "missed_visit",
+  "other",
+] as const satisfies readonly SubscriptionCredit["reason"][];
+export type CreditReason = (typeof CREDIT_REASONS)[number];
+
+/** A whole number of days, 1 to `CREDIT_MAX_DAYS`. Not "5", not 1.5. */
+export function isCreditDays(value: unknown): value is number {
+  return (
+    typeof value === "number" &&
+    Number.isInteger(value) &&
+    value >= 1 &&
+    value <= CREDIT_MAX_DAYS
+  );
+}
+
+export function isCreditReason(value: unknown): value is CreditReason {
+  return (CREDIT_REASONS as readonly unknown[]).includes(value);
+}
+
+export type CreditResult =
+  | {
+      ok: true;
+      /** The subscription afterwards. Only status, paidUntil and startsOn differ. */
+      next: Subscription;
+      /** The day the visits start again, when the credit restarted them. */
+      startedOn?: string;
+    }
+  | { ok: false; reason: "no_subscription" | "canceled" | "invalid_days" };
+
+/**
+ * 🎁 Days given back by an admin, applied to whatever the subscription is now.
+ *
+ * Time is the currency here for the same reason as a pause: money is never
+ * returned, so a visit we owed and did not deliver is repaid in days.
+ *
+ * NOT a payment, and kept apart from `applyPayment` on purpose. It leaves
+ * `paidMonths`, `lastPayment*` and above all `previousBilling` alone: the undo
+ * record belongs to the last payment, and a credit that replaced it would
+ * quietly turn "ბოლო გადახდის გაუქმება" into an undo of the credit instead.
+ *
+ * Three cases, by what the days are added TO:
+ *
+ *   · Paid up: onto `paidUntil`, exactly `days` × 24 hours.
+ *   · Paused: onto the balance as it stood when the pause began. A paused
+ *     client's clock is stopped at `pausedAt`, so a stored `paidUntil` in the
+ *     past does not mean they are owed nothing: resume adds the paused span
+ *     on top. Rebasing to "now" here would be the F-02 mistake again, eating
+ *     days the client had already paid for. The status stays `paused`; the
+ *     credit simply travels with the balance and arrives on resume.
+ *   · Lapsed: the visits restart tomorrow (`serviceStartsOn`) and run for
+ *     `days` days from that morning. Counted from Tbilisi midnight of the
+ *     start, like `paidUntilFromStart`, and not from the click: "now + N
+ *     days" given at 07:00 would end an hour before the 08:00 run of its last
+ *     day and repay one visit fewer than it says.
+ *
+ * Refused for a subscription that does not exist or that the client ended
+ * (`canceled`): days added to either would start a service nobody asked for.
+ */
+export function applyCredit(
+  current: Subscription | null,
+  days: number,
+  now: Date,
+): CreditResult {
+  if (!current) return { ok: false, reason: "no_subscription" };
+  if (!isCreditDays(days)) return { ok: false, reason: "invalid_days" };
+  if (current.status === "canceled") return { ok: false, reason: "canceled" };
+
+  if (current.status === "paused") {
+    const stoppedAt = current.pausedAt ?? now.toISOString();
+    const base =
+      current.paidUntil &&
+      new Date(current.paidUntil).getTime() > new Date(stoppedAt).getTime()
+        ? current.paidUntil
+        : stoppedAt;
+    return { ok: true, next: { ...current, paidUntil: addDays(base, days) } };
+  }
+
+  if (isPaidUp(current, now)) {
+    return {
+      ok: true,
+      next: {
+        ...current,
+        status: "active",
+        paidUntil: addDays(current.paidUntil!, days),
+      },
+    };
+  }
+
+  const startsOn = serviceStartsOn(now);
+  return {
+    ok: true,
+    next: {
+      ...current,
+      status: "active",
+      paidUntil: tbilisiMidnightISO(startsOn, days),
+      startsOn,
+    },
+    startedOn: startsOn,
+  };
 }
 
 /**
