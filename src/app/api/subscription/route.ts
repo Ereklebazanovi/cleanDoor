@@ -149,6 +149,15 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: "forbidden" }, { status: 403 });
       }
 
+      // 💳 Never a month paid by card. The undo exists for an admin who
+      // recorded a transfer that never came; a card month is money that did
+      // arrive and stays at the bank whatever this document says, so taking
+      // it back here would only leave the client paid and unserved. Money
+      // goes back from Flitt's merchant portal, by a person.
+      if (current?.lastPaymentVia === "card") {
+        return NextResponse.json({ error: "card_payment" }, { status: 409 });
+      }
+
       const prev = current?.previousBilling;
       if (!current || !prev) {
         // Nothing recorded, or the last payment has already been taken back.

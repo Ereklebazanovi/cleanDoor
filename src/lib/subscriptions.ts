@@ -126,6 +126,13 @@ export async function runSubscriptionAction(
 }
 
 /**
+ * 💳 Why a card-paid month has no undo, said where the button would be and as
+ * the error if it is pressed anyway. One string, so the two cannot drift.
+ */
+export const CARD_MONTH_NOT_REVERSIBLE =
+  "ბარათით გადახდილი თვე აქედან არ უქმდება. თანხის დაბრუნება Flitt-ის კაბინეტიდან ხდება.";
+
+/**
  * Take back the last recorded payment. Admin only, enforced on the server.
  *
  * ⏪ Restores the subscription to exactly what it was before that payment,
@@ -161,6 +168,11 @@ export async function reverseLastPayment(
     // as the guard doing its job.
     if (data.error === "nothing_to_reverse") {
       throw new Error("გასაუქმებელი გადახდა არ არის. ერთი ჩანაწერი ერთხელ უქმდება.");
+    }
+    // 💳 The screen hides the button for a card month, but the client can
+    // pay by card while an admin has the confirmation open.
+    if (data.error === "card_payment") {
+      throw new Error(CARD_MONTH_NOT_REVERSIBLE);
     }
     throw new Error(data.error ?? "reverse_failed");
   }

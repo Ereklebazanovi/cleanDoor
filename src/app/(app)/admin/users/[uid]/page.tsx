@@ -20,6 +20,7 @@ import {
   type UserWithId,
 } from "@/lib/users";
 import {
+  CARD_MONTH_NOT_REVERSIBLE,
   reverseLastPayment,
   runSubscriptionAction,
   subscribeSubscription,
@@ -537,8 +538,17 @@ function UserDetail() {
                 {/* ⏪ Only while there is something to take back. The server
                     spends the undo record on use, so this disappears by
                     itself once the correction has been made: the button is
-                    the state, and there is nothing to keep in sync. */}
-                {sub?.previousBilling && (
+                    the state, and there is nothing to keep in sync.
+
+                    💳 Never for a month paid by card: that money is at the
+                    bank, and the server refuses (`card_payment`). The line
+                    says where a refund is actually made instead, so the
+                    missing button does not read as a missing feature. */}
+                {sub?.lastPaymentVia === "card" ? (
+                  <p className="text-xs text-muted-foreground">
+                    {CARD_MONTH_NOT_REVERSIBLE}
+                  </p>
+                ) : sub?.previousBilling && (
                   <AlertDialog>
                     <AlertDialogTrigger
                       render={
