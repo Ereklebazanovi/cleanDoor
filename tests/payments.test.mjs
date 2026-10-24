@@ -11,7 +11,12 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { MONTHLY_PRICE_GEL, MONTHLY_PRICE_TETRI } from "@/lib/billing.ts";
-import { isOrderId, newOrderId, paymentUrls } from "@/lib/server/paymentLedger.ts";
+import {
+  isOrderId,
+  newOrderId,
+  paymentUrls,
+  pickReusableOrder,
+} from "@/lib/server/paymentLedger.ts";
 import { decideSettlement } from "@/lib/server/settlePayment.ts";
 
 describe("the price", () => {
@@ -270,6 +275,98 @@ describe("decideSettlement", () => {
     test("a declined attempt followed by an approval on the same order is granted", () => {
       // The page lets the client try another card; the money was taken.
       assert.deepEqual(decideSettlement({ ...RECORD, state: "declined" }, APPROVED), { kind: "apply" });
+    });
+  });
+});
+
+describe("pickReusableOrder", () => {
+  const NOW = new Date("2026-10-23T12:30:00.000Z");
+  const WANTED = { merchantId: 1549901, amount: 7000 };
+  /** A page opened ten minutes ago and still payable for another fifty. */
+  const OPEN = {
+    id: "cd_mh3x9k2a_1f2e3d4c5b6a",
+    uid: "client-uid",
+    provider: "flitt",
+    amount: 7000,
+    currency: "GEL",
+    merchantId: 1549901,
+    sandbox: true,
+    state: "open",
+    createdAt: "2026-10-23T12:20:00.000Z",
+    expiresAt: "2026-10-23T13:20:00.000Z",
+    paymentId: "1024882697",
+    checkoutUrl: "https://pay.flitt.com/merchants/x/default/index.html?token=a",
+  };
+
+  test("🔁 a page still open is handed back instead of a second one", () => {
+    assert.deepEqual(pickReusableOrder([OPEN], NOW, WANTED), {
+      orderId: OPEN.id,
+      checkoutUrl: OPEN.checkoutUrl,
+    });
+  });
+
+  test("no records, no reuse: a first payment opens a page", () => {
+    assert.equal(pickReusableOrder([], NOW, WANTED), null);
+  });
+
+  test("an expired page is never handed back, to the millisecond", () => {
+    assert.equal(
+      pickReusableOrder([{ ...OPEN, expiresAt: "2026-10-23T12:00:00.000Z" }], NOW, WANTED),
+      null,
+    );
+    assert.equal(
+      pickReusableOrder([{ ...OPEN, expiresAt: NOW.toISOString() }], NOW, WANTED),
+      null,
+      "expiring right now is expired",
+    );
+  });
+
+  test("a record still `opening` has no page to send anyone to", () => {
+    const opening = { ...OPEN, state: "opening" };
+    delete opening.checkoutUrl;
+    assert.equal(pickReusableOrder([opening], NOW, WANTED), null);
+    // And `open` without an address (should not exist) is not trusted either.
+    assert.equal(pickReusableOrder([{ ...OPEN, checkoutUrl: "" }], NOW, WANTED), null);
+  });
+
+  test("💳 paid, declined, expired and the rest never block a new payment", () => {
+    // Paying early for the next month is a renewal, not a duplicate.
+    for (const state of ["paid", "declined", "expired", "reversed", "failed_to_open", "opening"]) {
+      assert.equal(pickReusableOrder([{ ...OPEN, state }], NOW, WANTED), null, state);
+    }
+  });
+
+  test("🚀 a test-merchant page is not handed to a payment on the real merchant", () => {
+    // Launch day: the keys change, a sandbox page opened an hour ago is still
+    // `open`, and the first real payment must not land on it.
+    assert.equal(
+      pickReusableOrder([OPEN], NOW, { merchantId: 4200001, amount: 7000 }),
+      null,
+    );
+  });
+
+  test("a page opened at another price is not reused", () => {
+    assert.equal(pickReusableOrder([OPEN], NOW, { ...WANTED, amount: 8000 }), null);
+  });
+
+  test("of several open pages, the newest is the one handed back", () => {
+    const older = { ...OPEN, id: "cd_mh3x9k2a_000000000001", createdAt: "2026-10-23T12:05:00.000Z", checkoutUrl: "https://pay.flitt.com/old" };
+    const newer = { ...OPEN, id: "cd_mh3x9k2a_000000000002", createdAt: "2026-10-23T12:25:00.000Z", checkoutUrl: "https://pay.flitt.com/new" };
+    assert.deepEqual(pickReusableOrder([newer, older], NOW, WANTED), {
+      orderId: newer.id,
+      checkoutUrl: newer.checkoutUrl,
+    });
+    assert.deepEqual(pickReusableOrder([older, newer], NOW, WANTED), {
+      orderId: newer.id,
+      checkoutUrl: newer.checkoutUrl,
+    });
+  });
+
+  test("an open page next to settled ones is still found", () => {
+    const paid = { ...OPEN, id: "cd_mh3x9k2a_00000000000a", state: "paid", createdAt: "2026-10-23T12:28:00.000Z" };
+    assert.deepEqual(pickReusableOrder([paid, OPEN], NOW, WANTED), {
+      orderId: OPEN.id,
+      checkoutUrl: OPEN.checkoutUrl,
     });
   });
 });

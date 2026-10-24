@@ -7,6 +7,7 @@
  * settle, and settling it twice finds it already settled.
  */
 import { randomBytes } from "node:crypto";
+import type { Payment } from "@/types";
 
 export const PAYMENTS_COLLECTION = "payments";
 
@@ -75,4 +76,43 @@ export function paymentUrls(
     responseUrl: responseUrl.toString(),
     callbackUrl: callbackUrl.toString(),
   };
+}
+
+/**
+ * 🔁 The payment page this client already has open, if there is one worth
+ * sending them back to. `null` means open a new one.
+ *
+ * Without it every press of the pay button opened another page. A client who
+ * went back from Flitt, or tapped twice on a slow phone, ended up holding two
+ * live pages for the same month; paying both is two months taken where one
+ * was meant, and nothing on either page says the other exists.
+ *
+ * Only a page that can still be paid counts: `open`, with the address it was
+ * opened at, and not yet expired. A record still `opening` has no address to
+ * send anyone to. Anything settled never blocks a new payment: once a month
+ * is paid, paying early for the next one is exactly what a renewal is.
+ *
+ * And only a page that is the order we would open NOW, same merchant, same
+ * price. On launch day the merchant changes from Flitt's test account to the
+ * real one, and a test page opened an hour earlier would otherwise be handed
+ * to the first real payment: no money moves on it, and its report is signed
+ * with a key this deployment no longer holds, so no month arrives either.
+ *
+ * The newest one wins if there are several (a race between two presses).
+ */
+export function pickReusableOrder(
+  records: readonly (Payment & { id: string })[],
+  now: Date,
+  wanted: { merchantId: number; amount: number },
+): { orderId: string; checkoutUrl: string } | null {
+  let best: (Payment & { id: string }) | null = null;
+  for (const r of records) {
+    if (r.state !== "open" || !r.checkoutUrl) continue;
+    if (!(Date.parse(r.expiresAt) > now.getTime())) continue;
+    if (r.merchantId !== wanted.merchantId || r.amount !== wanted.amount) continue;
+    if (!best || r.createdAt > best.createdAt) best = r;
+  }
+  return best && best.checkoutUrl
+    ? { orderId: best.id, checkoutUrl: best.checkoutUrl }
+    : null;
 }

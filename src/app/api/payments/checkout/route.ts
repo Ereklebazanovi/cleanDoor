@@ -13,6 +13,7 @@ import {
   newOrderId,
   PAYMENTS_COLLECTION,
   paymentUrls,
+  pickReusableOrder,
 } from "@/lib/server/paymentLedger";
 import type { Payment } from "@/types";
 
@@ -41,7 +42,8 @@ export async function GET() {
 
 /**
  * 💳 Start a card payment for one month: write the ledger record, ask Flitt
- * for a payment page, hand its address to the client.
+ * for a payment page, hand its address to the client. Or, when the client
+ * already has a page open that can still be paid, hand back that one.
  *
  * Nothing is granted here. The month is granted only when Flitt reports the
  * order approved (the callback, or the return page asking Flitt itself), and
@@ -94,6 +96,33 @@ export async function POST(request: Request) {
   }
 
   const now = new Date();
+
+  // 🔁 A page already open for this client is where they go back to. See
+  // `pickReusableOrder` for which ones count. One equality filter, so the
+  // automatic single-field index serves it.
+  let reusable: ReturnType<typeof pickReusableOrder>;
+  try {
+    const mine = await admin.db
+      .collection(PAYMENTS_COLLECTION)
+      .where("uid", "==", uid)
+      .get();
+    reusable = pickReusableOrder(
+      mine.docs.map((d) => ({ id: d.id, ...(d.data() as Payment) })),
+      now,
+      { merchantId: config.merchantId, amount: MONTHLY_PRICE_TETRI },
+    );
+  } catch (e) {
+    // Not "open another one anyway": that is the double page this exists to
+    // prevent, and the client can simply press again.
+    return NextResponse.json(
+      { error: "read_failed", detail: (e as Error).message },
+      { status: 500 },
+    );
+  }
+  if (reusable) {
+    return NextResponse.json(reusable);
+  }
+
   const orderId = newOrderId(now);
   const ref = admin.db.collection(PAYMENTS_COLLECTION).doc(orderId);
 
