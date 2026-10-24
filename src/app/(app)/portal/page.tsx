@@ -21,11 +21,10 @@ import {
   type BuildingWithId,
 } from "@/lib/buildings";
 import {
-  getCardPayments,
   startCardPayment,
   subscribeSubscription,
   runSubscriptionAction,
-  type CardPayments,
+  useCardPayments,
   type SubscriptionAction,
 } from "@/lib/subscriptions";
 import {
@@ -134,17 +133,9 @@ function Portal() {
   const mockPayments = isMockPayments();
 
   /** 💳 Card payments here, asked once; `null` until the answer is in. */
-  const [card, setCard] = useState<CardPayments | null>(null);
+  const card = useCardPayments();
   /** On its way to Flitt's payment page. Never reset on success: we leave. */
   const [paying, setPaying] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-    getCardPayments().then((c) => active && setCard(c));
-    return () => {
-      active = false;
-    };
-  }, []);
 
   // 💳 Back from Flitt's payment page: `/portal?payment=paid` and the like,
   // set by `/api/payments/return` from what Flitt itself reported. Said once,

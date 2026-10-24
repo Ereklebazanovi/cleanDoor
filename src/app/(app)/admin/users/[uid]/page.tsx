@@ -23,6 +23,7 @@ import {
   reverseLastPayment,
   runSubscriptionAction,
   subscribeSubscription,
+  useCardPayments,
 } from "@/lib/subscriptions";
 import {
   CYCLE_DAYS,
@@ -96,6 +97,11 @@ function UserDetail() {
   /** The address they typed at registration, when their building was missing. */
   const [request, setRequest] = useState<LeadWithId | null>(null);
   const [renewing, setRenewing] = useState(false);
+  /**
+   * 💳 Card payments on: the month normally arrives by itself, and the manual
+   * record below is for a bank transfer only. See `/admin/money`.
+   */
+  const cardOn = useCardPayments()?.enabled === true;
   /**
    * 💳 `lastPaymentAt` at the moment the payment dialog OPENED: what the admin
    * was looking at when they decided. Sent with the payment so that one
@@ -478,7 +484,8 @@ function UserDetail() {
                          card disagreeing is how an admin ends up pressing
                          it to find out which one is lying. */
                       <Button
-                        className="h-11"
+                        className={cardOn ? "h-11 text-muted-foreground" : "h-11"}
+                        variant={cardOn ? "outline" : "default"}
                         disabled={renewing || !servable}
                         /* Says WHY on hover, because a disabled button with no
                            reason is indistinguishable from a broken one. The
@@ -494,18 +501,24 @@ function UserDetail() {
                       >
                         {renewing
                           ? "…"
-                          : sub
-                            ? `გადახდა დაფიქსირდა (+${CYCLE_DAYS} დღე)`
-                            : `გამოწერის გახსნა (${CYCLE_DAYS} დღე)`}
+                          : cardOn
+                            ? `გადარიცხვით გადაიხადა (+${CYCLE_DAYS} დღე)`
+                            : sub
+                              ? `გადახდა დაფიქსირდა (+${CYCLE_DAYS} დღე)`
+                              : `გამოწერის გახსნა (${CYCLE_DAYS} დღე)`}
                       </Button>
                     }
                   />
                   <AlertDialogContent>
                     <AlertDialogHeader>
                       <AlertDialogTitle>
-                        დავადასტუროთ გადახდა?
+                        {cardOn
+                          ? "გადარიცხვა დავადასტუროთ?"
+                          : "დავადასტუროთ გადახდა?"}
                       </AlertDialogTitle>
                       <AlertDialogDescription>
+                        {cardOn &&
+                          "ბარათით გადახდას ეს არ სჭირდება, ის თავისით აისახება. "}
                         „{user.name}“-ს დაემატება {CYCLE_DAYS} დღე
                         {sub?.paidUntil ? " დარჩენილ დღეებზე" : ""}. დარწმუნდით,
                         რომ თანხა ნამდვილად შემოვიდა. შეცდომის შემთხვევაში აქვე

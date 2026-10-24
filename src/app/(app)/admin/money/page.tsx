@@ -35,6 +35,7 @@ import { subscribeUsers, type UserWithId } from "@/lib/users";
 import {
   runSubscriptionAction,
   subscribeAllSubscriptions,
+  useCardPayments,
   type SubscriptionWithId,
 } from "@/lib/subscriptions";
 import {
@@ -153,6 +154,15 @@ function Money() {
   const [filter, setFilter] = useState<Filter>("all");
   const [target, setTarget] = useState<Row | null>(null);
   const [busyUid, setBusyUid] = useState<string | null>(null);
+  /**
+   * 💳 With card payments on, this stops being the place every month is
+   * recorded and becomes the place for the exceptions: a bank transfer, a
+   * card that would not go through. Clients pay by card themselves and the
+   * month appears on its own, so the manual button steps back and says what
+   * it is for, instead of inviting an admin to open a month a client was
+   * about to pay for. Decided with the user on 2026-10-24.
+   */
+  const cardOn = useCardPayments()?.enabled === true;
 
   useEffect(() => {
     getBuildings()
@@ -296,7 +306,11 @@ function Money() {
            comparisons a day. It also read as a lecture on a screen somebody
            opens every morning. The screen shows who is unpaid; how the admin
            confirms the money arrived is their business, not the panel's. */
-        description="ვინც გადაიხადა, მონიშნეთ აქვე. სია იწყება იმით, ვისაც ვადა ყველაზე დიდი ხანია გაუვიდა."
+        description={
+          cardOn
+            ? "ბარათით გადახდა თავისით აისახება. ხელით მონიშნეთ მხოლოდ ის, ვინც გადარიცხვით გადაიხადა. სია იწყება იმით, ვისაც ვადა ყველაზე დიდი ხანია გაუვიდა."
+            : "ვინც გადაიხადა, მონიშნეთ აქვე. სია იწყება იმით, ვისაც ვადა ყველაზე დიდი ხანია გაუვიდა."
+        }
       />
 
       {/* 📴 The one warning this screen owes the admin. Every button below
@@ -401,6 +415,7 @@ function Money() {
                 row={row}
                 first={i === 0}
                 busy={busyUid === row.user.uid}
+                cardOn={cardOn}
                 onRecord={() => setTarget(row)}
               />
             ))}
@@ -418,10 +433,14 @@ function Money() {
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>დავადასტუროთ გადახდა?</AlertDialogTitle>
+            <AlertDialogTitle>
+              {cardOn ? "გადარიცხვა დავადასტუროთ?" : "დავადასტუროთ გადახდა?"}
+            </AlertDialogTitle>
             <AlertDialogDescription>
               {target && (
                 <>
+                  {cardOn &&
+                    "ბარათით გადახდას ეს არ სჭირდება, ის თავისით აისახება. "}
                   „{target.user.name}“-ს დაემატება {CYCLE_DAYS} დღე
                   {target.sub?.paidUntil && target.left !== null && target.left > 0
                     ? " დარჩენილ დღეებზე"
@@ -472,15 +491,25 @@ function Money() {
  * thing this screen exists for, and they are separate targets on purpose: a row
  * that is both a link and a button swallows one of the two on a phone.
  */
+/** How the last month arrived, in the row's own words. Empty before card payments. */
+const VIA_LABEL: Record<NonNullable<Subscription["lastPaymentVia"]>, string> = {
+  card: "ბარათით",
+  admin: "ხელით",
+  mock: "ტესტური",
+};
+
 function MoneyRow({
   row,
   first,
   busy,
+  cardOn,
   onRecord,
 }: {
   row: Row;
   first: boolean;
   busy: boolean;
+  /** Card payments are on: the manual record is the exception, and says so. */
+  cardOn: boolean;
   onRecord: () => void;
 }) {
   const { user, sub, state, left, buildingName } = row;
@@ -512,7 +541,12 @@ function MoneyRow({
             ? "გამოწერა გაუქმდა"
             : sub?.paidUntil
             ? `ვადა ${formatPaidUntil(sub.paidUntil)}`
-            : "გადახდა არ დაფიქსირებულა";
+            : // 💳 With cards on, nobody is waiting on the admin: the client
+              // pays from their own portal and this row moves by itself.
+              cardOn
+              ? "ელოდება ბარათით გადახდას"
+              : "გადახდა არ დაფიქსირებულა";
+  const via = sub?.lastPaymentVia ? ` · ${VIA_LABEL[sub.lastPaymentVia]}` : "";
 
   return (
     <li className={cn("flex items-center gap-2 px-3 py-3", !first && "border-t")}>
@@ -536,21 +570,29 @@ function MoneyRow({
                 : "text-muted-foreground",
             )}
           >
-            {timing} · {buildingName}
+            {timing}
+            {via} · {buildingName}
           </span>
         </span>
         <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
       </Link>
       <Button
         size="sm"
-        variant={row.collectable ? "default" : "outline"}
-        className="h-9 shrink-0"
+        variant={row.collectable && !cardOn ? "default" : "outline"}
+        className={cn("h-9 shrink-0", cardOn && "text-muted-foreground")}
         disabled={busy}
         onClick={onRecord}
       >
         {/* "ჩაწერა" alone did not say what was being recorded, on the button
-            that grants a paid month and cannot be undone from here. */}
-        {busy ? "…" : sub ? "გადახდის ჩაწერა" : "გამოწერის გახსნა"}
+            that grants a paid month and cannot be undone from here. With cards
+            on it names the one case it is still for. */}
+        {busy
+          ? "…"
+          : cardOn
+            ? "გადარიცხვით გადაიხადა"
+            : sub
+              ? "გადახდის ჩაწერა"
+              : "გამოწერის გახსნა"}
       </Button>
     </li>
   );

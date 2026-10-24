@@ -1,4 +1,5 @@
 /** Subscriptions — client-side READ + server-action calls. */
+import { useEffect, useState } from "react";
 import { collection, doc, onSnapshot } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
 import { PAY_COPY } from "@/lib/paymentCopy";
@@ -190,6 +191,26 @@ export async function getCardPayments(): Promise<CardPayments> {
   } catch {
     return { enabled: false, sandbox: false };
   }
+}
+
+/**
+ * 💳 `getCardPayments()` as a hook: `null` until the answer is in.
+ *
+ * The portal decides whether to draw a pay button with it, and the admin
+ * screens decide how loudly to offer the manual "paid by transfer" record:
+ * with cards on, a month nobody recorded by hand is the normal case, not one
+ * waiting on an admin.
+ */
+export function useCardPayments(): CardPayments | null {
+  const [card, setCard] = useState<CardPayments | null>(null);
+  useEffect(() => {
+    let active = true;
+    getCardPayments().then((c) => active && setCard(c));
+    return () => {
+      active = false;
+    };
+  }, []);
+  return card;
 }
 
 /**
