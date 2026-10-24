@@ -30,6 +30,7 @@ import {
   CREDIT_MAX_DAYS,
   isCreditDays,
   isCreditReason,
+  restoreWithCredits,
   CYCLE_DAYS,
   daysLeft,
   effectiveStatus,
@@ -675,5 +676,62 @@ describe("applyCredit", () => {
     const copy = structuredClone(sub);
     applyCredit(sub, 7, NOW);
     assert.deepEqual(sub, copy);
+  });
+});
+
+describe("restoreWithCredits", () => {
+  const DAY = 86_400_000;
+  const ms = (iso) => new Date(iso).getTime();
+  // The payment being reversed was recorded the day before NOW.
+  const PAID_AT = "2026-08-10T12:00:00.000Z";
+  const credit = (days, at) => ({ days, at, reason: "missed_visit", by: "admin-uid" });
+
+  test("⏪ a day credited after the payment survives its reversal", () => {
+    const before = paidFor(10);
+    const r = restoreWithCredits(before, [credit(3, "2026-08-11T09:00:00.000Z")], PAID_AT, NOW);
+    assert.equal(ms(r.paidUntil) - ms(before.paidUntil), 3 * DAY);
+    assert.equal(r.status, "active");
+  });
+
+  test("a credit from BEFORE the payment is already in the snapshot and is not added twice", () => {
+    const before = paidFor(10);
+    const r = restoreWithCredits(before, [credit(5, "2026-08-09T09:00:00.000Z")], PAID_AT, NOW);
+    assert.equal(r.paidUntil, before.paidUntil);
+  });
+
+  test("several later credits add up, in any order they are listed", () => {
+    const before = paidFor(10);
+    const credits = [credit(2, "2026-08-11T09:00:00.000Z"), credit(1, "2026-08-10T15:00:00.000Z")];
+    const r = restoreWithCredits(before, credits, PAID_AT, NOW);
+    assert.equal(ms(r.paidUntil) - ms(before.paidUntil), 3 * DAY);
+  });
+
+  test("no credits: the snapshot exactly as it was", () => {
+    const before = paidFor(10, { lastPaymentVia: "admin", paidMonths: 3 });
+    assert.deepEqual(restoreWithCredits(before, [], PAID_AT, NOW), before);
+  });
+
+  test("restored to a month that had run out: the days are service from tomorrow", () => {
+    // Adding three days to a date four days gone would buy nothing at all.
+    const lapsed = paidFor(-4, { status: "past_due" });
+    const r = restoreWithCredits(lapsed, [credit(3, "2026-08-11T09:00:00.000Z")], PAID_AT, NOW);
+    assert.equal(r.status, "active");
+    assert.equal(r.startsOn, "2026-08-12");
+    assert.equal(r.paidUntil, "2026-08-14T20:00:00.000Z"); // the 12th, 13th and 14th
+  });
+
+  test("restored to a pause: the days join the paused balance", () => {
+    const paused = { ...paidFor(5), status: "paused", pausedAt: "2026-08-09T12:00:00.000Z" };
+    const r = restoreWithCredits(paused, [credit(2, "2026-08-11T09:00:00.000Z")], PAID_AT, NOW);
+    assert.equal(r.status, "paused");
+    assert.equal(ms(r.paidUntil) - ms(paused.paidUntil), 2 * DAY);
+  });
+
+  test("pure: neither the snapshot nor the log is modified", () => {
+    const before = paidFor(10);
+    const credits = [credit(3, "2026-08-11T09:00:00.000Z")];
+    const copies = structuredClone({ before, credits });
+    restoreWithCredits(before, credits, PAID_AT, NOW);
+    assert.deepEqual({ before, credits }, copies);
   });
 });

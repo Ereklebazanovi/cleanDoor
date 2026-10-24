@@ -519,6 +519,39 @@ export function applyCredit(
   };
 }
 
+/**
+ * ⏪ The subscription a reversed payment restores, with the days credited
+ * AFTER that payment given back on top.
+ *
+ * `previousBilling.doc` is the document as it stood the moment the payment
+ * was recorded, so restoring it verbatim also took back every credit an
+ * admin gave since: a missed visit repaid on Tuesday, a payment reversed on
+ * Wednesday, and the repaid day silently gone. The credit log
+ * (`subscriptions/{uid}/credits`) says exactly which days those were.
+ *
+ * Re-applied with `applyCredit`, oldest first, as if each were given again
+ * now, so they land the way any credit would: onto the end of a running
+ * month, onto a paused balance, or, when the restored month had already run
+ * out, as days of service from tomorrow rather than days added to a date in
+ * the past, where they would buy nothing. Credits given before the payment
+ * are already inside the restored document and are skipped.
+ */
+export function restoreWithCredits(
+  restored: Subscription,
+  credits: readonly Pick<SubscriptionCredit, "days" | "at">[],
+  paymentAt: string,
+  now: Date,
+): Subscription {
+  const since = new Date(paymentAt).getTime();
+  return credits
+    .filter((c) => new Date(c.at).getTime() > since)
+    .sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime())
+    .reduce((sub, c) => {
+      const credited = applyCredit(sub, c.days, now);
+      return credited.ok ? credited.next : sub;
+    }, restored);
+}
+
 /** Why money went back to a card. `company_fault`: we did not deliver. */
 export const REFUND_REASONS = [
   "company_fault",

@@ -7,6 +7,7 @@ import {
   applyPayment,
   isCreditDays,
   isCreditReason,
+  restoreWithCredits,
   resumedPaidUntil,
   serviceStartsOn,
 } from "@/lib/billing";
@@ -178,10 +179,21 @@ export async function POST(request: Request) {
         );
       }
 
+      let restored: Subscription | null = null;
       if (prev.existed && prev.doc) {
+        // 🎁 With the days credited since the payment put back on top: the
+        // snapshot predates them, and restoring it alone took them away.
+        // See `restoreWithCredits`.
+        const credits = await ref.collection("credits").get();
+        restored = restoreWithCredits(
+          prev.doc,
+          credits.docs.map((d) => d.data() as SubscriptionCredit),
+          prev.at,
+          now,
+        );
         // `set` WITHOUT merge, on purpose: a merge would leave behind every
         // field the payment added, including the undo record itself.
-        await ref.set(prev.doc);
+        await ref.set(restored);
       } else {
         // There was no subscription before this payment, so the honest
         // restoration is no subscription. The client returns to the state a
@@ -199,10 +211,7 @@ export async function POST(request: Request) {
         // The reversal itself already succeeded.
       }
 
-      return NextResponse.json({
-        reversed: true,
-        subscription: prev.existed ? prev.doc : null,
-      });
+      return NextResponse.json({ reversed: true, subscription: restored });
     }
 
     // 🎁 Days given back. Before the switch for the same reason as `reverse`:
