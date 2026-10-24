@@ -3,7 +3,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
+  AlertTriangle,
   CalendarClock,
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronLeft,
@@ -13,7 +15,6 @@ import {
   XCircle,
 } from "lucide-react";
 import { AuthGate } from "@/components/AuthGate";
-import { PageHeading } from "@/components/app-shell/PageHeading";
 import { OfflineNotice } from "@/components/app-shell/OfflineNotice";
 import { useAuth } from "@/context/AuthContext";
 import {
@@ -36,6 +37,7 @@ import { orderByDistrictAndStreet, DISTRICT_LABEL } from "@/lib/districts";
 import {
   formatGeorgianDate,
   formatGeorgianDayKey,
+  formatGeorgianWeekday,
   formatTbilisiTime,
 } from "@/lib/date";
 import type { DayOutlook, PickupFailReason } from "@/types";
@@ -475,10 +477,50 @@ function Staff() {
 
   return (
     <div className="mx-auto w-full max-w-lg p-4 md:p-8">
-      <PageHeading
-        title="დღის განრიგი"
-        description={`დარჩენილი: ${pending} · შესრულებული: ${done}${failed ? ` · ვერ შესრულდა: ${failed}` : ""}`}
-      />
+      {/* 🧭 Title, date and the day switcher on ONE row.
+          The switcher was a full-width card of its own, the size of a stop,
+          for a control a courier touches once a week to look back. The user
+          (2026-10-24) found the screen "ბავშური": everything was a big
+          rounded box, so nothing was more important than anything else. */}
+      <div className="mb-5 flex items-end justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="font-heading text-2xl tracking-tight">დღის განრიგი</h1>
+          <p className="mt-0.5 text-sm text-muted-foreground">
+            {dayLabel(dayOffset, day)}
+            {isToday && <> · {formatGeorgianDate(day)}</>}
+            {", "}
+            {formatGeorgianWeekday(day, { utc: true })}
+            {!isToday && (
+              <button
+                onClick={() => setDayOffset(0)}
+                className="ml-2 text-foreground underline underline-offset-2"
+              >
+                დღეს
+              </button>
+            )}
+          </p>
+        </div>
+        <div className="flex shrink-0 items-center rounded-lg border bg-card">
+          <Button
+            variant="ghost"
+            aria-label="წინა დღე"
+            className="size-11 rounded-r-none"
+            onClick={() => setDayOffset((o) => o - 1)}
+          >
+            <ChevronLeft />
+          </Button>
+          <span className="h-6 w-px bg-border" />
+          <Button
+            variant="ghost"
+            aria-label="შემდეგი დღე"
+            className="size-11 rounded-l-none"
+            disabled={isToday}
+            onClick={() => setDayOffset((o) => Math.min(0, o + 1))}
+          >
+            <ChevronRight />
+          </Button>
+        </div>
+      </div>
 
       {/* 📴 Stairwells, basements, lift shafts. The courier keeps working:
           Firestore holds the queue on disk and stores each completion until
@@ -500,7 +542,10 @@ function Staff() {
           Three buttons and not a dropdown, because the COUNTS are half the
           point. "გაუნაწილებელი: 3" has to be legible without opening anything,
           or unassigned work becomes work nobody knows about. */}
-      <div className="mb-4 flex gap-1 rounded-xl border bg-card p-1">
+      {/* A segmented control, not three black-and-white buttons: the active
+          tab is lifted, the rest are recessed, and a count with work in it
+          that nobody has taken stays amber in every state. */}
+      <div className="mb-4 flex gap-1 rounded-xl bg-muted p-1">
         {(
           [
             ["mine", "ჩემი მარშრუტი", scopeCounts.mine],
@@ -513,20 +558,20 @@ function Staff() {
             type="button"
             onClick={() => setScope(value)}
             aria-pressed={scope === value}
-            className={`flex-1 rounded-lg px-2 py-2 text-xs font-medium transition-colors ${
+            className={`flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg px-1.5 py-1 text-xs font-medium transition-colors ${
               scope === value
-                ? "bg-primary text-primary-foreground"
-                : "text-muted-foreground hover:bg-muted"
+                ? "bg-card text-foreground shadow-sm"
+                : "text-muted-foreground hover:text-foreground"
             }`}
           >
-            <span className="block truncate">{label}</span>
+            <span className="max-w-full truncate">{label}</span>
             <span
-              className={`font-num block tabular-nums ${
-                scope === value
-                  ? ""
-                  : value === "unassigned" && count > 0
-                    ? "text-amber-700"
-                    : ""
+              className={`rounded-md px-1.5 font-num text-[11px] leading-5 tabular-nums ${
+                value === "unassigned" && count > 0
+                  ? "bg-amber-500/15 text-amber-700"
+                  : scope === value
+                    ? "bg-muted"
+                    : "bg-background/60"
               }`}
             >
               {count}
@@ -540,66 +585,63 @@ function Staff() {
           A courier who learns about the packages when they are already in the
           stairwell has left them at home. The count is the whole message, so
           it sits above the day and disappears entirely on days with none. */}
-      {isToday && bagByUser.size > 0 && (
-        <div className="mb-4 rounded-lg border border-amber-500/40 bg-amber-500/5 px-3 py-2.5 text-sm">
-          📦 დასარიგებელია:{" "}
-          <span className="font-num font-semibold tabular-nums">
-            {bagByUser.size}
-          </span>{" "}
-          შეკვრა
-        </div>
-      )}
-
-      {/* Day progress */}
+      {/* 📊 The day in three numbers, and how far through it.
+          These were one grey sentence under the title ("დარჩენილი: 20 ·
+          შესრულებული: 7 · ვერ შესრულდა: 5") and a separate bar further down:
+          the figures a courier checks all morning, set as small print. */}
       {visible.length > 0 && (
-        <div className="mb-4 flex items-center gap-3">
-          <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
+        <div className="mb-4 overflow-hidden rounded-xl border bg-card">
+          <div className="grid grid-cols-3 divide-x">
+            {(
+              [
+                ["დარჩა", pending, "bg-foreground"],
+                ["შესრულდა", done, "bg-emerald-500"],
+                ["ვერ შესრულდა", failed, "bg-red-500"],
+              ] as const
+            ).map(([label, value, dot]) => (
+              <div key={label} className="px-3 py-2.5">
+                <p className="font-num text-2xl font-semibold leading-none tabular-nums">
+                  {value}
+                </p>
+                <p className="mt-1.5 flex items-start gap-1.5 text-xs leading-tight text-muted-foreground">
+                  <span className={`mt-1 size-1.5 shrink-0 rounded-full ${dot}`} />
+                  {label}
+                </p>
+              </div>
+            ))}
+          </div>
+          <div className="h-1 bg-muted">
             <div
-              className="h-full rounded-full bg-primary transition-all duration-500"
+              className="h-full bg-emerald-500 transition-all duration-500"
               style={{
                 width: `${Math.round(((done + failed) / visible.length) * 100)}%`,
               }}
             />
           </div>
-          <span className="text-xs font-medium text-muted-foreground tabular-nums">
-            {Math.round(((done + failed) / visible.length) * 100)}%
-          </span>
         </div>
       )}
 
-      {/* Day navigation */}
-      {/* Day switcher. The arrows are 44px like everything else here: they were
-          28, which is a miss waiting to happen on a moving bus. */}
-      <div className="mb-4 flex items-center justify-between rounded-xl border bg-card px-1">
-        <Button
-          variant="ghost"
-          aria-label="წინა დღე"
-          className="size-11"
-          onClick={() => setDayOffset((o) => o - 1)}
-        >
-          <ChevronLeft />
-        </Button>
-        <span className="text-sm font-medium">
-          {dayLabel(dayOffset, day)}
-          {!isToday && (
-            <button
-              onClick={() => setDayOffset(0)}
-              className="ml-2 text-xs text-primary underline-offset-2 hover:underline"
-            >
-              დღევანდელზე დაბრუნება
-            </button>
-          )}
-        </span>
-        <Button
-          variant="ghost"
-          aria-label="შემდეგი დღე"
-          className="size-11"
-          disabled={isToday}
-          onClick={() => setDayOffset((o) => Math.min(0, o + 1))}
-        >
-          <ChevronRight />
-        </Button>
-      </div>
+      {/* 📦 What to carry, said before the walk rather than at the first door.
+
+          A courier who learns about the packages when they are already in the
+          stairwell has left them at home. The count is the whole message, so
+          it sits above the day and disappears entirely on days with none. */}
+      {isToday && bagByUser.size > 0 && (
+        <div className="mb-4 flex items-center gap-3 rounded-xl border bg-card px-3 py-2.5">
+          <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-amber-500/15 text-amber-700">
+            <Package className="size-4" />
+          </span>
+          <p className="min-w-0 flex-1 text-sm">
+            <span className="block font-medium">დღეს დასარიგებელი პაკეტები</span>
+            <span className="text-xs text-muted-foreground">
+              წაიღეთ გასვლამდე
+            </span>
+          </p>
+          <span className="font-num text-xl font-semibold tabular-nums">
+            {bagByUser.size}
+          </span>
+        </div>
+      )}
 
       {!isToday && (
         <p className="mb-4 rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
@@ -653,7 +695,7 @@ function Staff() {
               building is next from the list below, and now only ever needs
               directions to ONE address at a time - the navigation icon beside
               that stop's name, further down. */}
-          <p className="mb-1 font-num text-sm font-medium text-muted-foreground tabular-nums">
+          <p className="-mb-1 px-1 text-xs font-medium text-muted-foreground tabular-nums">
             {remainingStops.length > 0
               ? `დარჩა ${remainingStops.length} გაჩერება`
               : "მარშრუტი დასრულებულია"}
@@ -696,10 +738,10 @@ function Staff() {
                     className="flex min-w-0 flex-1 items-center gap-2 text-left"
                   >
                     <span
-                      className={`grid size-7 shrink-0 place-items-center rounded-full font-num text-xs font-bold tabular-nums ${
+                      className={`grid size-9 shrink-0 place-items-center rounded-lg font-num text-sm font-semibold tabular-nums ${
                         allDone
                           ? "bg-emerald-500/15 text-emerald-600"
-                          : "bg-primary text-primary-foreground"
+                          : "bg-foreground text-background"
                       }`}
                     >
                       {allDone ? <CheckCircle2 className="size-4" /> : index + 1}
@@ -716,10 +758,12 @@ function Staff() {
                             round is still walkable without it. */}
                         {buildingNames[buildingId] ?? "უცნობი კორპუსი"}
                       </span>
-                      <span className="font-num text-xs text-muted-foreground tabular-nums">
-                        {settled}/{items.length}
+                      <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                        <span className="font-num tabular-nums">
+                          {settled}/{items.length}
+                        </span>
                         {building?.district && (
-                          <> · {DISTRICT_LABEL[building.district]}</>
+                          <span>{DISTRICT_LABEL[building.district]}</span>
                         )}
                         {/* 🚚 Whose stop this is, said on the row itself so the
                             "ყველა" tab is a readable day rather than the
@@ -728,15 +772,24 @@ function Staff() {
                             makes sense to a courier, since every stop is
                             somebody else's to the admin reading over them. */}
                         {!building?.courierId ? (
-                          <span className="text-amber-700"> · გაუნაწილებელი</span>
+                          <span className="rounded-md bg-amber-500/15 px-1.5 py-0.5 text-amber-700">
+                            გაუნაწილებელი
+                          </span>
                         ) : (
                           !isReadOnly &&
-                          building.courierId !== profile?.uid && <> · სხვისი</>
+                          building.courierId !== profile?.uid && (
+                            <span className="rounded-md bg-muted px-1.5 py-0.5">
+                              სხვისი
+                            </span>
+                          )
                         )}
                         {/* Which stop the packages belong to, so the count at
                             the top of the screen has an address. */}
                         {owesBags && (
-                          <span className="text-amber-700"> · 📦 პაკეტები</span>
+                          <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 px-1.5 py-0.5 text-amber-700">
+                            <Package className="size-3" />
+                            პაკეტები
+                          </span>
                         )}
                       </span>
                     </span>
@@ -791,10 +844,11 @@ function Staff() {
                       const bagButton = bagRequestId && (
                         <Button
                           variant="outline"
-                          className="mt-2 h-14 w-full border-amber-500/40 bg-amber-500/5 text-base"
+                          className="mt-2 h-12 w-full gap-2 border-amber-500/50 text-base text-amber-800 hover:bg-amber-500/10 dark:text-amber-300"
                           disabled={bagBusyId === bagRequestId || isReadOnly}
                           onClick={() => onHandOverBags(bagRequestId)}
                         >
+                          <Package className="size-4" />
                           {bagBusyId === bagRequestId
                             ? "…"
                             : "პაკეტები ჩავაბარე"}
@@ -853,7 +907,10 @@ function Staff() {
                           )}
 
                           {isToday ? (
-                            /* Two buttons, both full size, 56px tall.
+                            /* Two buttons, both labelled and full width, 48px
+                               tall (56 until 2026-10-24: 48 is still well past
+                               the 44px a thumb needs, and nine flats of 56px
+                               slabs were most of what made the screen heavy).
 
                                The problem one was a 44px square carrying only
                                a warning triangle: the same target as its
@@ -861,13 +918,22 @@ function Staff() {
                                unlabelled, on the screen where a mis-tap costs
                                a visit. Somebody holding a phone one-handed in
                                a stairwell should not have to aim. */
+                            /* 🎯 One action leads. Two identical grey buttons
+                               on every flat, nine flats deep, gave the eye
+                               nothing to land on ("ბავშური", the user,
+                               2026-10-24). Closing the visit is what happens
+                               at almost every door, so it is the filled one;
+                               a problem is the exception and looks like it.
+                               On a visit already marked failed, closing it is
+                               the rarer path, so there it steps back too. */
                             <div className="mt-2.5 flex gap-2">
                               <Button
-                                variant="outline"
-                                className="h-14 flex-1 text-base"
+                                variant={p.status === "pending" ? "default" : "outline"}
+                                className="h-12 flex-1 gap-2 text-base"
                                 disabled={busy || isReadOnly}
                                 onClick={() => onComplete(p)}
                               >
+                                {!busy && <Check className="size-4" />}
                                 {/* One word in both states, because it is one
                                     action. "ხელახლა" sat here until 2026-09-06
                                     and read as "try again", which is not what
@@ -880,7 +946,7 @@ function Staff() {
                               {p.status === "pending" && (
                                 <Button
                                   variant="outline"
-                                  className="h-14 flex-1 text-base"
+                                  className="h-12 flex-1 gap-2 text-base"
                                   disabled={isReadOnly}
                                   onClick={() =>
                                     problemId === p.id
@@ -888,6 +954,7 @@ function Staff() {
                                       : openProblem(p.id)
                                   }
                                 >
+                                  <AlertTriangle className="size-4 text-red-500" />
                                   პრობლემა
                                 </Button>
                               )}
