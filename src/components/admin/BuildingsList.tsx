@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { DoorClosed, DoorOpen, Trash2 } from "lucide-react";
 import {
+  BUILDING_HAS_OPEN_CHECKOUT,
   BUILDING_HAS_SUBSCRIBERS,
   closeBuilding,
   deleteBuilding,
@@ -185,8 +186,9 @@ export function BuildingsList() {
 
   /**
    * 🏢 Back to the waiting list. The server refuses while anyone in the
-   * building pays or is paused, and that refusal is the one message worth
-   * showing word for word: it tells the admin what to do next. Nothing is
+   * building pays or is paused, or has a payment page still open, and those
+   * refusals are the messages worth showing word for word: they tell the
+   * admin what to do next. Nothing is
    * sent to anybody, and the row simply moves to the closed half.
    */
   async function onClose(b: BuildingWithId) {
@@ -195,7 +197,9 @@ export function BuildingsList() {
       await closeBuilding(b.id);
     } catch (e) {
       toast.error(
-        e instanceof Error && e.message === BUILDING_HAS_SUBSCRIBERS
+        e instanceof Error &&
+          (e.message === BUILDING_HAS_SUBSCRIBERS ||
+            e.message === BUILDING_HAS_OPEN_CHECKOUT)
           ? e.message
           : "ვერ შესრულდა. სცადეთ თავიდან.",
       );

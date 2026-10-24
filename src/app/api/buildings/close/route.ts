@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAdmin } from "@/lib/firebaseAdmin";
-import type { Subscription, User } from "@/types";
+import { PAYMENTS_COLLECTION } from "@/lib/server/paymentLedger";
+import type { Payment, Subscription, User } from "@/types";
 
 export const runtime = "nodejs";
 
@@ -25,6 +26,14 @@ export const runtime = "nodejs";
  * read and written in ONE transaction: a client whose payment lands between
  * the check and the write makes the transaction retry and then refuse, rather
  * than become a paying subscriber of a closed building.
+ *
+ * 💳 Refused too while anyone in the building has a payment page that can
+ * still be paid (`open_checkout`). The checkout let them through when the
+ * building was open, and a card charged after the closing is a month granted
+ * in a building no courier walks to, because money is never returned. Pages
+ * live an hour, so the answer is to wait one. `opening` counts as well as
+ * `open`: a record whose page Flitt opened but whose address we failed to
+ * store stays `opening`, and that page can be paid all the same.
  */
 export async function POST(request: Request) {
   const authHeader = request.headers.get("authorization") ?? "";
@@ -66,7 +75,12 @@ export async function POST(request: Request) {
   const db = admin.db;
   const buildingRef = db.collection("buildings").doc(buildingId);
 
-  type Outcome = "closed" | "already_closed" | "no_such_building" | "has_subscribers";
+  type Outcome =
+    | "closed"
+    | "already_closed"
+    | "no_such_building"
+    | "has_subscribers"
+    | "open_checkout";
   let outcome: Outcome;
   try {
     outcome = await db.runTransaction(async (tx): Promise<Outcome> => {
@@ -92,6 +106,25 @@ export async function POST(request: Request) {
       });
       if (settled) return "has_subscribers";
 
+      // By uid, thirty at a time (the most an `in` takes), with the state
+      // checked here rather than in the query: one filter needs no index.
+      const nowMs = Date.now();
+      for (let i = 0; i < clientIds.length; i += 30) {
+        const pages = await tx.get(
+          db
+            .collection(PAYMENTS_COLLECTION)
+            .where("uid", "in", clientIds.slice(i, i + 30)),
+        );
+        const payable = pages.docs.some((d) => {
+          const p = d.data() as Payment;
+          return (
+            (p.state === "open" || p.state === "opening") &&
+            Date.parse(p.expiresAt) > nowMs
+          );
+        });
+        if (payable) return "open_checkout";
+      }
+
       tx.update(buildingRef, { status: "forming" });
       return "closed";
     });
@@ -107,6 +140,8 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "no_such_building" }, { status: 404 });
     case "has_subscribers":
       return NextResponse.json({ error: "has_subscribers" }, { status: 409 });
+    case "open_checkout":
+      return NextResponse.json({ error: "open_checkout" }, { status: 409 });
     case "already_closed":
       // Nothing to do, and saying so keeps the admin's screen honest.
       return NextResponse.json({ closed: false, alreadyClosed: true });

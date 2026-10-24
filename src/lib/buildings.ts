@@ -93,6 +93,10 @@ export async function createBuilding(data: Building): Promise<string> {
 export const BUILDING_HAS_SUBSCRIBERS =
   "კორპუსში აქტიური აბონენტები არიან, ჯერ მათი საკითხი უნდა მოგვარდეს.";
 
+/** ...and the other reason: a payment page in it can still be paid. */
+export const BUILDING_HAS_OPEN_CHECKOUT =
+  "კორპუსში გადახდის გვერდი ღიაა. სცადეთ ერთ საათში.";
+
 /**
  * Re-close a building (admin only): `live` → `forming`, through
  * `/api/buildings/close`.
@@ -127,6 +131,9 @@ export async function closeBuilding(id: string): Promise<void> {
     };
     if (data.error === "has_subscribers") {
       throw new Error(BUILDING_HAS_SUBSCRIBERS);
+    }
+    if (data.error === "open_checkout") {
+      throw new Error(BUILDING_HAS_OPEN_CHECKOUT);
     }
     throw new Error(data.detail ?? data.error ?? "close_failed");
   }
