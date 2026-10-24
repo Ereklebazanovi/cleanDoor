@@ -6,10 +6,12 @@ import { toast } from "sonner";
 import {
   AlertTriangle,
   Building2,
+  MessageSquareWarning,
   PackageCheck,
   ShoppingBag,
   Truck,
   Users,
+  XCircle,
 } from "lucide-react";
 import { AuthGate } from "@/components/AuthGate";
 import { PageHeading } from "@/components/app-shell/PageHeading";
@@ -24,6 +26,12 @@ import { billingStateOf, isCollectable } from "@/lib/billingState";
 import { useSettings } from "@/context/SettingsContext";
 import { subscribeUsers, type UserWithId } from "@/lib/users";
 import { subscribeLeads, type LeadWithId } from "@/lib/leads";
+import {
+  closeProblemReport,
+  reportVisitDay,
+  subscribeOpenProblemReports,
+  type ProblemReportWithId,
+} from "@/lib/problemReports";
 import {
   subscribeTodayPickups,
   FAIL_REASON_LABEL,
@@ -41,7 +49,8 @@ import {
   formatTbilisiTime,
   tbilisiDayKey,
 } from "@/lib/date";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -141,6 +150,31 @@ function Dashboard() {
     () => Object.fromEntries(buildingList.map((b) => [b.id, b.name])),
     [buildingList],
   );
+
+  /**
+   * 🗣 What clients told us about failed visits, still unanswered. Read live,
+   * so a report sent while this screen is open appears without a reload.
+   */
+  const [reports, setReports] = useState<ProblemReportWithId[]>([]);
+  useEffect(() => subscribeOpenProblemReports(setReports, () => {}), []);
+  const [closingId, setClosingId] = useState<string | null>(null);
+  /** A client's building, for the report rows: reports carry only the uid. */
+  const clientBuilding = useMemo(
+    () => new Map(clients.map((u) => [u.uid, u.buildingId])),
+    [clients],
+  );
+
+  async function onCloseReport(id: string) {
+    if (!profile) return;
+    setClosingId(id);
+    try {
+      await closeProblemReport(id, profile.uid);
+    } catch {
+      toast.error("ვერ შესრულდა. სცადეთ თავიდან.");
+    } finally {
+      setClosingId(null);
+    }
+  }
 
   /**
    * Which request is waiting to be voided. One dialog for the whole list
@@ -379,6 +413,74 @@ function Dashboard() {
                 </span>
               </Link>
             ))}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* 🗣 Clients' reports about failed visits.
+
+          The answer to one is a person: open the client's page, call, and
+          add days or send money back from there. "დახურვა" only takes it off
+          this list once that is done; the client is not notified by it.
+          Absent entirely when there is nothing to answer. */}
+      {reports.length > 0 && (
+        <Card className="mt-6 border-red-500/30">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-lg">
+              <MessageSquareWarning className="size-4 text-red-500" />
+              კლიენტების შეტყობინებები ({reports.length})
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="grid gap-2">
+            {reports.map((r) => {
+              const visitDay = reportVisitDay(r.pickupId);
+              const buildingId = clientBuilding.get(r.userId);
+              return (
+                <div
+                  key={r.id}
+                  className="grid min-w-0 gap-2 rounded-md border border-red-500/20 bg-red-500/5 px-3 py-2.5 text-sm"
+                >
+                  <p className="min-w-0">
+                    <span className="font-medium">{userNames[r.userId] ?? "უცნობი"}</span>
+                    <span className="ml-2 text-muted-foreground">
+                      {(buildingId && buildingNames[buildingId]) || "-"}
+                    </span>
+                  </p>
+                  <p className="whitespace-pre-line break-words">{r.text}</p>
+                  {/* Two dates, told apart by their icons: the failed visit
+                      (the red cross the rest of the app uses for one) and
+                      the moment the client wrote. */}
+                  <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground tabular-nums">
+                    <span className="inline-flex items-center gap-1">
+                      <XCircle className="size-3.5 text-red-500" />
+                      {visitDay ? formatGeorgianDayKey(visitDay) : "-"}
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <MessageSquareWarning className="size-3.5" />
+                      {formatGeorgianDayKey(tbilisiDayKey(r.createdAt))}{" "}
+                      {formatTbilisiTime(r.createdAt)}
+                    </span>
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <Link
+                      href={`/admin/users/${r.userId}`}
+                      className={cn(buttonVariants({ variant: "outline", size: "sm" }), "h-9")}
+                    >
+                      აბონენტის გვერდი
+                    </Link>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="h-9 text-muted-foreground"
+                      disabled={closingId === r.id}
+                      onClick={() => onCloseReport(r.id)}
+                    >
+                      {closingId === r.id ? "…" : "დახურვა"}
+                    </Button>
+                  </div>
+                </div>
+              );
+            })}
           </CardContent>
         </Card>
       )}
