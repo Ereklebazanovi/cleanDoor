@@ -199,6 +199,44 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // problemReports/{autoId} — a client's own words about a failed visit
+    // ("პრობლემის შეტყობინება" in the portal).
+    //
+    // Written from the browser, so the shape is the rule's: exactly these five
+    // fields, the author's own uid, `status: 'open'`, 5 to 1000 characters,
+    // and a visit that really is the author's (one read of the pickup). A
+    // client cannot pre-close a report, file one about a neighbour's door, or
+    // tuck a field in for an admin's screen to trust.
+    //
+    // Only admins read and close them. The client is answered by a person,
+    // not shown a status, and a report is a record nobody deletes.
+    match /problemReports/{reportId} {
+      allow create: if isSignedIn()
+                    && request.resource.data.keys().hasOnly(
+                         ['userId', 'pickupId', 'text', 'createdAt', 'status'])
+                    && request.resource.data.keys().hasAll(
+                         ['userId', 'pickupId', 'text', 'createdAt', 'status'])
+                    && request.resource.data.userId == request.auth.uid
+                    && request.resource.data.status == 'open'
+                    && request.resource.data.text is string
+                    && request.resource.data.text.size() >= 5
+                    && request.resource.data.text.size() <= 1000
+                    && request.resource.data.createdAt is string
+                    && request.resource.data.createdAt.size() <= 40
+                    && request.resource.data.pickupId is string
+                    && request.resource.data.pickupId.size() > 0
+                    && request.resource.data.pickupId.size() <= 200
+                    && get(/databases/$(database)/documents/pickups/$(request.resource.data.pickupId)).data.userId
+                         == request.auth.uid;
+      allow read: if isAdmin();
+      // Closing only: the three fields "დახურვა" writes, and nothing else.
+      allow update: if isAdmin()
+                    && request.resource.data.diff(resource.data).affectedKeys()
+                         .hasOnly(['status', 'closedBy', 'closedAt'])
+                    && request.resource.data.status == 'closed';
+      allow delete: if false;
+    }
+
     // notifications/{autoId} — in-app notifications. Couriers/admins create
     // (pickup events); the server (Admin SDK) creates subscription events.
     // Users read only their own and may only flip the `read` flag.

@@ -376,6 +376,40 @@ export interface PaymentRefund {
  * out" and somebody brings more, which is the whole feature.
  */
 
+/**
+ * One card payment as the CLIENT sees it (`GET /api/payments/mine`), and
+ * nothing more: the ledger itself is not theirs to read.
+ */
+export interface MyCardPayment {
+  /** When it was paid (ISO). */
+  at: string;
+  /** Tetri. */
+  amount: number;
+  /** Tetri sent back to the card so far; 0 when none. */
+  refundedAmount: number;
+}
+
+/**
+ * `problemReports/{autoId}`: a client telling us about a visit that failed.
+ *
+ * Written from the client's browser in exactly this shape (the rules pin the
+ * keys, the owner and `status: "open"`), read and closed only by admins on
+ * `/admin`. The client is not shown their reports back: the answer to one is
+ * a person getting in touch, not a status in the app.
+ */
+export interface ProblemReport {
+  userId: string;
+  /** The failed visit, `pickups/{id}`; the id carries its day (`{uid}_{YYYY-MM-DD}`). */
+  pickupId: string;
+  /** 5 to 1000 characters, as the client wrote it. */
+  text: string;
+  createdAt: string;
+  status: "open" | "closed";
+  /** Set when an admin closes it. */
+  closedBy?: string;
+  closedAt?: string;
+}
+
 /** `pickups/{autoId}` */
 export interface Pickup {
   userId: string;

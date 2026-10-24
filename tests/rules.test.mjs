@@ -647,6 +647,86 @@ describe("pickups: clients read, staff write", () => {
 //    the `read` flag, never rewrite the text.
 // ─────────────────────────────────────────────────────────────────────────────
 
+describe("problemReports: a client writes, an admin reads and closes", () => {
+  /** Exactly what `createProblemReport` writes. */
+  const report = (overrides = {}) => ({
+    userId: ALICE,
+    pickupId: `p_${ALICE}`,
+    text: "კარი დაკეტილი არ იყო",
+    createdAt: TODAY,
+    status: "open",
+    ...overrides,
+  });
+  const reports = (who) => collection(as(who), "problemReports");
+
+  async function seedReport() {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), "problemReports", "pr1"), report());
+    });
+  }
+
+  test("🗣 a client reports a problem with their own visit", async () => {
+    await assertSucceeds(addDoc(reports(ALICE), report()));
+  });
+
+  test("the length limits are in characters, Georgian included", async () => {
+    await assertSucceeds(addDoc(reports(ALICE), report({ text: "ხუთი!" })));
+    await assertSucceeds(addDoc(reports(ALICE), report({ text: "ა".repeat(1000) })));
+    await assertFails(addDoc(reports(ALICE), report({ text: "ოთხი" })));
+    await assertFails(addDoc(reports(ALICE), report({ text: "ა".repeat(1001) })));
+  });
+
+  test("not in somebody else's name, and not about a neighbour's door", async () => {
+    await assertFails(addDoc(reports(ALICE), report({ userId: BOB })));
+    await assertFails(addDoc(reports(ALICE), report({ pickupId: `p_${BOB}` })));
+    await assertFails(addDoc(reports(ALICE), report({ pickupId: "p_nonexistent" })));
+  });
+
+  test("exactly the five fields, and only ever open", async () => {
+    await assertFails(addDoc(reports(ALICE), report({ status: "closed" })));
+    await assertFails(addDoc(reports(ALICE), report({ priority: "urgent" })));
+    const { createdAt: _drop, ...missing } = report();
+    void _drop;
+    await assertFails(addDoc(reports(ALICE), missing));
+    await assertFails(addDoc(collection(anon(), "problemReports"), report()));
+  });
+
+  test("a client cannot read reports back, theirs or anyone's", async () => {
+    await seedReport();
+    await assertFails(getDoc(doc(as(ALICE), "problemReports", "pr1")));
+    await assertFails(getDocs(query(reports(ALICE), where("userId", "==", ALICE))));
+    await assertFails(getDocs(query(reports(BOB), where("status", "==", "open"))));
+    await assertFails(getDocs(query(reports(COURIER), where("status", "==", "open"))));
+  });
+
+  test("a client cannot edit or withdraw a report", async () => {
+    await seedReport();
+    await assertFails(updateDoc(doc(as(ALICE), "problemReports", "pr1"), { text: "სხვა რამ მოხდა" }));
+    await assertFails(deleteDoc(doc(as(ALICE), "problemReports", "pr1")));
+  });
+
+  test("an admin lists the open ones and closes one", async () => {
+    await seedReport();
+    await assertSucceeds(getDocs(query(reports(ADMIN), where("status", "==", "open"))));
+    await assertSucceeds(
+      updateDoc(doc(as(ADMIN), "problemReports", "pr1"), {
+        status: "closed",
+        closedBy: ADMIN,
+        closedAt: TODAY,
+      }),
+    );
+  });
+
+  test("an admin closes, but does not rewrite what the client said", async () => {
+    await seedReport();
+    await assertFails(updateDoc(doc(as(ADMIN), "problemReports", "pr1"), { text: "edited" }));
+    await assertFails(
+      updateDoc(doc(as(ADMIN), "problemReports", "pr1"), { status: "open", closedBy: ADMIN }),
+    );
+    await assertFails(deleteDoc(doc(as(ADMIN), "problemReports", "pr1")));
+  });
+});
+
 describe("notifications: own mailbox only", () => {
   test("a user reads their own notification", async () => {
     await assertSucceeds(

@@ -17,6 +17,7 @@ import {
   formatTbilisiTime,
 } from "@/lib/date";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ReportProblem } from "@/components/portal/ReportProblem";
 import { cn } from "@/lib/utils";
 
 type Filter = "all" | "done" | "failed";
@@ -246,6 +247,9 @@ function FullHistory() {
                           <p className="mt-0.5 text-xs text-muted-foreground">
                             კურიერის შენიშვნა: „{p.note}“
                           </p>
+                        )}
+                        {p.status === "failed" && (
+                          <ReportProblem pickupId={p.id} className="mt-2 h-8" />
                         )}
                       </div>
                     </li>

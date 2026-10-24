@@ -9,8 +9,10 @@ import {
   CheckCircle2,
   Clock,
   Hourglass,
+  MessageCircle,
   Moon,
   PackageOpen,
+  Phone,
   XCircle,
 } from "lucide-react";
 import { AuthGate } from "@/components/AuthGate";
@@ -39,6 +41,7 @@ import { isReturnOutcome, PAY_COPY, RETURN_COPY } from "@/lib/paymentCopy";
 import { useSettings } from "@/context/SettingsContext";
 import {
   formatGeorgianDate,
+  formatGeorgianDayKey,
   formatGeorgianDayKeyFrom,
   formatTbilisiTime,
   formatGeorgianWeekday,
@@ -55,8 +58,13 @@ import {
   subscribeMyBagRequests,
 } from "@/lib/bagRequests";
 import { getNeighborCount } from "@/lib/waitlist";
-import type { Subscription, SubscriptionStatus } from "@/types";
-import { Button } from "@/components/ui/button";
+import { fetchMyCardPayments } from "@/lib/cardPayments";
+import { formatTetri } from "@/lib/billing";
+import { ENTITY } from "@/lib/legal";
+import { cn } from "@/lib/utils";
+import type { MyCardPayment, Subscription, SubscriptionStatus } from "@/types";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { ReportProblem } from "@/components/portal/ReportProblem";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   AlertDialog,
@@ -443,6 +451,23 @@ function Portal() {
     };
   }, [waitlisted]);
 
+  /**
+   * 💳 "გადახდები": this client's card payments, from `/api/payments/mine`
+   * (the ledger is not readable from a browser). Asked again whenever the
+   * subscription's last payment or end date moves, which is what a new
+   * payment or a refund does.
+   */
+  const [myPayments, setMyPayments] = useState<MyCardPayment[] | null>(null);
+  const lastPaymentAt = sub?.lastPaymentAt;
+  const paidUntil = sub?.paidUntil;
+  useEffect(() => {
+    let active = true;
+    fetchMyCardPayments().then((p) => active && setMyPayments(p));
+    return () => {
+      active = false;
+    };
+  }, [firebaseUser, lastPaymentAt, paidUntil]);
+
   return (
     <div className="mx-auto w-full max-w-lg p-4 md:p-8">
       <div className="mb-6">
@@ -501,6 +526,8 @@ function Portal() {
             <p className="mt-3 rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">
               ვიზიტი მომდევნო დღეს განახლდება. შეკითხვების შემთხვევაში, დაგვიკავშირდით.
             </p>
+            {/* 🗣 The sentence above, made into something to press. */}
+            <ReportProblem pickupId={todayPickup.id} className="mt-3 h-9" />
           </div>
         ) : todayPickup ? (
           /* მოლოდინში: მშვიდი + ცოცხალი პულსი */
@@ -850,6 +877,35 @@ function Portal() {
         </div>
       </Section>
 
+      {/* ── გადახდები ──
+          💳 Card payments only, and only ones that took money. A refund is
+          said on the row it came from, so a shorter month never arrives
+          without its reason next to it. Nothing is drawn until the list is
+          known, or when there is nothing on it. */}
+      {myPayments && myPayments.length > 0 && (
+        <Section title="გადახდები">
+          <ul className="grid gap-1 text-sm">
+            {myPayments.map((p, i) => (
+              <li
+                key={`${p.at}-${i}`}
+                className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 px-1 py-1.5"
+              >
+                <span>{formatGeorgianDayKey(tbilisiDayKey(p.at))}</span>
+                <span className="tabular-nums">
+                  <span className="font-medium">{formatTetri(p.amount)} ₾</span>
+                  <span className="ml-2 text-muted-foreground">ბარათით</span>
+                  {p.refundedAmount > 0 && (
+                    <span className="ml-2 text-emerald-700 dark:text-emerald-400">
+                      დაბრუნდა {formatTetri(p.refundedAmount)} ₾
+                    </span>
+                  )}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+
       {/* ── ისტორია ── */}
       <Section
         title="ისტორია"
@@ -897,7 +953,7 @@ function Portal() {
               {history.map((p) => (
                 <li
                   key={p.id}
-                  className="flex items-center gap-3 rounded-lg px-2 py-2.5 transition-colors hover:bg-muted/50"
+                  className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg px-2 py-2.5 transition-colors hover:bg-muted/50"
                 >
                   {p.status === "done" ? (
                     <CheckCircle2 className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
@@ -916,6 +972,11 @@ function Portal() {
                             : "ვერ შესრულდა")
                         : "არ შესრულებულა"}
                   </span>
+                  {p.status === "failed" && (
+                    <div className="basis-full pl-7">
+                      <ReportProblem pickupId={p.id} className="h-8" />
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>
@@ -929,6 +990,32 @@ function Portal() {
               <ArrowRight className="size-3.5" />
             </Link>
           )}
+        </div>
+      </Section>
+
+      {/* ── დაგვიკავშირდით ──
+          📞 The number the failed-visit card tells people to call, on the
+          screen where they read it: a call, or WhatsApp to the same number,
+          which is how most people here would rather write. The number lives
+          in `@/lib/legal`, the same one /terms and the footer show. */}
+      <Section title="დაგვიკავშირდით">
+        <div className="flex flex-wrap gap-2">
+          <a
+            href={`tel:${ENTITY.phoneHref}`}
+            className={cn(buttonVariants({ variant: "outline" }), "h-11 gap-2 tabular-nums")}
+          >
+            <Phone className="size-4" />
+            {ENTITY.phone}
+          </a>
+          <a
+            href={`https://wa.me/${ENTITY.phoneHref.replace(/\D/g, "")}`}
+            target="_blank"
+            rel="noreferrer"
+            className={cn(buttonVariants({ variant: "outline" }), "h-11 gap-2")}
+          >
+            <MessageCircle className="size-4" />
+            WhatsApp
+          </a>
         </div>
       </Section>
     </div>

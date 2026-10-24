@@ -10,7 +10,7 @@
 import { collection, onSnapshot, query, where } from "firebase/firestore";
 import type { RefundReason } from "@/lib/billing";
 import { auth, db } from "@/lib/firebase";
-import type { Payment } from "@/types";
+import type { MyCardPayment, Payment } from "@/types";
 
 export type PaymentWithId = Payment & { id: string };
 
@@ -76,4 +76,26 @@ export async function refundCardPayment(
 /** 🔎 Ask Flitt about this order again and settle what it says. */
 export async function recheckCardPayment(orderId: string): Promise<void> {
   await adminPost("/api/payments/recheck", { orderId });
+}
+
+
+/**
+ * Client: their own card payments, newest first, from `/api/payments/mine`
+ * (the ledger is not readable from a browser). `null` when the answer could
+ * not be had: the portal then draws nothing rather than an empty list that
+ * would read as "you never paid".
+ */
+export async function fetchMyCardPayments(): Promise<MyCardPayment[] | null> {
+  try {
+    const user = auth.currentUser;
+    if (!user) return null;
+    const res = await fetch("/api/payments/mine", {
+      headers: { Authorization: `Bearer ${await user.getIdToken()}` },
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+    return ((await res.json()) as { payments: MyCardPayment[] }).payments;
+  } catch {
+    return null;
+  }
 }
