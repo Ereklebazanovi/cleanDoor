@@ -10,7 +10,7 @@ import {
 } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
 import { FAIL_REASON_LABEL } from "@/lib/pickupReasons";
-import type { Pickup, PickupFailReason } from "@/types";
+import type { DayOutlook, Pickup, PickupFailReason } from "@/types";
 
 export type PickupWithId = Pickup & { id: string };
 
@@ -207,6 +207,27 @@ export async function markPickupFailed(
  * shown a failure from it: the live query is already on screen, so a failed
  * repair simply leaves them with whatever the day actually contains.
  */
+/**
+ * 🚚 Tomorrow's route as it stands now: how many doors, in which buildings.
+ * A forecast for the courier's empty day; see `/api/staff/outlook`.
+ *
+ * `null` on any failure. The forecast is a courtesy on a quiet screen, and a
+ * courier must never be shown an error about something they did not ask for.
+ */
+export async function fetchTomorrowOutlook(): Promise<DayOutlook | null> {
+  try {
+    const user = auth.currentUser;
+    if (!user) return null;
+    const res = await fetch("/api/staff/outlook", {
+      headers: { Authorization: `Bearer ${await user.getIdToken()}` },
+      cache: "no-store",
+    });
+    return res.ok ? ((await res.json()) as DayOutlook) : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function ensureTodayPickups(): Promise<void> {
   try {
     const user = auth.currentUser;

@@ -220,6 +220,29 @@ export function resumedPaidUntil(
 }
 
 /**
+ * Is a visit owed to this subscription on `dayKey` (`YYYY-MM-DD`), judged at
+ * `at`, the moment that day's route is built?
+ *
+ * 🚚 The one definition of "on the route": the daily generator builds the day
+ * with it, and the courier's look at tomorrow counts with it, so the forecast
+ * and the morning cannot disagree. Active, paid at the moment the day is
+ * built, and not before the start date the client was told. Whether their
+ * building is open is the caller's question: it needs a read this file must
+ * not make.
+ */
+export function isVisitDue(
+  sub: Subscription,
+  dayKey: string,
+  at: Date,
+): boolean {
+  return (
+    sub.status === "active" &&
+    isPaidUp(sub, at) &&
+    !(sub.startsOn && sub.startsOn > dayKey)
+  );
+}
+
+/**
  * Stored fields a payment takes away. Named rather than deleted here: this
  * file imports no Firebase, so the writer turns them into deletes.
  *

@@ -341,3 +341,21 @@ export interface Pickup {
   /** Courier's free-text note (visible to the user for transparency). */
   note?: string;
 }
+
+/** One building on tomorrow's route. */
+export interface OutlookBuilding {
+  id: string;
+  name: string;
+  /** Visits owed there tomorrow. */
+  count: number;
+  /** The courier it is assigned to, `null` while unassigned. */
+  courierId: string | null;
+}
+
+/** Tomorrow's route, as it stands right now. */
+export interface DayOutlook {
+  /** `YYYY-MM-DD`, Tbilisi. */
+  date: string;
+  visits: number;
+  buildings: OutlookBuilding[];
+}

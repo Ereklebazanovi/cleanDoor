@@ -3,11 +3,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
+  CalendarClock,
   CheckCircle2,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   Navigation,
+  Package,
   XCircle,
 } from "lucide-react";
 import { AuthGate } from "@/components/AuthGate";
@@ -17,6 +19,7 @@ import { useAuth } from "@/context/AuthContext";
 import {
   subscribeDayPickups,
   ensureTodayPickups,
+  fetchTomorrowOutlook,
   markPickupDone,
   markPickupFailed,
   FAIL_REASON_LABEL,
@@ -30,8 +33,12 @@ import {
 } from "@/lib/bagRequests";
 import { walkingRouteUrl } from "@/lib/routing";
 import { orderByDistrictAndStreet, DISTRICT_LABEL } from "@/lib/districts";
-import { formatGeorgianDate, formatTbilisiTime } from "@/lib/date";
-import type { PickupFailReason } from "@/types";
+import {
+  formatGeorgianDate,
+  formatGeorgianDayKey,
+  formatTbilisiTime,
+} from "@/lib/date";
+import type { DayOutlook, PickupFailReason } from "@/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -169,13 +176,39 @@ function Staff() {
    */
   useEffect(() => subscribeBuildings(setBuildings, () => {}), []);
 
+  /** 🚚 Tomorrow's route as it stands, for the empty-day card. */
+  const [outlook, setOutlook] = useState<DayOutlook | null>(null);
+
   // ⏰ Safety net for the 08:00 schedule. Starting the shift makes sure today
   // exists, so a missed cron run costs a second of latency instead of an empty
   // screen at seven in the evening. Silent and idempotent (see the lib), and
   // only for today: navigating back through history must not rewrite it.
+  //
+  // 🔁 And again whenever the courier comes BACK to the app, not only when it
+  // first opens. A phone keeps this tab alive for days; checked once, at 13:39,
+  // it went on showing an empty day after a visit was owed (the user's test,
+  // 2026-10-24). Throttled, so flicking between apps costs nothing.
   useEffect(() => {
     if (!isToday) return;
-    void ensureTodayPickups();
+    let active = true;
+    let last = 0;
+    const refresh = () => {
+      if (document.visibilityState !== "visible") return;
+      if (Date.now() - last < 2 * 60_000) return;
+      last = Date.now();
+      void ensureTodayPickups();
+      void fetchTomorrowOutlook().then((o) => {
+        if (active) setOutlook(o);
+      });
+    };
+    refresh();
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("focus", refresh);
+    return () => {
+      active = false;
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("focus", refresh);
+    };
   }, [isToday]);
 
 
@@ -590,6 +623,12 @@ function Staff() {
           <Skeleton className="h-36 w-full rounded-2xl" />
           <Skeleton className="h-36 w-full rounded-2xl" />
         </div>
+      ) : visible.length === 0 && pickups.length === 0 && isToday ? (
+        <EmptyDay
+          outlook={outlook}
+          bagCount={bagRequests.length}
+          me={profile?.uid}
+        />
       ) : visible.length === 0 ? (
         <Card>
           <CardContent className="py-8 text-center text-sm text-muted-foreground">
@@ -603,9 +642,7 @@ function Staff() {
                 : scope === "unassigned"
                   ? "გაუნაწილებელი კორპუსი არ არის: ყველა კურიერზეა მიბმული."
                   : "ვიზიტები არ იძებნება."
-              : isToday
-                ? "დღეს ვიზიტები არ არის. (დაელოდეთ განრიგის გენერაციას.)"
-                : "ამ დღეს ჩანაწერები არ იძებნება."}
+              : "ამ დღეს ჩანაწერები არ იძებნება."}
           </CardContent>
         </Card>
       ) : (
@@ -969,5 +1006,83 @@ function Staff() {
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * 🌙 Today has no visits, which between one round and the next morning is the
+ * ordinary state, not a fault.
+ *
+ * It used to be one grey line ("დაელოდეთ განრიგის გენერაციას"), a developer's
+ * sentence that told the courier nothing. The user, walking this screen on
+ * 2026-10-24: "სრული სიცარიელეა". So the quiet day now says when the next
+ * one appears, what it holds as of now (a forecast: the round itself is built
+ * at 08:00, and a pause tonight can still change it), and whether anyone is
+ * waiting for packages.
+ */
+function EmptyDay({
+  outlook,
+  bagCount,
+  me,
+}: {
+  outlook: DayOutlook | null;
+  bagCount: number;
+  me?: string;
+}) {
+  return (
+    <Card>
+      <CardContent className="grid gap-4 py-6 text-sm">
+        <div className="text-center">
+          <p className="font-medium">დღეს ვიზიტები არ არის</p>
+          <p className="mt-1 text-muted-foreground">
+            ახალი დღის ვიზიტები ყოველ დილას 08:00-ზე ჩნდება.
+          </p>
+        </div>
+
+        {outlook && (
+          <div className="rounded-lg border px-4 py-3">
+            <p className="flex items-center gap-2 font-medium">
+              <CalendarClock className="size-4 shrink-0 text-muted-foreground" />
+              ხვალ, {formatGeorgianDayKey(outlook.date)}:{" "}
+              {outlook.visits > 0
+                ? `${outlook.visits} ვიზიტი`
+                : "ვიზიტები ჯერ არ არის"}
+            </p>
+            {outlook.buildings.length > 0 && (
+              <ul className="mt-2 grid gap-1.5">
+                {outlook.buildings.map((b) => (
+                  <li key={b.id} className="flex items-center justify-between gap-3">
+                    <span className="min-w-0 truncate">
+                      {b.name}
+                      {b.courierId === me ? (
+                        <span className="ml-2 text-xs text-emerald-600 dark:text-emerald-400">
+                          თქვენი
+                        </span>
+                      ) : !b.courierId ? (
+                        <span className="ml-2 text-xs text-amber-600 dark:text-amber-400">
+                          გაუნაწილებელი
+                        </span>
+                      ) : null}
+                    </span>
+                    <span className="font-num tabular-nums">{b.count}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="mt-2 text-xs text-muted-foreground">
+              წინასწარი სურათია. საბოლოო სია დილით დგება.
+            </p>
+          </div>
+        )}
+
+        {bagCount > 0 && (
+          <p className="flex items-start gap-2 rounded-lg bg-amber-500/10 px-4 py-3 text-amber-800 dark:text-amber-300">
+            <Package className="mt-0.5 size-4 shrink-0" />
+            პაკეტების მოთხოვნა: {bagCount}. გადასცემთ ამ კლიენტების მომდევნო
+            ვიზიტზე.
+          </p>
+        )}
+      </CardContent>
+    </Card>
   );
 }

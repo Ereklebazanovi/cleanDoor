@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import type { Firestore } from "firebase-admin/firestore";
-import { daysLeft, isPaidUp } from "@/lib/billing";
+import { daysLeft, isPaidUp, isVisitDue } from "@/lib/billing";
 import { coerceSettings, SETTINGS_DOC } from "@/lib/settings";
 import { getAdmin } from "@/lib/firebaseAdmin";
 import { buildEvent, type EventInput } from "@/lib/sms/events";
@@ -295,7 +295,11 @@ async function runDaily(
     //
     // Documents from before 2026-09-06 have no `startsOn` and fall straight
     // through, which is right: their service started long ago.
-    if (subscription.startsOn && subscription.startsOn > dayKey) {
+    //
+    // The rule itself is `isVisitDue`, shared with the courier's look at
+    // tomorrow (`/api/staff/outlook`). Status and payment are already settled
+    // by the query and the branch above, so here it decides the start date.
+    if (!isVisitDue(subscription, dayKey, now)) {
       skipped++;
       continue;
     }

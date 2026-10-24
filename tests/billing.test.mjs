@@ -30,6 +30,7 @@ import {
   daysLeft,
   effectiveStatus,
   isPaidUp,
+  isVisitDue,
   nextPaidUntil,
   paidUntilFromStart,
   PAYMENT_CLEARS,
@@ -520,5 +521,40 @@ describe("applyPayment", () => {
       const { next, remove } = applyPayment(paidFor(3), NOW, how);
       for (const field of remove) assert.equal(field in next, false, `${how.via}: ${field}`);
     }
+  });
+});
+
+describe("isVisitDue", () => {
+  // 🚚 One rule for "on the route", shared by the daily run and the courier's
+  // look at tomorrow. NOW is 2026-08-11 12:00 UTC.
+  const TODAY = "2026-08-11";
+  const TOMORROW = "2026-08-12";
+
+  test("an active, paid subscription is owed today's visit", () => {
+    assert.equal(isVisitDue(paidFor(10), TODAY, NOW), true);
+  });
+
+  test("not before the start date the client was told", () => {
+    const sub = paidFor(30, { startsOn: TOMORROW });
+    assert.equal(isVisitDue(sub, TODAY, NOW), false);
+    assert.equal(isVisitDue(sub, TOMORROW, NOW), true);
+  });
+
+  test("a legacy subscription with no start date started long ago", () => {
+    assert.equal(isVisitDue(paidFor(10), TODAY, NOW), true);
+  });
+
+  test("paused, canceled and lapsed are owed nothing", () => {
+    assert.equal(isVisitDue(paidFor(10, { status: "paused" }), TODAY, NOW), false);
+    assert.equal(isVisitDue(paidFor(10, { status: "canceled" }), TODAY, NOW), false);
+    assert.equal(isVisitDue(paidFor(-1), TODAY, NOW), false);
+  });
+
+  test("judged at the moment the day is built: a month ending tonight is not owed tomorrow", () => {
+    // paidUntil runs out at 20:00 UTC today; tomorrow's round is built at
+    // 04:00 UTC tomorrow, after it.
+    const sub = { ...paidFor(0), paidUntil: "2026-08-11T20:00:00.000Z" };
+    assert.equal(isVisitDue(sub, TODAY, NOW), true);
+    assert.equal(isVisitDue(sub, TOMORROW, new Date("2026-08-12T04:00:00.000Z")), false);
   });
 });

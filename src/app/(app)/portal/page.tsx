@@ -58,6 +58,17 @@ import { getNeighborCount } from "@/lib/waitlist";
 import type { Subscription, SubscriptionStatus } from "@/types";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { Section } from "@/components/app-shell/Section";
 import { InstallPrompt } from "@/components/app-shell/InstallPrompt";
 import { OfflineNotice } from "@/components/app-shell/OfflineNotice";
@@ -703,13 +714,33 @@ function Portal() {
                   მოგიტანთ.
                 </p>
               ) : (
-                <Button
-                  variant="outline"
-                  disabled={requestingBags}
-                  onClick={onRequestBags}
-                >
-                  {requestingBags ? "…" : "პაკეტების მოთხოვნა"}
-                </Button>
+                /* 📦 Asked before it is sent. One stray tap used to put a
+                   courier on the stairs with a roll nobody wanted (the user,
+                   2026-10-24). Wording agreed with the user the same day. */
+                <AlertDialog>
+                  <AlertDialogTrigger
+                    render={
+                      <Button variant="outline" disabled={requestingBags}>
+                        {requestingBags ? "…" : "პაკეტების მოთხოვნა"}
+                      </Button>
+                    }
+                  />
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>პაკეტების მოთხოვნა</AlertDialogTitle>
+                      <AlertDialogDescription>
+                        მოვითხოვოთ ახალი პაკეტები? კურიერი უახლოეს ვიზიტზე
+                        მოგიტანთ.
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>გაუქმება</AlertDialogCancel>
+                      <AlertDialogAction onClick={onRequestBags}>
+                        მოთხოვნა
+                      </AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
               )}
               {subStatus === "active" && !sub.cancelAtPeriodEnd && (
                 <Button variant="outline" disabled={busy} onClick={() => act("pause")}>
