@@ -515,13 +515,17 @@ function Dashboard() {
           </CardHeader>
           <CardContent className="grid gap-2">
             {bagRequests.map((r) => (
+              /* Wraps rather than clips. With `truncate` the address ran
+                 off the card on a phone, and the flat number is the end of
+                 it: the one part an admin needs to read. `min-w-0` lets the
+                 row shrink inside the card's grid at all. */
               <div
                 key={r.id}
-                className="flex items-center justify-between gap-3 rounded-md border border-amber-500/20 bg-amber-500/5 px-3 py-2 text-sm"
+                className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-md border border-amber-500/20 bg-amber-500/5 px-3 py-2 text-sm"
               >
                 <Link
                   href={`/admin/users/${r.userId}`}
-                  className="min-w-0 flex-1 truncate font-medium hover:underline"
+                  className="min-w-0 flex-1 basis-full break-words font-medium hover:underline sm:basis-0"
                 >
                   {userNames[r.userId] ?? "უცნობი"}
                   <span className="ml-2 font-normal text-muted-foreground">
