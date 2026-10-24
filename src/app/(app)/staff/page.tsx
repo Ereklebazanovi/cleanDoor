@@ -297,12 +297,18 @@ function Staff() {
    * with a count on it rather than a gap somebody has to notice.
    */
   type Scope = "mine" | "unassigned" | "all";
-  const [scope, setScope] = useState<Scope>("mine");
-
   // 👁️ An admin has no buildings of their own, so "mine" would open on an
-  // empty screen for the one person who came here to see the whole day. The
-  // role arrives a beat after the first render (the profile is a live document),
-  // hence the reset-during-render pattern used for the accordion below.
+  // empty screen for the one person who came here to see the whole day.
+  //
+  // Decided at mount, from the role. This used to start at "mine" and rely on
+  // the reset below alone, which only fires when the role CHANGES after the
+  // first render. `AuthGate` renders this screen once the profile is already
+  // loaded, so for an admin it never changed and they landed on an empty tab.
+  const [scope, setScope] = useState<Scope>(() => (isReadOnly ? "all" : "mine"));
+
+  // The reset stays for the case it was written for: a role that arrives a
+  // beat after the first render (the profile is a live document). Same
+  // reset-during-render pattern as the accordion below.
   const [seenReadOnly, setSeenReadOnly] = useState(isReadOnly);
   if (isReadOnly !== seenReadOnly) {
     setSeenReadOnly(isReadOnly);
