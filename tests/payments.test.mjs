@@ -23,7 +23,7 @@ import {
   paymentUrls,
   pickReusableOrder,
 } from "@/lib/server/paymentLedger.ts";
-import { decideSettlement } from "@/lib/server/settlePayment.ts";
+import { decideSettlement, foldReversal } from "@/lib/server/settlePayment.ts";
 import {
   decideInFlightRefund,
   IN_FLIGHT_GRACE_MS,
@@ -228,7 +228,7 @@ describe("decideSettlement", () => {
   describe("💸 money going back never grants", () => {
     test("the order's status after a reversal (sandbox shape: still tran_type purchase)", () => {
       const after = { ...APPROVED, order_status: "reversed", reversal_amount: "7000" };
-      assert.deepEqual(decideSettlement(RECORD, after), { kind: "reversed", reportedAmount: 7000, full: true });
+      assert.deepEqual(decideSettlement(RECORD, after), { kind: "reversed", reportedAmount: 7000, perRefund: false });
     });
 
     test("the reversal's own reply, which has no order_status or amount", () => {
@@ -244,33 +244,33 @@ describe("decideSettlement", () => {
         reversal_amount: "7000",
         transaction_id: "2292422007",
       };
-      assert.deepEqual(decideSettlement(RECORD, reply), { kind: "reversed", reportedAmount: 7000, full: true });
+      assert.deepEqual(decideSettlement(RECORD, reply), {
+        kind: "reversed",
+        reportedAmount: 7000,
+        perRefund: true,
+        key: "2292422007",
+      });
     });
 
     test("a refund, and an approval carrying a partial reversal", () => {
       assert.deepEqual(decideSettlement(RECORD, { ...APPROVED, tran_type: "refund" }), {
         kind: "reversed",
         reportedAmount: 0,
-        full: false,
+        perRefund: false,
       });
       assert.deepEqual(decideSettlement(RECORD, { ...APPROVED, reversal_amount: "2000" }), {
         kind: "reversed",
         reportedAmount: 2000,
-        full: false,
+        perRefund: false,
       });
     });
 
-    test("💸 partial is decided by the amount, never by the word \"reversed\"", () => {
-      // Three days out of thirty sent back: the order is still a paid month.
+    test("💸 a partial amount is read as one, whatever order_status says", () => {
       const partial = { ...APPROVED, order_status: "reversed", reversal_amount: "700" };
-      assert.deepEqual(decideSettlement(RECORD, partial), { kind: "reversed", reportedAmount: 700, full: false });
+      assert.deepEqual(decideSettlement(RECORD, partial), { kind: "reversed", reportedAmount: 700, perRefund: false });
       // No amount reported at all counts as nothing reported.
       const bare = { ...APPROVED, order_status: "reversed", reversal_amount: undefined };
-      assert.deepEqual(decideSettlement(RECORD, bare), { kind: "reversed", reportedAmount: 0, full: false });
-      // The whole amount, or more, is the whole month.
-      const whole = { ...APPROVED, order_status: "reversed", reversal_amount: "7000" };
-      assert.equal(decideSettlement(RECORD, whole).full, true);
-      assert.equal(decideSettlement(RECORD, { ...whole, reversal_amount: "7001" }).full, true);
+      assert.deepEqual(decideSettlement(RECORD, bare), { kind: "reversed", reportedAmount: 0, perRefund: false });
     });
 
     test("an EMPTY reverse_status on an ordinary approval is not a reversal", () => {
@@ -301,7 +301,7 @@ describe("decideSettlement", () => {
 
     test("a reversal of a paid order is still recorded as one", () => {
       const reversal = { ...APPROVED, order_status: "reversed", reversal_amount: "7000" };
-      assert.deepEqual(decideSettlement(PAID, reversal), { kind: "reversed", reportedAmount: 7000, full: true });
+      assert.deepEqual(decideSettlement(PAID, reversal), { kind: "reversed", reportedAmount: 7000, perRefund: false });
     });
 
     test("a declined attempt followed by an approval on the same order is granted", () => {
@@ -521,5 +521,110 @@ describe("🔎 reconciling a refund in flight against Flitt's total", () => {
     // An uncertain one is reconciled at once, however young.
     const young = inFlight({ at: new Date(NOW.getTime() - 5_000).toISOString() });
     assert.equal(decideInFlightRefund({ reported: 1167, refunded: 0, inFlight: young, now: NOW }), "record");
+  });
+});
+
+describe("💸 counting what went back, from both shapes Flitt reports it in", () => {
+  // The sandbox, 2026-10-25: a 7000 order, two refunds of 1167.
+  const ORDER = "cd_mh3x9k2a_1f2e3d4c5b6a";
+  const RECORD = {
+    uid: "client-uid",
+    provider: "flitt",
+    amount: 7000,
+    currency: "GEL",
+    merchantId: 1549901,
+    sandbox: true,
+    state: "paid",
+    createdAt: "2026-10-25T10:00:00.000Z",
+    expiresAt: "2026-10-25T11:00:00.000Z",
+    paymentId: "1024882697",
+  };
+  /** Fact (a): each refund's reply carries that refund's amount only. */
+  const reply = (transactionId) => ({
+    reverse_status: "approved",
+    order_id: ORDER,
+    response_description: "",
+    response_code: "",
+    merchant_id: 1549901,
+    response_status: "success",
+    reverse_id: "",
+    reversal_amount: "1167",
+    transaction_id: transactionId,
+  });
+  /** Facts (b) and (c): status, and the callback after a refund, carry the running total. */
+  const status = (total) => ({
+    order_id: ORDER,
+    order_status: "approved",
+    tran_type: "purchase",
+    response_status: "success",
+    amount: "7000",
+    currency: "GEL",
+    merchant_id: 1549901,
+    payment_id: 1024882697,
+    reversal_amount: String(total),
+  });
+  /** One report folded in, the way settleFlittReport does it. */
+  const fold = (record, report) => {
+    const decision = decideSettlement(record, report);
+    assert.equal(decision.kind, "reversed");
+    const folded = foldReversal(record, decision);
+    return { ...record, flittReversals: folded.flittReversals, flittReversedAmount: folded.flittReversedAmount, full: folded.full };
+  };
+
+  test("(a) two refund replies of 1167 add up to 2334, not 1167", () => {
+    let r = fold(RECORD, reply("2292500001"));
+    assert.equal(r.flittReversedAmount, 1167);
+    r = fold(r, reply("2292500002"));
+    assert.equal(r.flittReversedAmount, 2334);
+    assert.deepEqual(r.flittReversals, { 2292500001: 1167, 2292500002: 1167 });
+    assert.equal(r.full, false, "a third of a month is not the month");
+  });
+
+  test("the same reply arriving twice is one refund", () => {
+    let r = fold(RECORD, reply("2292500001"));
+    r = fold(r, reply("2292500001"));
+    assert.equal(r.flittReversedAmount, 1167);
+  });
+
+  test("(b) a status report's 2334 is a running total, taken as it is", () => {
+    const r = fold(RECORD, status(2334));
+    assert.equal(r.flittReversedAmount, 2334);
+    assert.deepEqual(r.flittReversals, {});
+  });
+
+  test("(c) the callback after the refunds agrees with the replies, and nothing doubles", () => {
+    // Replies first, then the callback in the status shape: still 2334.
+    let r = fold(RECORD, reply("2292500001"));
+    r = fold(r, reply("2292500002"));
+    r = fold(r, status(2334));
+    assert.equal(r.flittReversedAmount, 2334);
+    // The callback first, then the replies: also 2334, not 2334 + 2334.
+    let q = fold(RECORD, status(2334));
+    q = fold(q, reply("2292500001"));
+    q = fold(q, reply("2292500002"));
+    assert.equal(q.flittReversedAmount, 2334);
+  });
+
+  test("a stale smaller total never lowers what is known", () => {
+    let r = fold(RECORD, status(2334));
+    r = fold(r, status(1167));
+    assert.equal(r.flittReversedAmount, 2334);
+  });
+
+  test("the order is fully back only when the total covers its amount", () => {
+    assert.equal(fold(RECORD, status(6999)).full, false);
+    assert.equal(fold(RECORD, status(7000)).full, true);
+    // Six refunds of 1167 = 7002 ≥ 7000 (rounding of a 30-day month).
+    let r = RECORD;
+    for (let i = 1; i <= 6; i++) r = fold(r, reply(`22925000${i}`));
+    assert.equal(r.flittReversedAmount, 7002);
+    assert.equal(r.full, true);
+  });
+
+  test("a reply with no transaction id counts once, never twice", () => {
+    const anonymous = { ...reply(""), reverse_id: "" };
+    let r = fold(RECORD, anonymous);
+    r = fold(r, anonymous);
+    assert.equal(r.flittReversedAmount, 1167);
   });
 });

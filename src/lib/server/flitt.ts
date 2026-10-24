@@ -331,7 +331,11 @@ export interface FlittReversal {
    * name something a person can look up in Flitt's merchant portal.
    */
   reverseId: string;
-  /** Tetri, as Flitt reports it: the order's total reversed so far. */
+  /**
+   * Tetri: THIS refund's amount only. Measured on the sandbox 2026-10-25:
+   * two refunds of 1167 replied 1167 and 1167, while the order's status then
+   * reported 2334. The running total comes from a status report, never here.
+   */
   reversalAmount: number;
   /** The verified reply, for the ledger's log. */
   reply: Record<string, unknown>;

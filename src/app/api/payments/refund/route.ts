@@ -186,7 +186,7 @@ export async function POST(request: Request) {
   }
 
   // ── 3. Record ─────────────────────────────────────────────────────────────
-  const { reverseId, reply } = reversed.value;
+  const { reverseId, reversalAmount, reply } = reversed.value;
   let outcome: Awaited<ReturnType<typeof recordRefund>>;
   try {
     outcome = await recordRefund(db, {
@@ -198,6 +198,10 @@ export async function POST(request: Request) {
       by: callerUid,
       reverseId,
       report: { ...kept(reply), ...(reverseId ? { reverse_id: reverseId } : {}) },
+      flittReversal: {
+        key: String(reply.transaction_id || reply.reverse_id || "_"),
+        amount: reversalAmount,
+      },
     });
   } catch (e) {
     // Flitt said yes and our record failed. The reservation is left on, and

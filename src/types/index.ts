@@ -351,11 +351,18 @@ export interface Payment {
   /** Why the last refund Flitt was asked for did not happen. */
   refundError?: { code: string; message: string; at: string };
   /**
-   * The largest reversal Flitt has REPORTED for this order, in tetri. A
-   * partial one is recorded here and nowhere else: the order stays `paid`
-   * until the reported total covers the whole amount.
+   * How much Flitt has REPORTED going back on this order, in tetri: the larger
+   * of its running total (status reports, callbacks) and the sum of the
+   * single refunds it confirmed (`flittReversals`). A partial amount is
+   * recorded here and nowhere else: the order stays `paid` until it covers
+   * the whole amount. See `foldReversal`.
    */
   flittReversedAmount?: number;
+  /**
+   * Each refund Flitt confirmed in a refund reply, by its transaction id:
+   * that reply carries the one refund's amount, not the total.
+   */
+  flittReversals?: Record<string, number>;
   /**
    * The field a signed report disagreed with this record on. Nothing is
    * granted while it is set: a person has to look.

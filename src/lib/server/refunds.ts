@@ -19,6 +19,7 @@ import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import { addDays, type RefundReason } from "@/lib/billing";
 import { notifyUser } from "@/lib/server/notify";
 import { PAYMENTS_COLLECTION } from "@/lib/server/paymentLedger";
+import { foldReversal } from "@/lib/server/settlePayment";
 import { buildEvent } from "@/lib/sms/events";
 import type { Payment, PaymentRefund, Subscription } from "@/types";
 
@@ -127,6 +128,12 @@ export interface RefundToRecord {
   report: Record<string, string>;
   /** The admin who recorded it, when that is not the one who asked. */
   recordedBy?: string;
+  /**
+   * Flitt's own confirmation of this one refund (its reply), counted into
+   * `flittReversals` like any refund-shaped report. Absent for a
+   * reconciliation, whose evidence was a running total, not a reply.
+   */
+  flittReversal?: { key: string; amount: number };
 }
 
 export type RecordOutcome =
@@ -171,11 +178,24 @@ export async function recordRefund(
 
     const refundedAmount = (record.refundedAmount ?? 0) + r.amount;
     const full = refundedAmount >= record.amount;
+    const folded = r.flittReversal
+      ? foldReversal(record, {
+          reportedAmount: r.flittReversal.amount,
+          perRefund: true,
+          key: r.flittReversal.key,
+        })
+      : null;
     tx.update(ref, {
       refundedAmount,
       refundInFlight: FieldValue.delete(),
       refundError: FieldValue.delete(),
       ...(full ? { state: "reversed", reversedAt: nowISO } : {}),
+      ...(folded
+        ? {
+            flittReversals: folded.flittReversals,
+            flittReversedAmount: folded.flittReversedAmount,
+          }
+        : {}),
     });
     const entry: PaymentRefund = {
       amount: r.amount,

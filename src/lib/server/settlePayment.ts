@@ -22,7 +22,9 @@
  * is recorded on the order and left for a person, because whether to stop a
  * client's visits is not a decision a webhook should take on its own. Only a
  * reversal of the WHOLE amount turns the order `reversed`; a partial one is
- * kept as `flittReversedAmount` and the order stays `paid`. Refunds an admin
+ * kept as `flittReversedAmount` and the order stays `paid`. How much has gone
+ * back is counted from both shapes Flitt reports it in (see `foldReversal`).
+ * Refunds an admin
  * makes through `/api/payments/refund` shorten the subscription there, by the
  * days they paid for, and that route is the only place that does.
  *
@@ -51,9 +53,14 @@ export type Settlement =
   /**
    * Money going back. Recorded on the order; the subscription is untouched.
    * `reportedAmount` is Flitt's `reversal_amount` (tetri, 0 when absent), and
-   * `full` says whether it covers everything the order took.
+   * what it MEANS depends on the shape, measured on the sandbox 2026-10-25:
+   *
+   *   · `perRefund`: the reply to a refund itself (it has `reverse_status`)
+   *     carries THAT refund's amount only, keyed by its `transaction_id`;
+   *   · otherwise the status shape, which a callback also arrives in, carries
+   *     the order's running total (`order_status` still `approved`).
    */
-  | { kind: "reversed"; reportedAmount: number; full: boolean }
+  | { kind: "reversed"; reportedAmount: number; perRefund: boolean; key?: string }
   /** The order ended without payment. */
   | { kind: "final"; state: "declined" | "expired" }
   /** Not decided yet (`created`, `processing`). */
@@ -104,9 +111,16 @@ export function decideSettlement(
   if (isMoneyGoingBack(report)) {
     const reported = Number(report.reversal_amount ?? 0);
     const reportedAmount = Number.isFinite(reported) && reported > 0 ? reported : 0;
-    // By the amount, not by `order_status: "reversed"`: a refund of three
-    // days out of thirty must not read as the whole month given back.
-    return { kind: "reversed", reportedAmount, full: reportedAmount >= record.amount };
+    const perRefund =
+      typeof report.reverse_status === "string" && report.reverse_status !== "";
+    return perRefund
+      ? {
+          kind: "reversed",
+          reportedAmount,
+          perRefund,
+          key: String(report.transaction_id || report.reverse_id || "_"),
+        }
+      : { kind: "reversed", reportedAmount, perRefund };
   }
 
   if (String(report.currency ?? "") !== record.currency) {
@@ -150,6 +164,42 @@ export function decideSettlement(
     default:
       return { kind: "ignored", why: `order_status ${status || "missing"}` };
   }
+}
+
+/**
+ * 💸 How much of an order has gone back, once one more reversal report is
+ * counted. Pure, and the reason it exists is that Flitt reports the same
+ * money in two shapes that must not be read the same way:
+ *
+ *   · a refund REPLY (`perRefund`) is one refund: 1167, then 1167 again for a
+ *     second refund of the same size. Each is kept under its transaction id
+ *     in `flittReversals`, so a repeat of the same reply counts once and two
+ *     refunds count twice; their SUM is what they add up to.
+ *   · a STATUS report or callback is the running total: 2334 after those two.
+ *     The largest one seen is what it says.
+ *
+ * `flittReversedAmount` is the larger of the two readings, never smaller than
+ * it already was. Taking the max of a status total and a per-refund single
+ * amount, as before, read two refunds of 1167 as 1167 in all.
+ *
+ * `full` once the total covers everything the order took: only then does the
+ * order become `reversed` (by the amount, never by the word "reversed").
+ */
+export function foldReversal(
+  record: Pick<Payment, "amount" | "flittReversals" | "flittReversedAmount">,
+  reversal: { reportedAmount: number; perRefund: boolean; key?: string },
+): { flittReversals: Record<string, number>; flittReversedAmount: number; full: boolean } {
+  const flittReversals = { ...(record.flittReversals ?? {}) };
+  let cumulative = 0;
+  if (reversal.perRefund) {
+    const key = reversal.key || "_";
+    flittReversals[key] = Math.max(flittReversals[key] ?? 0, reversal.reportedAmount);
+  } else {
+    cumulative = reversal.reportedAmount;
+  }
+  const sum = Object.values(flittReversals).reduce((total, amount) => total + amount, 0);
+  const flittReversedAmount = Math.max(record.flittReversedAmount ?? 0, sum, cumulative);
+  return { flittReversals, flittReversedAmount, full: flittReversedAmount >= record.amount };
 }
 
 /**
@@ -258,15 +308,16 @@ export async function settleFlittReport(
         break;
       }
       case "reversed": {
-        // The largest total Flitt has reported, whatever it covers. The first
-        // report of a FULL reversal also sets the state and the date; repeats
-        // and smaller numbers only add to the log.
-        const seen = record.flittReversedAmount ?? 0;
+        // Counted from both shapes (`foldReversal`). The first report that
+        // brings the total to the whole amount also sets the state and the
+        // date; repeats and smaller numbers only add to the log.
+        const folded = foldReversal(record, decision);
         const update: Record<string, unknown> = {};
-        if (decision.reportedAmount > seen) {
-          update.flittReversedAmount = decision.reportedAmount;
+        if (decision.perRefund) update.flittReversals = folded.flittReversals;
+        if (folded.flittReversedAmount > (record.flittReversedAmount ?? 0)) {
+          update.flittReversedAmount = folded.flittReversedAmount;
         }
-        if (decision.full && record.state !== "reversed") {
+        if (folded.full && record.state !== "reversed") {
           Object.assign(update, { state: "reversed", reversedAt: nowISO, flittStatus });
         }
         if (Object.keys(update).length) tx.update(ref, update);
