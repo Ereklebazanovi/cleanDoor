@@ -20,7 +20,11 @@
  *
  * Money going BACK (a reversal or refund) never grants and never revokes: it
  * is recorded on the order and left for a person, because whether to stop a
- * client's visits is not a decision a webhook should take on its own.
+ * client's visits is not a decision a webhook should take on its own. Only a
+ * reversal of the WHOLE amount turns the order `reversed`; a partial one is
+ * kept as `flittReversedAmount` and the order stays `paid`. Refunds an admin
+ * makes through `/api/payments/refund` shorten the subscription there, by the
+ * days they paid for, and that route is the only place that does.
  *
  * Every signed report about a known order is kept in `payments/{id}/events`,
  * whatever it was decided to mean. Nothing is silently dropped.
@@ -44,8 +48,12 @@ export type Settlement =
       kind: "mismatch";
       field: "merchant_id" | "amount" | "currency" | "payment_id";
     }
-  /** Money going back. Recorded on the order; the subscription is untouched. */
-  | { kind: "reversed" }
+  /**
+   * Money going back. Recorded on the order; the subscription is untouched.
+   * `reportedAmount` is Flitt's `reversal_amount` (tetri, 0 when absent), and
+   * `full` says whether it covers everything the order took.
+   */
+  | { kind: "reversed"; reportedAmount: number; full: boolean }
   /** The order ended without payment. */
   | { kind: "final"; state: "declined" | "expired" }
   /** Not decided yet (`created`, `processing`). */
@@ -93,7 +101,13 @@ export function decideSettlement(
 
   // Before the amount check: a reversal's own reply carries no `amount`, and
   // it must be recorded as what it is rather than as a disagreement.
-  if (isMoneyGoingBack(report)) return { kind: "reversed" };
+  if (isMoneyGoingBack(report)) {
+    const reported = Number(report.reversal_amount ?? 0);
+    const reportedAmount = Number.isFinite(reported) && reported > 0 ? reported : 0;
+    // By the amount, not by `order_status: "reversed"`: a refund of three
+    // days out of thirty must not read as the whole month given back.
+    return { kind: "reversed", reportedAmount, full: reportedAmount >= record.amount };
+  }
 
   if (String(report.currency ?? "") !== record.currency) {
     return { kind: "mismatch", field: "currency" };
@@ -162,7 +176,7 @@ const KEPT = [
   "order_time",
 ] as const;
 
-function kept(report: FlittOrder): Record<string, string> {
+export function kept(report: Record<string, unknown>): Record<string, string> {
   const out: Record<string, string> = {};
   for (const key of KEPT) {
     const value = report[key];
@@ -181,7 +195,7 @@ function kept(report: FlittOrder): Record<string, string> {
 export async function settleFlittReport(
   db: Firestore,
   report: FlittOrder,
-  via: "callback" | "return",
+  via: "callback" | "return" | "admin",
   now: Date = new Date(),
 ): Promise<Settlement> {
   const orderId = report.order_id;
@@ -243,12 +257,21 @@ export async function settleFlittReport(
             };
         break;
       }
-      case "reversed":
-        // The first report of it sets the date; repeats only add to the log.
-        if (record.state !== "reversed") {
-          tx.update(ref, { state: "reversed", reversedAt: nowISO, flittStatus });
+      case "reversed": {
+        // The largest total Flitt has reported, whatever it covers. The first
+        // report of a FULL reversal also sets the state and the date; repeats
+        // and smaller numbers only add to the log.
+        const seen = record.flittReversedAmount ?? 0;
+        const update: Record<string, unknown> = {};
+        if (decision.reportedAmount > seen) {
+          update.flittReversedAmount = decision.reportedAmount;
         }
+        if (decision.full && record.state !== "reversed") {
+          Object.assign(update, { state: "reversed", reversedAt: nowISO, flittStatus });
+        }
+        if (Object.keys(update).length) tx.update(ref, update);
         break;
+      }
       case "final":
         tx.update(ref, { state: decision.state, flittStatus });
         break;

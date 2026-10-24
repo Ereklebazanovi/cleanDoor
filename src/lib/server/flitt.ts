@@ -4,8 +4,8 @@
  * 💳 One prepaid month per payment, nothing stored, nothing recurring (that is
  * Phase 2). This file is the whole conversation with Flitt: who we are
  * (`flittConfig`), how a message is signed and checked (`flittSignature`,
- * `verifyFlittSignature`), and the two calls we make (`createFlittCheckout`,
- * `fetchFlittOrderStatus`). Nothing here touches Firestore; deciding what a
+ * `verifyFlittSignature`), and the three calls we make (`createFlittCheckout`,
+ * `fetchFlittOrderStatus`, `reverseFlittOrder`). Nothing here touches Firestore; deciding what a
  * payment is worth happens in `applyPayment` and nowhere else.
  *
  * 🧪 Checked against Flitt's PUBLIC sandbox on 2026-10-23 rather than taken
@@ -321,4 +321,81 @@ export async function fetchFlittOrderStatus(
     return { ok: false, error: { code: "bad_signature", message: "status reply" } };
   }
   return { ok: true, value: result.value as FlittOrder };
+}
+
+/** What Flitt said when it agreed to send money back. */
+export interface FlittReversal {
+  /**
+   * Flitt's id for the reversal. Came back EMPTY from the sandbox on
+   * 2026-10-23, so `transaction_id` stands in for it then: the log entry must
+   * name something a person can look up in Flitt's merchant portal.
+   */
+  reverseId: string;
+  /** Tetri, as Flitt reports it: the order's total reversed so far. */
+  reversalAmount: number;
+  /** The verified reply, for the ledger's log. */
+  reply: Record<string, unknown>;
+}
+
+/**
+ * 💸 Send part or all of an order's money back to the client's card.
+ *
+ * Flitt's `reverse/order_id`. The same envelope and signature as every other
+ * call, and the reply is checked the same way as a status reply: signed with
+ * our key or it is not an answer. Money is involved in the other direction
+ * here, so a forged "approved" would make us believe a refund happened that
+ * did not, and take days off a subscription for it.
+ *
+ * Success is BOTH `response_status: "success"` (the call worked) and
+ * `reverse_status: "approved"` (the money is going back). The first alone is
+ * a call that went through and a reversal that may still have been refused.
+ *
+ * Throws only on a programming error (an amount that is not whole tetri);
+ * everything Flitt or the network can do wrong comes back as `ok: false`.
+ */
+export async function reverseFlittOrder(
+  config: FlittConfig,
+  { orderId, amountTetri }: { orderId: string; amountTetri: number },
+): Promise<FlittResult<FlittReversal>> {
+  if (!Number.isSafeInteger(amountTetri) || amountTetri <= 0) {
+    throw new Error(`amountTetri must be a positive whole number, got ${amountTetri}`);
+  }
+
+  const request: Record<string, unknown> = {
+    order_id: orderId,
+    merchant_id: config.merchantId,
+    amount: amountTetri,
+    currency: FLITT_CURRENCY,
+  };
+  request.signature = flittSignature(config.secretKey, request);
+
+  const result = await call("reverse/order_id", request);
+  if (!result.ok) return result;
+
+  const reply = result.value;
+  if (!verifyFlittSignature(config.secretKey, reply)) {
+    return { ok: false, error: { code: "bad_signature", message: "reverse reply" } };
+  }
+  if (reply.reverse_status !== "approved") {
+    return {
+      ok: false,
+      error: {
+        code: `reverse_${String(reply.reverse_status || "missing")}`,
+        message: String(
+          reply.response_description || reply.response_code || "reverse_status is not approved",
+        ),
+      },
+    };
+  }
+
+  const reverseId = String(reply.reverse_id || reply.transaction_id || "");
+  const reversalAmount = Number(reply.reversal_amount);
+  return {
+    ok: true,
+    value: {
+      reverseId,
+      reversalAmount: Number.isFinite(reversalAmount) ? reversalAmount : 0,
+      reply,
+    },
+  };
 }

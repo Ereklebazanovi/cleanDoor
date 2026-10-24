@@ -21,7 +21,7 @@
  *   they will open it anyway, the free channel is enough. Spend a message only
  *   when not knowing would cost them money or service.
  */
-import { formatPaidUntil } from "@/lib/billing";
+import { formatPaidUntil, formatTetri } from "@/lib/billing";
 import { formatGeorgianDayKeyFrom } from "@/lib/date";
 import { FAIL_REASON_LABEL } from "@/lib/pickupReasons";
 import type { NotificationType, PickupFailReason } from "@/types";
@@ -108,6 +108,17 @@ export type EventInput =
    * route wrote, so two credits on one account are two messages and a retry
    * of the same one is a single message.
    */
+  /**
+   * Money sent back to the card by an admin (`/api/payments/refund`).
+   * `refundId` is the `refunds/{autoId}` entry, so each refund is told once.
+   */
+  | {
+      name: "refunded";
+      uid: string;
+      amountTetri: number;
+      paidUntil: string;
+      refundId: string;
+    }
   | {
       name: "credited";
       uid: string;
@@ -285,6 +296,20 @@ export function buildEvent(e: EventInput): BuiltEvent {
         // account are two separate events and both belong in the feed.
         key: `rev_${e.uid}_${e.at}`,
       };
+
+    case "refunded": {
+      const text = `თქვენს ბარათზე დაბრუნდა ${formatTetri(e.amountTetri)} ₾. გამოწერის ვადა: ${formatPaidUntil(e.paidUntil)}.`;
+      return {
+        code: "rfd",
+        type: "subscription",
+        inApp: text,
+        // 💸 By text as well. Money arriving on a card is a fact that lives
+        // OUTSIDE the app, on a bank statement, and a client who sees it
+        // there with no word from us has a reason to call the bank first.
+        sms: text,
+        key: `rfd_${e.uid}_${e.refundId}`,
+      };
+    }
 
     case "credited":
       return {
@@ -468,6 +493,7 @@ export const EVENT_NAMES: EventName[] = [
   "activated",
   "payment",
   "payment_reversed",
+  "refunded",
   "credited",
   "paused",
   "resumed",

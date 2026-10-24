@@ -15,11 +15,13 @@
  */
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import {
   createFlittCheckout,
   fetchFlittOrderStatus,
   flittConfig,
   flittSignature,
+  reverseFlittOrder,
   SANDBOX_MERCHANT_ID,
   SANDBOX_SECRET_KEY,
   verifyFlittSignature,
@@ -385,6 +387,117 @@ describe("fetchFlittOrderStatus", () => {
     fakeFlitt(t, { error_code: 1018, error_message: "Order not found", response_status: "failure" });
     const result = await fetchFlittOrderStatus(SANDBOX, "nope");
     assert.equal(result.error.code, "1018");
+  });
+});
+
+describe("reverseFlittOrder", () => {
+  const ORDER = "cd_mh3x9k2a_1f2e3d4c5b6a";
+  /**
+   * The reversal reply in the shape the sandbox returned on 2026-10-23
+   * (`reverse_id` really was empty). Signed by hand, outside the code under
+   * test: the values that are not empty, ordered by field name, behind the
+   * key, joined with bars.
+   */
+  const REVERSED = {
+    reverse_status: "approved",
+    order_id: ORDER,
+    response_description: "",
+    response_code: "",
+    merchant_id: 1549901,
+    response_status: "success",
+    reverse_id: "",
+    reversal_amount: "2333",
+    transaction_id: "2292422007",
+  };
+  REVERSED.signature = createHash("sha1")
+    .update(`test|1549901|${ORDER}|success|2333|approved|2292422007`, "utf8")
+    .digest("hex");
+
+  test("sends one signed request, amount in tetri, and reads the verified reply", async (t) => {
+    const sent = fakeFlitt(t, REVERSED);
+    const result = await reverseFlittOrder(SANDBOX, { orderId: ORDER, amountTetri: 2333 });
+
+    assert.equal(result.ok, true, JSON.stringify(result));
+    // The sandbox left reverse_id empty, so the transaction id names it.
+    assert.equal(result.value.reverseId, "2292422007");
+    assert.equal(result.value.reversalAmount, 2333);
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].url, "https://pay.flitt.com/api/reverse/order_id");
+    const { request } = sent[0].body;
+    assert.deepEqual(request, {
+      order_id: ORDER,
+      merchant_id: 1549901,
+      amount: 2333,
+      currency: "GEL",
+      signature: flittSignature("test", request),
+    });
+  });
+
+  test("a reverse_id, when Flitt gives one, is the one kept", async (t) => {
+    const reply = { ...REVERSED, reverse_id: "rv-77" };
+    reply.signature = flittSignature("test", reply);
+    fakeFlitt(t, reply);
+    const result = await reverseFlittOrder(SANDBOX, { orderId: ORDER, amountTetri: 2333 });
+    assert.equal(result.value.reverseId, "rv-77");
+  });
+
+  test("🚨 a forged \"approved\" is refused: the money did not move", async (t) => {
+    // Signed with somebody else's key, or altered after signing: both fail.
+    const otherKey = { ...REVERSED, signature: flittSignature("not-our-key", REVERSED) };
+    fakeFlitt(t, otherKey);
+    assert.deepEqual(await reverseFlittOrder(SANDBOX, { orderId: ORDER, amountTetri: 2333 }), {
+      ok: false,
+      error: { code: "bad_signature", message: "reverse reply" },
+    });
+  });
+
+  test("🚨 a reply altered after signing is refused too", async (t) => {
+    fakeFlitt(t, { ...REVERSED, reversal_amount: "7000" });
+    const result = await reverseFlittOrder(SANDBOX, { orderId: ORDER, amountTetri: 2333 });
+    assert.equal(result.ok, false);
+    assert.equal(result.error.code, "bad_signature");
+  });
+
+  test("an unsigned reply is not an answer", async (t) => {
+    const { signature: _drop, ...unsigned } = REVERSED;
+    void _drop;
+    fakeFlitt(t, unsigned);
+    const result = await reverseFlittOrder(SANDBOX, { orderId: ORDER, amountTetri: 2333 });
+    assert.equal(result.error.code, "bad_signature");
+  });
+
+  test("a call that worked but a reversal that was refused is a failure", async (t) => {
+    const declined = {
+      ...REVERSED,
+      reverse_status: "declined",
+      response_code: "1043",
+      response_description: "Reversal amount exceeds order amount",
+    };
+    declined.signature = flittSignature("test", declined);
+    fakeFlitt(t, declined);
+    assert.deepEqual(await reverseFlittOrder(SANDBOX, { orderId: ORDER, amountTetri: 9999 }), {
+      ok: false,
+      error: { code: "reverse_declined", message: "Reversal amount exceeds order amount" },
+    });
+  });
+
+  test("Flitt's failure envelope is passed through with its code", async (t) => {
+    fakeFlitt(t, { error_code: 1018, error_message: "Order not found", response_status: "failure" });
+    const result = await reverseFlittOrder(SANDBOX, { orderId: ORDER, amountTetri: 2333 });
+    assert.deepEqual(result, { ok: false, error: { code: "1018", message: "Order not found" } });
+  });
+
+  test("a network failure is reported, never thrown", async (t) => {
+    t.mock.method(globalThis, "fetch", async () => {
+      throw new TypeError("fetch failed");
+    });
+    const result = await reverseFlittOrder(SANDBOX, { orderId: ORDER, amountTetri: 2333 });
+    assert.equal(result.error.code, "network");
+  });
+
+  test("an amount that is not whole tetri is a programming error", async () => {
+    await assert.rejects(reverseFlittOrder(SANDBOX, { orderId: ORDER, amountTetri: 23.33 }));
+    await assert.rejects(reverseFlittOrder(SANDBOX, { orderId: ORDER, amountTetri: 0 }));
   });
 });
 

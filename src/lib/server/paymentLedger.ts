@@ -7,6 +7,7 @@
  * settle, and settling it twice finds it already settled.
  */
 import { randomBytes } from "node:crypto";
+import { refundTetri } from "@/lib/billing";
 import type { Payment } from "@/types";
 
 export const PAYMENTS_COLLECTION = "payments";
@@ -115,4 +116,42 @@ export function pickReusableOrder(
   return best && best.checkoutUrl
     ? { orderId: best.id, checkoutUrl: best.checkoutUrl }
     : null;
+}
+
+/** Why a refund was refused before Flitt was asked anything. */
+export type RefundRefusal =
+  | "no_such_order"
+  | "not_flitt"
+  | "not_paid"
+  | "other_merchant"
+  | "in_flight"
+  | "exceeds_payment";
+
+/**
+ * 💸 May `days` of this order go back to the card, and how much is that?
+ *
+ * The whole rule, with no database, so each refusal is a unit test:
+ *
+ *   · an order we opened, through Flitt, that was PAID (a declined or expired
+ *     one took nothing, and a reversed one has nothing left);
+ *   · under the merchant this deployment holds keys for. A sandbox order
+ *     cannot be reversed with the real keys, and asking would only fail at
+ *     Flitt after the reservation was taken;
+ *   · no other refund already on its way (`refundInFlight`);
+ *   · and never more, in total, than the order took (`refundedAmount`).
+ */
+export function decideRefund(
+  record: Payment | null,
+  { days, merchantId }: { days: number; merchantId: number },
+): { ok: true; amount: number } | { ok: false; reason: RefundRefusal } {
+  if (!record) return { ok: false, reason: "no_such_order" };
+  if (record.provider !== "flitt") return { ok: false, reason: "not_flitt" };
+  if (record.state !== "paid") return { ok: false, reason: "not_paid" };
+  if (record.merchantId !== merchantId) return { ok: false, reason: "other_merchant" };
+  if (record.refundInFlight) return { ok: false, reason: "in_flight" };
+  const amount = refundTetri(record.amount, days);
+  if ((record.refundedAmount ?? 0) + amount > record.amount) {
+    return { ok: false, reason: "exceeds_payment" };
+  }
+  return { ok: true, amount };
 }

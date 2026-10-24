@@ -25,6 +25,7 @@ import {
 } from "@/lib/date";
 import { DEFAULT_SETTINGS } from "@/lib/settings";
 import type {
+  PaymentRefund,
   Subscription,
   SubscriptionCredit,
   SubscriptionStatus,
@@ -516,6 +517,38 @@ export function applyCredit(
     },
     startedOn: startsOn,
   };
+}
+
+/** Why money went back to a card. `company_fault`: we did not deliver. */
+export const REFUND_REASONS = [
+  "company_fault",
+  "other",
+] as const satisfies readonly PaymentRefund["reason"][];
+export type RefundReason = (typeof REFUND_REASONS)[number];
+
+export function isRefundReason(value: unknown): value is RefundReason {
+  return (REFUND_REASONS as readonly unknown[]).includes(value);
+}
+
+/**
+ * 💸 What `days` of a card month are worth, in tetri: the price actually paid
+ * on that order, pro rata over the 30-day cycle, rounded to a whole tetri
+ * because Flitt takes nothing smaller. 7000 for 3 days is 700; for 1 day,
+ * 233.
+ *
+ * From the ORDER's amount, not today's price: what goes back is a share of
+ * what this client was charged, whatever `MONTHLY_PRICE_GEL` says now.
+ */
+export function refundTetri(paidTetri: number, days: number): number {
+  return Math.round((paidTetri * days) / CYCLE_DAYS);
+}
+
+/**
+ * Tetri as the lari a person reads: "70" for a whole amount, "23.33" or
+ * "11.70" otherwise. No currency sign; the sentence around it carries "₾".
+ */
+export function formatTetri(tetri: number): string {
+  return tetri % 100 === 0 ? String(tetri / 100) : (tetri / 100).toFixed(2);
 }
 
 /**

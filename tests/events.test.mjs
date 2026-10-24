@@ -63,6 +63,8 @@ const WORST = {
     startsOn: WORST_DAY_KEY,
   },
   payment_reversed: { name: "payment_reversed", uid: UID, at: WORST_DATE },
+  // 69.77 ₾ is the longest amount a 70 ₾ month can return: five characters.
+  refunded: { name: "refunded", uid: UID, amountTetri: 6977, paidUntil: WORST_DATE, refundId: "Xy7Qm2LpR4tVw9ZbN1cD" },
   credited: { name: "credited", uid: UID, days: 30, paidUntil: WORST_DATE, creditId: "Xy7Qm2LpR4tVw9ZbN1cD" },
   paused: { name: "paused", uid: UID, at: WORST_DATE },
   resumed: { name: "resumed", uid: UID, paidUntil: WORST_DATE },
@@ -179,6 +181,14 @@ describe("the events that must never cost money", () => {
     const built = buildEvent(WORST.payment_reversed);
     assert.equal(built.sms, null);
     assert.ok(built.inApp.length > 0);
+  });
+
+  test("💸 money back on a card is told in the app and by text, in the approved words", () => {
+    const built = buildEvent({ ...WORST.refunded, amountTetri: 2333 });
+    const text = "თქვენს ბარათზე დაბრუნდა 23.33 ₾. გამოწერის ვადა: 28 სექტემბერი.";
+    assert.equal(built.inApp, text);
+    assert.equal(built.sms, text);
+    assert.equal(buildEvent({ ...WORST.refunded, amountTetri: 7000 }).sms.includes("70 ₾"), true);
   });
 
   test("days given back are told in the app, not by text", () => {

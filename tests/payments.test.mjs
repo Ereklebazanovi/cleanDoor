@@ -10,8 +10,14 @@
  */
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { MONTHLY_PRICE_GEL, MONTHLY_PRICE_TETRI } from "@/lib/billing.ts";
 import {
+  formatTetri,
+  MONTHLY_PRICE_GEL,
+  MONTHLY_PRICE_TETRI,
+  refundTetri,
+} from "@/lib/billing.ts";
+import {
+  decideRefund,
   isOrderId,
   newOrderId,
   paymentUrls,
@@ -217,7 +223,7 @@ describe("decideSettlement", () => {
   describe("💸 money going back never grants", () => {
     test("the order's status after a reversal (sandbox shape: still tran_type purchase)", () => {
       const after = { ...APPROVED, order_status: "reversed", reversal_amount: "7000" };
-      assert.deepEqual(decideSettlement(RECORD, after), { kind: "reversed" });
+      assert.deepEqual(decideSettlement(RECORD, after), { kind: "reversed", reportedAmount: 7000, full: true });
     });
 
     test("the reversal's own reply, which has no order_status or amount", () => {
@@ -233,12 +239,33 @@ describe("decideSettlement", () => {
         reversal_amount: "7000",
         transaction_id: "2292422007",
       };
-      assert.deepEqual(decideSettlement(RECORD, reply), { kind: "reversed" });
+      assert.deepEqual(decideSettlement(RECORD, reply), { kind: "reversed", reportedAmount: 7000, full: true });
     });
 
     test("a refund, and an approval carrying a partial reversal", () => {
-      assert.equal(decideSettlement(RECORD, { ...APPROVED, tran_type: "refund" }).kind, "reversed");
-      assert.equal(decideSettlement(RECORD, { ...APPROVED, reversal_amount: "2000" }).kind, "reversed");
+      assert.deepEqual(decideSettlement(RECORD, { ...APPROVED, tran_type: "refund" }), {
+        kind: "reversed",
+        reportedAmount: 0,
+        full: false,
+      });
+      assert.deepEqual(decideSettlement(RECORD, { ...APPROVED, reversal_amount: "2000" }), {
+        kind: "reversed",
+        reportedAmount: 2000,
+        full: false,
+      });
+    });
+
+    test("💸 partial is decided by the amount, never by the word \"reversed\"", () => {
+      // Three days out of thirty sent back: the order is still a paid month.
+      const partial = { ...APPROVED, order_status: "reversed", reversal_amount: "700" };
+      assert.deepEqual(decideSettlement(RECORD, partial), { kind: "reversed", reportedAmount: 700, full: false });
+      // No amount reported at all counts as nothing reported.
+      const bare = { ...APPROVED, order_status: "reversed", reversal_amount: undefined };
+      assert.deepEqual(decideSettlement(RECORD, bare), { kind: "reversed", reportedAmount: 0, full: false });
+      // The whole amount, or more, is the whole month.
+      const whole = { ...APPROVED, order_status: "reversed", reversal_amount: "7000" };
+      assert.equal(decideSettlement(RECORD, whole).full, true);
+      assert.equal(decideSettlement(RECORD, { ...whole, reversal_amount: "7001" }).full, true);
     });
 
     test("an EMPTY reverse_status on an ordinary approval is not a reversal", () => {
@@ -269,7 +296,7 @@ describe("decideSettlement", () => {
 
     test("a reversal of a paid order is still recorded as one", () => {
       const reversal = { ...APPROVED, order_status: "reversed", reversal_amount: "7000" };
-      assert.deepEqual(decideSettlement(PAID, reversal), { kind: "reversed" });
+      assert.deepEqual(decideSettlement(PAID, reversal), { kind: "reversed", reportedAmount: 7000, full: true });
     });
 
     test("a declined attempt followed by an approval on the same order is granted", () => {
@@ -367,6 +394,74 @@ describe("pickReusableOrder", () => {
     assert.deepEqual(pickReusableOrder([paid, OPEN], NOW, WANTED), {
       orderId: OPEN.id,
       checkoutUrl: OPEN.checkoutUrl,
+    });
+  });
+});
+
+describe("💸 refunds", () => {
+  const PAID = {
+    uid: "client-uid",
+    provider: "flitt",
+    amount: 7000,
+    currency: "GEL",
+    merchantId: 1549901,
+    sandbox: true,
+    state: "paid",
+    createdAt: "2026-10-23T12:00:00.000Z",
+    expiresAt: "2026-10-23T13:00:00.000Z",
+  };
+  const ASK = { days: 3, merchantId: 1549901 };
+
+  test("a day is a thirtieth of what THIS order took, in whole tetri", () => {
+    assert.equal(refundTetri(7000, 3), 700);
+    assert.equal(refundTetri(7000, 1), 233); // 233.33 rounds down
+    assert.equal(refundTetri(7000, 2), 467); // 466.67 rounds up
+    assert.equal(refundTetri(7000, 30), 7000);
+    // An order taken at another price is refunded at that price.
+    assert.equal(refundTetri(6000, 15), 3000);
+  });
+
+  test("lari as a person reads them", () => {
+    assert.equal(formatTetri(7000), "70");
+    assert.equal(formatTetri(2333), "23.33");
+    assert.equal(formatTetri(1170), "11.70");
+    assert.equal(formatTetri(233), "2.33");
+  });
+
+  test("a paid order on our merchant may give days back", () => {
+    assert.deepEqual(decideRefund(PAID, ASK), { ok: true, amount: 700 });
+  });
+
+  test("refused: an order we never opened, or that took nothing", () => {
+    assert.deepEqual(decideRefund(null, ASK), { ok: false, reason: "no_such_order" });
+    for (const state of ["open", "opening", "declined", "expired", "failed_to_open", "reversed"]) {
+      assert.deepEqual(decideRefund({ ...PAID, state }, ASK), { ok: false, reason: "not_paid" }, state);
+    }
+    assert.deepEqual(decideRefund({ ...PAID, provider: "other" }, ASK), { ok: false, reason: "not_flitt" });
+  });
+
+  test("🚀 refused: an order opened under another merchant (sandbox vs real keys)", () => {
+    assert.deepEqual(decideRefund(PAID, { ...ASK, merchantId: 4200001 }), {
+      ok: false,
+      reason: "other_merchant",
+    });
+  });
+
+  test("👥 refused while another refund of the same order is on its way", () => {
+    const busy = { ...PAID, refundInFlight: { days: 1, amount: 233, by: "a", at: "2026-10-24T10:00:00.000Z" } };
+    assert.deepEqual(decideRefund(busy, ASK), { ok: false, reason: "in_flight" });
+  });
+
+  test("never more back, in total, than the order took", () => {
+    // 27 days already returned (6300): 3 more is exactly the rest, 4 is not.
+    const most = { ...PAID, refundedAmount: 6300 };
+    assert.deepEqual(decideRefund(most, ASK), { ok: true, amount: 700 });
+    assert.deepEqual(decideRefund(most, { ...ASK, days: 4 }), { ok: false, reason: "exceeds_payment" });
+    // Rounding cannot sneak past it either: 29 single days of 233 is 6757,
+    // and a 30th of 233 would still fit, but 30 days on top of one would not.
+    assert.deepEqual(decideRefund({ ...PAID, refundedAmount: 233 }, { ...ASK, days: 30 }), {
+      ok: false,
+      reason: "exceeds_payment",
     });
   });
 });

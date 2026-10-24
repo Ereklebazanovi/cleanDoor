@@ -315,15 +315,56 @@ export interface Payment {
   flittStatus?: string;
   /** ISO instant the month was granted. */
   paidAt?: string;
-  /** Which road brought the report that granted it. */
-  settledVia?: "callback" | "return";
-  /** ISO instant Flitt reported the money going back. */
+  /**
+   * Which road brought the report that granted it. `admin` is the
+   * "Flitt-ში გადამოწმება" button on the client's admin page, which asks
+   * Flitt the same question the return page does.
+   */
+  settledVia?: "callback" | "return" | "admin";
+  /** ISO instant the whole amount was reported back (or refunded by us). */
   reversedAt?: string;
+  /**
+   * 💸 Tetri sent back through `/api/payments/refund`, in total. Never more
+   * than `amount`; the record turns `reversed` only once it reaches it.
+   */
+  refundedAmount?: number;
+  /**
+   * A refund asked of Flitt and not yet answered. Written BEFORE the call, in
+   * a transaction, so a second admin (or a double click) is refused instead
+   * of sending the money back twice. Cleared by the outcome either way.
+   */
+  refundInFlight?: { days: number; amount: number; by: string; at: string };
+  /** Why the last refund Flitt was asked for did not happen. */
+  refundError?: { code: string; message: string; at: string };
+  /**
+   * The largest reversal Flitt has REPORTED for this order, in tetri. A
+   * partial one is recorded here and nowhere else: the order stays `paid`
+   * until the reported total covers the whole amount.
+   */
+  flittReversedAmount?: number;
   /**
    * The field a signed report disagreed with this record on. Nothing is
    * granted while it is set: a person has to look.
    */
   mismatch?: string;
+}
+
+/**
+ * `payments/{orderId}/refunds/{autoId}`: one money-back through Flitt, written
+ * by `/api/payments/refund` in the same transaction as the record's new total
+ * and the shorter subscription.
+ */
+export interface PaymentRefund {
+  /** Tetri. */
+  amount: number;
+  /** Days taken off the subscription for it. */
+  days: number;
+  reason: "company_fault" | "other";
+  /** uid of the admin. */
+  by: string;
+  at: string;
+  /** Flitt's reversal id (its transaction id when that came back empty). */
+  reverseId: string;
 }
 
 /**
