@@ -576,24 +576,31 @@ function MoneyRow({
         </span>
         <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
       </Link>
-      <Button
-        size="sm"
-        variant={row.collectable && !cardOn ? "default" : "outline"}
-        className={cn("h-9 shrink-0", cardOn && "text-muted-foreground")}
-        disabled={busy}
-        onClick={onRecord}
-      >
-        {/* "ჩაწერა" alone did not say what was being recorded, on the button
-            that grants a paid month and cannot be undone from here. With cards
-            on it names the one case it is still for. */}
-        {busy
-          ? "…"
-          : cardOn
-            ? "გადარიცხვით გადაიხადა"
-            : sub
-              ? "გადახდის ჩაწერა"
-              : "გამოწერის გახსნა"}
-      </Button>
+      {/* 💳 With cards on, only where money is actually owed. A client who has
+          just paid by card had a "გადარიცხვით გადაიხადა" button on their row,
+          one click from a second month nobody paid for (found by the user on
+          2026-10-24). The rare transfer from somebody paid up is recorded on
+          their own page, where the same button still exists. */}
+      {(!cardOn || row.collectable) && (
+        <Button
+          size="sm"
+          variant={row.collectable && !cardOn ? "default" : "outline"}
+          className={cn("h-9 shrink-0", cardOn && "text-muted-foreground")}
+          disabled={busy}
+          onClick={onRecord}
+        >
+          {/* "ჩაწერა" alone did not say what was being recorded, on the button
+              that grants a paid month and cannot be undone from here. With cards
+              on it names the one case it is still for. */}
+          {busy
+            ? "…"
+            : cardOn
+              ? "გადარიცხვით გადაიხადა"
+              : sub
+                ? "გადახდის ჩაწერა"
+                : "გამოწერის გახსნა"}
+        </Button>
+      )}
     </li>
   );
 }

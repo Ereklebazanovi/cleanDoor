@@ -335,7 +335,9 @@ export function applyPayment(
 
   const next: Subscription = {
     status: "active",
-    tbcRecurringId: current?.tbcRecurringId ?? "mock",
+    // A card month stores no card, so it has no token to name; "mock" on it
+    // would describe a payment that did not happen that way.
+    tbcRecurringId: current?.tbcRecurringId ?? (via === "card" ? "" : "mock"),
     planId: current?.planId ?? PLAN_ID,
     paidMonths: (current?.paidMonths ?? 0) + 1,
     paidUntil: stillOwed

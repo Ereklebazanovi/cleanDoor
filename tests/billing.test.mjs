@@ -446,6 +446,8 @@ describe("applyPayment", () => {
     assert.equal(next.planId, "basic");
     assert.equal(next.tbcRecurringId, "seed_mock");
     assert.equal(applyPayment(null, NOW, CLIENT).next.tbcRecurringId, "mock");
+    // A card month stores no card: nothing to name, and "mock" would be false.
+    assert.equal(applyPayment(null, NOW, CARD).next.tbcRecurringId, "");
   });
 
   test("⏪ the undo record is the old document verbatim, minus its own undo record", () => {
