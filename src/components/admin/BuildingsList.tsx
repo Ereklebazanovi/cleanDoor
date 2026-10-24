@@ -2,8 +2,10 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { DoorOpen, Trash2 } from "lucide-react";
+import { DoorClosed, DoorOpen, Trash2 } from "lucide-react";
 import {
+  BUILDING_HAS_SUBSCRIBERS,
+  closeBuilding,
   deleteBuilding,
   openBuilding,
   setBuildingCourier,
@@ -181,6 +183,27 @@ export function BuildingsList() {
     }
   }
 
+  /**
+   * 🏢 Back to the waiting list. The server refuses while anyone in the
+   * building pays or is paused, and that refusal is the one message worth
+   * showing word for word: it tells the admin what to do next. Nothing is
+   * sent to anybody, and the row simply moves to the closed half.
+   */
+  async function onClose(b: BuildingWithId) {
+    setBusy(b.id);
+    try {
+      await closeBuilding(b.id);
+    } catch (e) {
+      toast.error(
+        e instanceof Error && e.message === BUILDING_HAS_SUBSCRIBERS
+          ? e.message
+          : "ვერ შესრულდა. სცადეთ თავიდან.",
+      );
+    } finally {
+      setBusy(null);
+    }
+  }
+
   if (loading) {
     return (
       <div className="grid gap-2">
@@ -226,8 +249,8 @@ export function BuildingsList() {
             </p>
           </div>
 
-          {/* Three controls now (courier, open, delete), so it wraps rather
-              than squeezing them off the edge of a phone. */}
+          {/* Three controls (courier, open or close, delete), so it wraps
+              rather than squeezing them off the edge of a phone. */}
           <div className="flex shrink-0 flex-wrap items-center gap-2">
             {/* 🚚 Who walks this building. A plain `<select>` and not a custom
                 menu: it is one choice from a short list, the native control is
@@ -286,6 +309,42 @@ export function BuildingsList() {
                     <AlertDialogCancel>ჯერ არა</AlertDialogCancel>
                     <AlertDialogAction onClick={() => onOpen(building)}>
                       გახსნა
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
+            )}
+
+            {/* 🏢 Closing, the undo of an opening. Outline, never the filled
+                style of "გახსნა": it texts nobody and earns nothing, and it
+                is the rarer act. Left pressable even with subscribers in the
+                building, so the server's refusal can say why. */}
+            {live && (
+              <AlertDialog>
+                <AlertDialogTrigger
+                  render={
+                    <Button
+                      variant="outline"
+                      className="h-11 w-full sm:w-auto"
+                      disabled={busy === building.id}
+                    >
+                      <DoorClosed className="size-4" />
+                      დახურვა
+                    </Button>
+                  }
+                />
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>„{building.name}“</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      კორპუსი დაიხურება და ახალი რეგისტრაციები მოლოდინის სიაში
+                      გადავა.
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel>ჯერ არა</AlertDialogCancel>
+                    <AlertDialogAction onClick={() => onClose(building)}>
+                      დახურვა
                     </AlertDialogAction>
                   </AlertDialogFooter>
                 </AlertDialogContent>

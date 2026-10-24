@@ -1,0 +1,116 @@
+import { NextResponse } from "next/server";
+import { getAdmin } from "@/lib/firebaseAdmin";
+import type { Subscription, User } from "@/types";
+
+export const runtime = "nodejs";
+
+/**
+ * Close a building nobody is paying for: `live` → `forming`.
+ *
+ * 🏢 The undo of an opening that did not work out. New registrations for the
+ * address go back on the waiting list, and the people already waiting stay
+ * there; nobody is told anything, because nothing has changed for anyone who
+ * could be told.
+ *
+ * 🚫 Refused while anyone in the building has an `active` or `paused`
+ * subscription (the rule proposed in FOUNDER_DECISIONS #6). Their month is
+ * paid and money is never
+ * returned, so closing the address under them would keep the money and stop
+ * the visits. The stored status is what counts, not the date: an `active`
+ * document whose month ran out yesterday has not been swept by the morning
+ * run yet, and is somebody an admin should look at before closing anyway.
+ *
+ * Server-side, and not the browser write it used to be (`setBuildingStatus`),
+ * because the check is only as good as the moment it is made. Everything is
+ * read and written in ONE transaction: a client whose payment lands between
+ * the check and the write makes the transaction retry and then refuse, rather
+ * than become a paying subscriber of a closed building.
+ */
+export async function POST(request: Request) {
+  const authHeader = request.headers.get("authorization") ?? "";
+  const idToken = authHeader.startsWith("Bearer ") ? authHeader.slice(7) : "";
+  if (!idToken) {
+    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  }
+
+  let admin: ReturnType<typeof getAdmin>;
+  try {
+    admin = getAdmin();
+  } catch (e) {
+    return NextResponse.json(
+      { error: "server_misconfigured", detail: (e as Error).message },
+      { status: 500 },
+    );
+  }
+
+  let callerUid: string;
+  try {
+    callerUid = (await admin.auth.verifyIdToken(idToken)).uid;
+  } catch {
+    return NextResponse.json({ error: "invalid_token" }, { status: 401 });
+  }
+
+  const caller = await admin.db.collection("users").doc(callerUid).get();
+  if (!caller.exists || (caller.data() as User).role !== "admin") {
+    return NextResponse.json({ error: "forbidden" }, { status: 403 });
+  }
+
+  const body = (await request.json().catch(() => ({}))) as {
+    buildingId?: string;
+  };
+  const buildingId = body.buildingId?.trim();
+  if (!buildingId) {
+    return NextResponse.json({ error: "no_building" }, { status: 400 });
+  }
+
+  const db = admin.db;
+  const buildingRef = db.collection("buildings").doc(buildingId);
+
+  type Outcome = "closed" | "already_closed" | "no_such_building" | "has_subscribers";
+  let outcome: Outcome;
+  try {
+    outcome = await db.runTransaction(async (tx): Promise<Outcome> => {
+      const building = await tx.get(buildingRef);
+      if (!building.exists) return "no_such_building";
+      // Legacy documents without a status predate the field and are live.
+      if ((building.data()?.status ?? "live") !== "live") return "already_closed";
+
+      const residents = await tx.get(
+        db.collection("users").where("buildingId", "==", buildingId),
+      );
+      const clientIds = residents.docs
+        .filter((d) => (d.data() as User).role === "user")
+        .map((d) => d.id);
+      const subs = clientIds.length
+        ? await tx.getAll(
+            ...clientIds.map((uid) => db.collection("subscriptions").doc(uid)),
+          )
+        : [];
+      const settled = subs.some((s) => {
+        const status = s.exists ? (s.data() as Subscription).status : null;
+        return status === "active" || status === "paused";
+      });
+      if (settled) return "has_subscribers";
+
+      tx.update(buildingRef, { status: "forming" });
+      return "closed";
+    });
+  } catch (e) {
+    return NextResponse.json(
+      { error: "write_failed", detail: (e as Error).message },
+      { status: 500 },
+    );
+  }
+
+  switch (outcome) {
+    case "no_such_building":
+      return NextResponse.json({ error: "no_such_building" }, { status: 404 });
+    case "has_subscribers":
+      return NextResponse.json({ error: "has_subscribers" }, { status: 409 });
+    case "already_closed":
+      // Nothing to do, and saying so keeps the admin's screen honest.
+      return NextResponse.json({ closed: false, alreadyClosed: true });
+    case "closed":
+      return NextResponse.json({ closed: true });
+  }
+}

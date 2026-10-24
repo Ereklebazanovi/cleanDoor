@@ -89,20 +89,47 @@ export async function createBuilding(data: Building): Promise<string> {
   return ref.id;
 }
 
+/** Why a building cannot be closed yet. Said by `closeBuilding`'s refusal. */
+export const BUILDING_HAS_SUBSCRIBERS =
+  "კორპუსში აქტიური აბონენტები არიან, ჯერ მათი საკითხი უნდა მოგვარდეს.";
+
 /**
- * Re-close a building (admin only): `live` → `forming`.
+ * Re-close a building (admin only): `live` → `forming`, through
+ * `/api/buildings/close`.
  *
- * ⚠️ Closing only. Opening moved to `openBuilding` below, because it now
- * notifies every neighbour who was waiting and that must not be triggerable
- * from a browser. Closing is only ever the undo of an accidental opening
- * (FOUNDER_DECISIONS #6 gates it to buildings with no active subscribers), so
- * it stays a plain write.
+ * This was `setBuildingStatus`, a plain browser write, with the rule "only
+ * while nobody pays" living in a comment. The rule is now the server's: it is
+ * checked in the same transaction as the write, so it cannot be raced and
+ * cannot be skipped by a screen that forgot to ask. Nothing is sent to anyone.
+ *
+ * Refused with the sentence an admin needs when someone in the building has
+ * an active or paused subscription: that is a person to sort out first, not
+ * an error to retry.
  */
-export function setBuildingStatus(
-  id: string,
-  status: BuildingStatus,
-): Promise<void> {
-  return updateDoc(doc(db, "buildings", id), { status });
+export async function closeBuilding(id: string): Promise<void> {
+  const user = auth.currentUser;
+  if (!user) throw new Error("არ ხართ ავტორიზებული.");
+
+  const token = await user.getIdToken();
+  const res = await fetch("/api/buildings/close", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ buildingId: id }),
+  });
+
+  if (!res.ok) {
+    const data = (await res.json().catch(() => ({}))) as {
+      error?: string;
+      detail?: string;
+    };
+    if (data.error === "has_subscribers") {
+      throw new Error(BUILDING_HAS_SUBSCRIBERS);
+    }
+    throw new Error(data.detail ?? data.error ?? "close_failed");
+  }
 }
 
 /**
