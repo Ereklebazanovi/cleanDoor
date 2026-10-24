@@ -124,7 +124,7 @@ export function CardPayments({ uid }: { uid: string }) {
       <ul className="divide-y text-sm">
         {payments.map((p) => {
           const at = p.paidAt ?? p.createdAt;
-          const refunding = refundingId === p.id || !!p.refundInFlight;
+          const asking = refundingId === p.id;
           return (
             <li
               key={p.id}
@@ -138,16 +138,33 @@ export function CardPayments({ uid }: { uid: string }) {
                 <p className="mt-0.5 font-mono text-xs text-muted-foreground">
                   {formatGeorgianDayKey(tbilisiDayKey(at))} {formatTbilisiTime(at)} · {p.id}
                 </p>
+                {/* 💸 A refund asked of Flitt and not settled. While it is
+                    here nobody may ask again: if its answer never came, the
+                    money may already be back, and only Flitt's own total
+                    (the re-check) can say. */}
+                {p.refundInFlight && (
+                  <p
+                    className={`mt-1 text-xs ${
+                      p.refundInFlight.uncertain
+                        ? "text-amber-700 dark:text-amber-400"
+                        : "text-muted-foreground"
+                    }`}
+                  >
+                    {p.refundInFlight.uncertain
+                      ? "დაბრუნების შედეგი გაურკვეველია. დააჭირეთ „Flitt-ში გადამოწმებას“."
+                      : "დაბრუნება მიმდინარეობს…"}
+                  </p>
+                )}
               </div>
               <div className="flex shrink-0 flex-wrap gap-2">
                 {p.state === "paid" && (
                   <Button
                     variant="outline"
                     className="h-9"
-                    disabled={refunding}
+                    disabled={asking || !!p.refundInFlight}
                     onClick={() => openRefund(p)}
                   >
-                    {refunding ? "…" : "თანხის დაბრუნება"}
+                    {asking ? "…" : "თანხის დაბრუნება"}
                   </Button>
                 )}
                 <Button

@@ -24,6 +24,11 @@ import {
   pickReusableOrder,
 } from "@/lib/server/paymentLedger.ts";
 import { decideSettlement } from "@/lib/server/settlePayment.ts";
+import {
+  decideInFlightRefund,
+  IN_FLIGHT_GRACE_MS,
+  refundFailureKind,
+} from "@/lib/server/refunds.ts";
 
 describe("the price", () => {
   test("is charged in tetri, derived from the one GEL constant", () => {
@@ -463,5 +468,58 @@ describe("💸 refunds", () => {
       ok: false,
       reason: "exceeds_payment",
     });
+  });
+});
+
+describe("💸 an uncertain refund is never retried blind", () => {
+  test("a numeric Flitt code is a definite no (1127, measured on the sandbox 2026-10-25)", () => {
+    // Refunding more than is left: "Amount exceeds available for reverse".
+    assert.equal(refundFailureKind("1127"), "refused");
+    assert.equal(refundFailureKind("1018"), "refused");
+  });
+
+  test("a signed reverse_status other than approved is a definite no", () => {
+    assert.equal(refundFailureKind("reverse_declined"), "refused");
+    assert.equal(refundFailureKind("reverse_processing"), "refused");
+  });
+
+  test("no trustworthy answer is uncertain: the money may already have moved", () => {
+    for (const code of ["network", "bad_reply", "bad_signature", "http_502", "http_504", "reverse_missing"]) {
+      assert.equal(refundFailureKind(code), "uncertain", code);
+    }
+  });
+});
+
+describe("🔎 reconciling a refund in flight against Flitt's total", () => {
+  const NOW = new Date("2026-10-25T12:00:00.000Z");
+  const LONG_AGO = "2026-10-25T11:50:00.000Z";
+  const inFlight = (over = {}) => ({ amount: 1167, at: LONG_AGO, uncertain: true, ...over });
+
+  test("Flitt's total includes it: record it as a refund that happened", () => {
+    // Fact (b): after two refunds of 1167, status reports 2334 cumulative.
+    assert.equal(decideInFlightRefund({ reported: 2334, refunded: 1167, inFlight: inFlight(), now: NOW }), "record");
+    assert.equal(decideInFlightRefund({ reported: 1167, refunded: 0, inFlight: inFlight(), now: NOW }), "record");
+  });
+
+  test("Flitt's total is what we already recorded: it never happened", () => {
+    assert.equal(decideInFlightRefund({ reported: 1167, refunded: 1167, inFlight: inFlight(), now: NOW }), "clear");
+    assert.equal(decideInFlightRefund({ reported: 0, refunded: 0, inFlight: inFlight(), now: NOW }), "clear");
+  });
+
+  test("anything else is left for a person", () => {
+    // Part of it, or less than we recorded ourselves.
+    assert.equal(decideInFlightRefund({ reported: 1700, refunded: 1167, inFlight: inFlight(), now: NOW }), "unclear");
+    assert.equal(decideInFlightRefund({ reported: 500, refunded: 1167, inFlight: inFlight(), now: NOW }), "unclear");
+  });
+
+  test("a call that may still be waiting on Flitt is left alone", () => {
+    const fresh = inFlight({ uncertain: false, at: new Date(NOW.getTime() - 30_000).toISOString() });
+    assert.equal(decideInFlightRefund({ reported: 0, refunded: 0, inFlight: fresh, now: NOW }), "wait");
+    // ...until it has outlived any call that could still answer.
+    const stale = { ...fresh, at: new Date(NOW.getTime() - IN_FLIGHT_GRACE_MS - 1).toISOString() };
+    assert.equal(decideInFlightRefund({ reported: 0, refunded: 0, inFlight: stale, now: NOW }), "clear");
+    // An uncertain one is reconciled at once, however young.
+    const young = inFlight({ at: new Date(NOW.getTime() - 5_000).toISOString() });
+    assert.equal(decideInFlightRefund({ reported: 1167, refunded: 0, inFlight: young, now: NOW }), "record");
   });
 });

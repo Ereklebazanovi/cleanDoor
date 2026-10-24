@@ -1,17 +1,20 @@
 import { NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { getAdmin } from "@/lib/firebaseAdmin";
-import { addDays, isCreditDays, isRefundReason } from "@/lib/billing";
+import { isCreditDays, isRefundReason } from "@/lib/billing";
 import { flittConfig, reverseFlittOrder } from "@/lib/server/flitt";
-import { notifyUser } from "@/lib/server/notify";
 import {
   decideRefund,
   isOrderId,
   PAYMENTS_COLLECTION,
 } from "@/lib/server/paymentLedger";
+import {
+  recordRefund,
+  refundFailureKind,
+  updateReservation,
+} from "@/lib/server/refunds";
 import { kept } from "@/lib/server/settlePayment";
-import { buildEvent } from "@/lib/sms/events";
-import type { Payment, PaymentRefund, Subscription, User } from "@/types";
+import type { Payment, User } from "@/types";
 
 // firebase-admin and node:crypto need the Node.js runtime (not Edge).
 export const runtime = "nodejs";
@@ -37,19 +40,25 @@ export const maxDuration = 60;
  *      clicking twice, finds it and is refused (`in_flight`) instead of
  *      sending the money back twice.
  *   2. ASK FLITT (`reverseFlittOrder`, signed both ways).
- *   3. RECORD, in one transaction: the order's new `refundedAmount`, the
- *      refund in `refunds/`, a line in `events/`, `reversed` once the whole
- *      amount is back, and `days` × 24 h taken off the subscription's
- *      `paidUntil` (its status is left alone: `effectiveStatus` reads it from
- *      the date). Or, if Flitt said no: clear the reservation, keep the
- *      error on the order, and answer 502.
+ *   3. RECORD (`recordRefund`, in one transaction): the order's new
+ *      `refundedAmount`, the refund in `refunds/`, a line in `events/`,
+ *      `reversed` once the whole amount is back, and `days` × 24 h off the
+ *      subscription's `paidUntil`. The client is told in the app and by SMS.
  *
- * If step 3 itself fails after Flitt said yes, the reservation is left in
- * place on purpose. The money has moved and our records do not say so yet;
- * blocking further refunds on that order until a person has looked is the
- * only answer that cannot send it back twice. It is logged loudly.
+ * When Flitt does not say yes, WHICH kind of no decides everything
+ * (`refundFailureKind`):
  *
- * The client is told in the app and by SMS, after the commit.
+ *   · a definite refusal (a Flitt error code such as 1127, or a signed
+ *     `reverse_status` other than approved): nothing moved. The reservation
+ *     comes off, the error is kept, 502 `refund_failed`;
+ *   · no trustworthy answer (network, http, an unreadable or unsigned reply):
+ *     the money may have moved. The reservation STAYS, marked `uncertain`,
+ *     502 `refund_uncertain`, and nobody can press again until
+ *     "Flitt-ში გადამოწმება" has reconciled it against Flitt's own total.
+ *
+ * If step 3 itself fails after Flitt said yes, the reservation is likewise
+ * left in place and marked: the money has moved and our records do not say
+ * so yet. It is logged loudly.
  */
 export async function POST(request: Request) {
   const authHeader = request.headers.get("authorization") ?? "";
@@ -118,7 +127,7 @@ export async function POST(request: Request) {
       });
       if (!decision.ok) return decision;
       tx.update(ref, {
-        refundInFlight: { days, amount: decision.amount, by: callerUid, at: nowISO },
+        refundInFlight: { days, amount: decision.amount, by: callerUid, at: nowISO, reason },
       });
       return decision;
     });
@@ -138,96 +147,79 @@ export async function POST(request: Request) {
   const amount = reserved.amount;
 
   // ── 2. Ask Flitt ──────────────────────────────────────────────────────────
+  // `nowISO` is the reservation's `at`, and from here on its token: every
+  // write below happens only while the reservation is still this one.
+  const token = nowISO;
   const reversed = await reverseFlittOrder(cfg.config, { orderId, amountTetri: amount });
 
   if (!reversed.ok) {
-    console.error(
-      `[payments] refund of ${amount} on ${orderId} refused: ${reversed.error.code} ${reversed.error.message}`,
-    );
-    await ref
-      .update({
-        refundInFlight: FieldValue.delete(),
-        refundError: { ...reversed.error, at: new Date().toISOString() },
-      })
-      .catch(() => {});
+    const { code, message } = reversed.error;
+    const refundError = { code, message, at: new Date().toISOString() };
+
+    if (refundFailureKind(code) === "uncertain") {
+      // 🚨 No trustworthy answer: the money may already be on its way back.
+      // The reservation stays, marked, so nobody can press again until
+      // "Flitt-ში გადამოწმება" has asked Flitt what really happened.
+      console.error(
+        `[payments] refund of ${amount} on ${orderId} UNCERTAIN (${code} ${message}); reservation kept`,
+      );
+      await updateReservation(db, orderId, token, {
+        "refundInFlight.uncertain": true,
+        refundError,
+      }).catch(() => {});
+      return NextResponse.json(
+        { error: "refund_uncertain", code, detail: message },
+        { status: 502 },
+      );
+    }
+
+    // Flitt answered, and the answer was no: nothing moved, try again freely.
+    console.error(`[payments] refund of ${amount} on ${orderId} refused: ${code} ${message}`);
+    await updateReservation(db, orderId, token, {
+      refundInFlight: FieldValue.delete(),
+      refundError,
+    }).catch(() => {});
     return NextResponse.json(
-      { error: "refund_failed", code: reversed.error.code, detail: reversed.error.message },
+      { error: "refund_failed", code, detail: message },
       { status: 502 },
     );
   }
 
   // ── 3. Record ─────────────────────────────────────────────────────────────
   const { reverseId, reply } = reversed.value;
-  const refundRef = ref.collection("refunds").doc();
-  const eventRef = ref.collection("events").doc();
-  let outcome: { uid: string; refundedAmount: number; full: boolean; paidUntil?: string };
+  let outcome: Awaited<ReturnType<typeof recordRefund>>;
   try {
-    outcome = await db.runTransaction(async (tx) => {
-      const snap = await tx.get(ref);
-      const record = snap.data() as Payment;
-      const subRef = db.collection("subscriptions").doc(record.uid);
-      const subSnap = await tx.get(subRef);
-
-      const refundedAmount = (record.refundedAmount ?? 0) + amount;
-      const full = refundedAmount >= record.amount;
-      tx.update(ref, {
-        refundedAmount,
-        refundInFlight: FieldValue.delete(),
-        refundError: FieldValue.delete(),
-        ...(full ? { state: "reversed", reversedAt: nowISO } : {}),
-      });
-      const entry: PaymentRefund = {
-        amount,
-        days,
-        reason,
-        by: callerUid,
-        at: nowISO,
-        reverseId,
-      };
-      tx.create(refundRef, entry);
-      tx.set(eventRef, {
-        receivedAt: nowISO,
-        via: "admin",
-        decision: "refund",
-        by: callerUid,
-        report: { ...kept(reply), ...(reverseId ? { reverse_id: reverseId } : {}) },
-      });
-
-      // The days the money paid for are no longer paid for. Status untouched:
-      // a month that now ends in the past reads as lapsed by its date alone.
-      let paidUntil: string | undefined;
-      const sub = subSnap.exists ? (subSnap.data() as Subscription) : null;
-      if (sub?.paidUntil) {
-        paidUntil = addDays(sub.paidUntil, -days);
-        tx.update(subRef, { paidUntil });
-      }
-      return { uid: record.uid, refundedAmount, full, paidUntil };
+    outcome = await recordRefund(db, {
+      orderId,
+      token,
+      amount,
+      days,
+      reason,
+      by: callerUid,
+      reverseId,
+      report: { ...kept(reply), ...(reverseId ? { reverse_id: reverseId } : {}) },
     });
   } catch (e) {
+    // Flitt said yes and our record failed. The reservation is left on, and
+    // marked, so the order cannot be refunded twice before a person (or a
+    // reconciliation against Flitt's total) has looked.
     console.error(
       `[payments] 🚨 refund of ${amount} on ${orderId} APPROVED by Flitt (reverse ${reverseId}) but not recorded: ${(e as Error).message}. refundInFlight left in place.`,
     );
+    await updateReservation(db, orderId, token, {
+      "refundInFlight.uncertain": true,
+    }).catch(() => {});
     return NextResponse.json(
       { error: "refund_not_recorded", detail: (e as Error).message },
       { status: 500 },
     );
   }
 
-  if (outcome.paidUntil) {
-    try {
-      const event = buildEvent({
-        name: "refunded",
-        uid: outcome.uid,
-        amountTetri: amount,
-        paidUntil: outcome.paidUntil,
-        refundId: refundRef.id,
-      });
-      await notifyUser(db, outcome.uid, event, new Date());
-    } catch {
-      // The money is back and recorded; a notice that failed does not undo it.
-    }
+  if (!outcome.recorded) {
+    // Reconciled from Flitt's own total while we waited for its answer: the
+    // refund is already written down, once.
+    return NextResponse.json({ refunded: true, alreadyRecorded: true, amount });
   }
-
   return NextResponse.json({
     refunded: true,
     amount,

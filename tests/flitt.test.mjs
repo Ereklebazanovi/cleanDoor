@@ -481,6 +481,18 @@ describe("reverseFlittOrder", () => {
     });
   });
 
+  test("refunding more than is left is Flitt's 1127 (measured on the sandbox 2026-10-25)", async (t) => {
+    fakeFlitt(t, {
+      error_code: 1127,
+      error_message: "Amount exceeds available for reverse",
+      response_status: "failure",
+    });
+    assert.deepEqual(await reverseFlittOrder(SANDBOX, { orderId: ORDER, amountTetri: 7000 }), {
+      ok: false,
+      error: { code: "1127", message: "Amount exceeds available for reverse" },
+    });
+  });
+
   test("Flitt's failure envelope is passed through with its code", async (t) => {
     fakeFlitt(t, { error_code: 1018, error_message: "Order not found", response_status: "failure" });
     const result = await reverseFlittOrder(SANDBOX, { orderId: ORDER, amountTetri: 2333 });

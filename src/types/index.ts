@@ -331,9 +331,23 @@ export interface Payment {
   /**
    * A refund asked of Flitt and not yet answered. Written BEFORE the call, in
    * a transaction, so a second admin (or a double click) is refused instead
-   * of sending the money back twice. Cleared by the outcome either way.
+   * of sending the money back twice. `at` doubles as the reservation's token
+   * (see `@/lib/server/refunds`).
+   *
+   * Cleared by a definite answer either way. When the answer never came
+   * (a timeout, an unreadable or unsigned reply) it stays, `uncertain`, until
+   * "Flitt-ში გადამოწმება" reconciles it against Flitt's own total.
    */
-  refundInFlight?: { days: number; amount: number; by: string; at: string };
+  refundInFlight?: {
+    days: number;
+    amount: number;
+    by: string;
+    at: string;
+    /** Kept so a reconciled refund is recorded with its reason. */
+    reason?: "company_fault" | "other";
+    /** Flitt was asked and gave no trustworthy answer. */
+    uncertain?: boolean;
+  };
   /** Why the last refund Flitt was asked for did not happen. */
   refundError?: { code: string; message: string; at: string };
   /**
