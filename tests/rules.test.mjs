@@ -25,6 +25,7 @@ import {
   addDoc,
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   getDocs,
@@ -534,6 +535,37 @@ describe("pickups: clients read, staff write", () => {
         completedAt: TODAY,
       }),
     );
+  });
+
+  /** A visit already closed today, the way `markPickupDone`/`Failed` leave it. */
+  async function closeVisit(uid, status) {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore(), "pickups", `p_${uid}`), {
+        status,
+        completedAt: TODAY,
+        ...(status === "failed" ? { failReason: "no_bag", note: "" } : {}),
+      });
+    });
+  }
+
+  /** Exactly what `reopenPickup` in src/lib/pickups.ts writes. */
+  const REOPEN = {
+    status: "pending",
+    completedAt: deleteField(),
+    failReason: deleteField(),
+    note: deleteField(),
+  };
+
+  test("↩️ a courier reopens a visit closed by mistake (reopenPickup)", async () => {
+    await closeVisit(ALICE, "done");
+    await assertSucceeds(updateDoc(doc(as(COURIER), "pickups", `p_${ALICE}`), REOPEN));
+    await closeVisit(BOB, "failed");
+    await assertSucceeds(updateDoc(doc(as(COURIER), "pickups", `p_${BOB}`), REOPEN));
+  });
+
+  test("↩️ a user cannot reopen their own closed visit", async () => {
+    await closeVisit(ALICE, "failed");
+    await assertFails(updateDoc(doc(as(ALICE), "pickups", `p_${ALICE}`), REOPEN));
   });
 
   test("a user cannot invent a visit", async () => {

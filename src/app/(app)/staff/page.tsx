@@ -23,6 +23,7 @@ import {
   fetchTomorrowOutlook,
   markPickupDone,
   markPickupFailed,
+  reopenPickup,
   FAIL_REASON_LABEL,
   type PickupWithId,
 } from "@/lib/pickups";
@@ -45,6 +46,17 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardContent } from "@/components/ui/card";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 
 export default function StaffPage() {
   return (
@@ -122,6 +134,8 @@ function Staff() {
   const [fromCache, setFromCache] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [uploadingId, setUploadingId] = useState<string | null>(null);
+  /** The visit being put back to pending, see `onReopen`. */
+  const [reopeningId, setReopeningId] = useState<string | null>(null);
 
   /**
    * Accordion state: which stop, if any, has been asked open BY HAND. `null`
@@ -415,6 +429,24 @@ function Staff() {
       );
     } finally {
       setUploadingId(null);
+    }
+  }
+
+  /**
+   * ↩️ Put a visit closed by mistake back on the list (see `reopenPickup`).
+   *
+   * No success toast: the row itself changes back under the courier's thumb,
+   * which says it better than a banner would.
+   */
+  async function onReopen(pickup: PickupWithId) {
+    setReopeningId(pickup.id);
+    setError(null);
+    try {
+      await reopenPickup(pickup);
+    } catch {
+      toast.error("შენახვა ვერ მოხერხდა. სცადეთ თავიდან.");
+    } finally {
+      setReopeningId(null);
     }
   }
 
@@ -871,6 +903,13 @@ function Staff() {
                                   ? formatTbilisiTime(p.completedAt)
                                   : "✓"}
                               </span>
+                              {isToday && (
+                                <ReopenVisit
+                                  busy={reopeningId === p.id}
+                                  disabled={isReadOnly}
+                                  onConfirm={() => onReopen(p)}
+                                />
+                              )}
                             </div>
                             {bagButton}
                           </li>
@@ -895,6 +934,13 @@ function Staff() {
                             <span className="min-w-0 flex-1 font-num text-2xl font-bold tabular-nums">
                               {unit}
                             </span>
+                            {isToday && p.status === "failed" && (
+                              <ReopenVisit
+                                busy={reopeningId === p.id}
+                                disabled={isReadOnly}
+                                onConfirm={() => onReopen(p)}
+                              />
+                            )}
                           </div>
 
                           {p.status === "failed" && (
@@ -1073,6 +1119,59 @@ function Staff() {
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * ↩️ "გაუქმება" on a visit closed today: the way back from a wrong tap.
+ *
+ * Small and quiet on purpose. It sits on rows that are finished, and the
+ * screen exists to move the courier on to the next door, so it must never
+ * read as something waiting to be done. Asked before it acts: a stray thumb
+ * on a receipt would otherwise put a visit that really happened back on the
+ * list, and the client's portal with it.
+ *
+ * Shown on today only, like every other action on this screen; on a past date
+ * the row is a record and there is nothing to press. For an admin it is drawn
+ * but turned off, for the reason the read-only note at the top gives.
+ */
+function ReopenVisit({
+  busy,
+  disabled,
+  onConfirm,
+}: {
+  busy: boolean;
+  disabled: boolean;
+  onConfirm: () => void;
+}) {
+  return (
+    <AlertDialog>
+      <AlertDialogTrigger
+        render={
+          /* 40px tall to stay tappable, pulled into the row by the negative
+             margin so a receipt line does not grow to the size of a stop. */
+          <Button
+            variant="ghost"
+            className="-my-2 h-10 shrink-0 self-center px-2.5 text-xs text-muted-foreground"
+            disabled={disabled || busy}
+          >
+            {busy ? "…" : "გაუქმება"}
+          </Button>
+        }
+      />
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>ვიზიტის მონიშვნის გაუქმება</AlertDialogTitle>
+          <AlertDialogDescription>
+            ვიზიტი ისევ შესასრულებელ სიაში დაბრუნდება.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>გაუქმება</AlertDialogCancel>
+          <AlertDialogAction onClick={onConfirm}>დაბრუნება</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 

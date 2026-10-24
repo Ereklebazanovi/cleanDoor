@@ -7,6 +7,7 @@ import {
   onSnapshot,
   doc,
   updateDoc,
+  deleteField,
 } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
 import { FAIL_REASON_LABEL } from "@/lib/pickupReasons";
@@ -133,6 +134,39 @@ export async function markPickupDone(pickup: PickupWithId): Promise<void> {
   });
 
   void notifyPickup(pickup.id);
+}
+
+/**
+ * ↩️ Take back a visit closed by mistake: `done` or `failed` back to
+ * `pending`, as if the courier had not tapped yet.
+ *
+ * A wrong flat tapped in a stairwell used to stand for good. Everything the
+ * closing wrote goes with it, not only the status, so the document reads
+ * exactly like a visit nobody has touched: a `completedAt` left behind would
+ * still show the client a time, and a `failReason` and `note` would describe
+ * a failure that was withdrawn.
+ *
+ * TODAY'S visits only. A past day is the record the client was shown and a
+ * refund claim would be read against, so changing it later is not a
+ * correction any more. The screen offers the button on today only; this
+ * refuses anything else because a tab left open past midnight still thinks
+ * it is showing today.
+ *
+ * Nobody is told. The client may already have a message saying the visit
+ * happened, and a second one taking it back is noise on top of a mistake.
+ * What they see next is the courier closing it again, correctly.
+ */
+export async function reopenPickup(pickup: PickupWithId): Promise<void> {
+  const { startISO, endISO } = todayBoundsUTC();
+  if (pickup.date < startISO || pickup.date >= endISO) {
+    throw new Error("not_today");
+  }
+  await updateDoc(doc(db, "pickups", pickup.id), {
+    status: "pending",
+    completedAt: deleteField(),
+    failReason: deleteField(),
+    note: deleteField(),
+  });
 }
 
 /**
