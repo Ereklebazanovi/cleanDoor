@@ -228,6 +228,31 @@ describe("flittConfig", () => {
     assert.deepEqual(flittConfig({ ...REAL_ENV, FLITT_MERCHANT_ID: "1549901", VERCEL_ENV: "production" }), refused);
   });
 
+  test("🧪 the pre-launch rehearsal switch lets the sandbox onto production, and only with `yes`", () => {
+    const rehearsal = flittConfig({
+      ...SANDBOX_ENV,
+      VERCEL_ENV: "production",
+      FLITT_ALLOW_SANDBOX_ON_PRODUCTION: "yes",
+    });
+    assert.equal(rehearsal.ok, true);
+    assert.equal(rehearsal.config.sandbox, true, "and it still says it is the sandbox");
+    for (const loose of ["true", "1", "YES", "on", ""]) {
+      assert.equal(
+        flittConfig({ ...SANDBOX_ENV, VERCEL_ENV: "production", FLITT_ALLOW_SANDBOX_ON_PRODUCTION: loose }).ok,
+        false,
+        loose,
+      );
+    }
+  });
+
+  test("the switch changes nothing once the real keys are in", () => {
+    const live = flittConfig({ ...REAL_ENV, VERCEL_ENV: "production", FLITT_ALLOW_SANDBOX_ON_PRODUCTION: "yes" });
+    assert.deepEqual(live, {
+      ok: true,
+      config: { merchantId: 1700123, secretKey: "s3cr3t-from-flitt", sandbox: false },
+    });
+  });
+
   test("real keys on production: the go-live state", () => {
     const live = flittConfig({ ...REAL_ENV, VERCEL_ENV: "production" });
     assert.deepEqual(live, {

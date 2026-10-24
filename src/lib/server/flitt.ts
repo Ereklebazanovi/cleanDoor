@@ -80,6 +80,15 @@ export type FlittConfigResult =
  *
  * `VERCEL_ENV` is set by the platform at runtime; `NEXT_PUBLIC_VERCEL_ENV` is
  * the same fact inlined at build time. Either one saying production is enough.
+ *
+ * 🧪 One deliberate exception: `FLITT_ALLOW_SANDBOX_ON_PRODUCTION=yes`, for
+ * rehearsing the whole service on the real site before launch (the user's
+ * call, 2026-10-24: the emulators made testing harder to follow than the
+ * site itself). Exactly `yes`, nothing looser, and it changes nothing once
+ * the real keys are in: they are not the sandbox, so there is nothing left
+ * for it to allow. What it costs while it is on: anyone who copies a test
+ * card from Flitt's docs can pay for a month in an open building. The button
+ * says "ტესტური გადახდა" the whole time, and the go-live checklist deletes it.
  */
 export function flittConfig(
   env: Record<string, string | undefined> = process.env,
@@ -94,7 +103,10 @@ export function flittConfig(
     merchantId === SANDBOX_MERCHANT_ID || secretKey === SANDBOX_SECRET_KEY;
   const production =
     env.VERCEL_ENV === "production" || env.NEXT_PUBLIC_VERCEL_ENV === "production";
-  if (sandbox && production) return { ok: false, reason: "sandbox_in_production" };
+  const rehearsal = env.FLITT_ALLOW_SANDBOX_ON_PRODUCTION?.trim() === "yes";
+  if (sandbox && production && !rehearsal) {
+    return { ok: false, reason: "sandbox_in_production" };
+  }
 
   return { ok: true, config: { merchantId, secretKey, sandbox } };
 }
