@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import {
   AlertTriangle,
   Building2,
+  PackageCheck,
   ShoppingBag,
   Truck,
   Users,
@@ -30,10 +31,16 @@ import {
 } from "@/lib/pickups";
 import {
   cancelBagRequest,
+  subscribeFulfilledBagRequests,
   subscribeOpenBagRequests,
   type BagRequestWithId,
 } from "@/lib/bagRequests";
-import { formatGeorgianDate } from "@/lib/date";
+import {
+  formatGeorgianDate,
+  formatGeorgianDayKey,
+  formatTbilisiTime,
+  tbilisiDayKey,
+} from "@/lib/date";
 import { Button } from "@/components/ui/button";
 import {
   AlertDialog,
@@ -76,6 +83,9 @@ function waitingLabel(createdAt: string): string {
   return days < 1 ? "დღეს მოვიდა" : `${days} დღეა ელოდება`;
 }
 
+/** How far back "გაცემული პაკეტები" looks. */
+const HANDED_OUT_DAYS = 30;
+
 function Dashboard() {
   const { profile } = useAuth();
   const { renewalNoticeDays } = useSettings();
@@ -112,6 +122,25 @@ function Dashboard() {
 
   const [bagRequests, setBagRequests] = useState<BagRequestWithId[]>([]);
   useEffect(() => subscribeOpenBagRequests(setBagRequests), []);
+
+  /**
+   * 📦 Rolls handed over in the last 30 days, and by whom. The cutoff is
+   * taken when the screen opens; a dashboard left open overnight shows a day
+   * more than thirty, which is not worth a timer.
+   */
+  const [handedOut, setHandedOut] = useState<BagRequestWithId[]>([]);
+  useEffect(
+    () =>
+      subscribeFulfilledBagRequests(
+        new Date(Date.now() - HANDED_OUT_DAYS * 86_400_000).toISOString(),
+        setHandedOut,
+      ),
+    [],
+  );
+  const buildingNames = useMemo(
+    () => Object.fromEntries(buildingList.map((b) => [b.id, b.name])),
+    [buildingList],
+  );
 
   /**
    * Which request is waiting to be voided. One dialog for the whole list
@@ -417,6 +446,55 @@ function Dashboard() {
           </CardContent>
         </Card>
       )}
+
+      {/* 📦 Who handed out which packages.
+
+          Re-ordering is paid (see `@/lib/bagRequests`), so "how many, to
+          whom, from whom" has to be answerable without asking the couriers
+          to remember. Read-only: the act itself
+          happens at the door, on `/staff`. Requests closed before
+          `fulfilledBy` existed show "-" for the courier rather than a guess. */}
+      <Card className="mt-6">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-lg">
+            <PackageCheck className="size-4 text-muted-foreground" />
+            გაცემული პაკეტები
+          </CardTitle>
+          <CardDescription className="tabular-nums">
+            ბოლო {HANDED_OUT_DAYS} დღე: {handedOut.length} შეკვრა
+          </CardDescription>
+        </CardHeader>
+        {handedOut.length > 0 && (
+          <CardContent className="grid gap-2">
+            {handedOut.map((r) => (
+              <div
+                key={r.id}
+                className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 rounded-md border px-3 py-2 text-sm"
+              >
+                <Link
+                  href={`/admin/users/${r.userId}`}
+                  className="min-w-0 max-w-full truncate font-medium hover:underline"
+                >
+                  {userNames[r.userId] ?? "უცნობი"}
+                  <span className="ml-2 font-normal text-muted-foreground">
+                    {buildingNames[r.buildingId] ?? "-"}
+                  </span>
+                </Link>
+                <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                  {(r.fulfilledBy && userNames[r.fulfilledBy]) || "-"}
+                  {r.fulfilledAt && (
+                    <>
+                      {" · "}
+                      {formatGeorgianDayKey(tbilisiDayKey(r.fulfilledAt))}{" "}
+                      {formatTbilisiTime(r.fulfilledAt)}
+                    </>
+                  )}
+                </span>
+              </div>
+            ))}
+          </CardContent>
+        )}
+      </Card>
 
       {/* ⚠️ A "low bag stock" list used to sit here and it has been deleted.
           It ranked clients by a balance that stopped being maintained when the

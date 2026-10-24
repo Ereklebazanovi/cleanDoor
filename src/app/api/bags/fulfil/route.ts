@@ -73,9 +73,14 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "already_fulfilled" }, { status: 409 });
   }
 
+  // 👤 Who handed it over, from the verified token rather than the body: the
+  // admin's "გაცემული პაკეტები" list reads it to answer which courier gave
+  // which client a roll, and that answer is only worth having if the caller
+  // could not choose it.
   await ref.update({
     status: "fulfilled",
     fulfilledAt: new Date().toISOString(),
+    fulfilledBy: callerUid,
   });
 
   const now = new Date();

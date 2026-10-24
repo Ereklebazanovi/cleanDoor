@@ -757,6 +757,40 @@ describe("bagRequests: ask, do not fulfil", () => {
     );
   });
 
+  /** Exactly what `subscribeFulfilledBagRequests` asks for on /admin. */
+  const handedOutSince = (db) =>
+    query(
+      collection(db, "bagRequests"),
+      where("fulfilledAt", ">=", "2026-07-01T00:00:00.000Z"),
+      orderBy("fulfilledAt", "desc"),
+    );
+
+  /** BOB's request, handed over by the courier the way /api/bags/fulfil leaves it. */
+  async function fulfilBobs() {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore(), "bagRequests", `r_${BOB}`), {
+        status: "fulfilled",
+        fulfilledAt: TODAY,
+        fulfilledBy: COURIER,
+      });
+    });
+  }
+
+  test("📦 an admin lists who handed out what (subscribeFulfilledBagRequests)", async () => {
+    await fulfilBobs();
+    const snap = await assertSucceeds(getDocs(handedOutSince(as(ADMIN))));
+    if (snap.size !== 1) throw new Error(`expected 1 fulfilled request, got ${snap.size}`);
+  });
+
+  test("📦 a user cannot list other clients' handed-out requests", async () => {
+    await fulfilBobs();
+    await assertFails(getDocs(handedOutSince(as(ALICE))));
+    await assertFails(
+      getDocs(query(collection(as(ALICE), "bagRequests"), where("status", "==", "fulfilled"))),
+    );
+    await assertFails(getDoc(doc(as(ALICE), "bagRequests", `r_${BOB}`)));
+  });
+
   test("a user cannot mark their own request fulfilled", async () => {
     await assertFails(
       updateDoc(doc(as(ALICE), "bagRequests", `r_${ALICE}`), {

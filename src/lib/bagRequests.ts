@@ -36,6 +36,11 @@ export interface BagRequest {
   /** ISO timestamp. */
   createdAt: string;
   fulfilledAt?: string;
+  /**
+   * uid of whoever closed it through `/api/bags/fulfil`, normally the courier
+   * at the door. Absent on requests closed before the field existed.
+   */
+  fulfilledBy?: string;
 }
 
 export type BagRequestWithId = BagRequest & { id: string };
@@ -98,6 +103,34 @@ export function subscribeOpenBagRequests(
     collection(db, "bagRequests"),
     where("status", "==", "open"),
     orderBy("createdAt"),
+  );
+  return onSnapshot(
+    q,
+    (snap) =>
+      onChange(snap.docs.map((d) => ({ id: d.id, ...(d.data() as BagRequest) }))),
+    (error) => onError?.(error),
+  );
+}
+
+/**
+ * Admin: requests handed over since `sinceISO`, newest first. Feeds the
+ * "გაცემული პაკეტები" list on `/admin`: who got a roll, and from whom.
+ *
+ * Filtered and ordered on `fulfilledAt` alone, deliberately. A range and an
+ * order on the SAME field are served by Firestore's automatic single-field
+ * index, so unlike `subscribeOpenBagRequests` this needs nothing declared in
+ * `firestore.indexes.json` and cannot pass on the emulator and fail in
+ * production. Open requests have no `fulfilledAt` and drop out by themselves.
+ */
+export function subscribeFulfilledBagRequests(
+  sinceISO: string,
+  onChange: (items: BagRequestWithId[]) => void,
+  onError?: (error: Error) => void,
+): () => void {
+  const q = query(
+    collection(db, "bagRequests"),
+    where("fulfilledAt", ">=", sinceISO),
+    orderBy("fulfilledAt", "desc"),
   );
   return onSnapshot(
     q,
