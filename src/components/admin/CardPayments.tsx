@@ -15,6 +15,7 @@ import {
   type PaymentWithId,
 } from "@/lib/cardPayments";
 import { formatGeorgianDayKey, formatTbilisiTime, tbilisiDayKey } from "@/lib/date";
+import { useCardPayments } from "@/lib/subscriptions";
 import { Section } from "@/components/app-shell/Section";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -74,6 +75,14 @@ function stateLabel(p: PaymentWithId): string {
 export function CardPayments({ uid }: { uid: string }) {
   const [payments, setPayments] = useState<PaymentWithId[]>([]);
   useEffect(() => subscribeCardPayments(uid, setPayments, () => {}), [uid]);
+  /**
+   * 🔑 The merchant this deployment's keys belong to. An order opened under
+   * another one (the sandbox before launch, or a previous account) cannot be
+   * refunded from here: the server would refuse it as `other_merchant`, so
+   * the button is not offered and the row says where it can be done instead.
+   */
+  const card = useCardPayments();
+  const merchantId = card?.enabled ? card.merchantId : undefined;
 
   const [target, setTarget] = useState<PaymentWithId | null>(null);
   const [daysInput, setDaysInput] = useState("1");
@@ -142,6 +151,15 @@ export function CardPayments({ uid }: { uid: string }) {
                     here nobody may ask again: if its answer never came, the
                     money may already be back, and only Flitt's own total
                     (the re-check) can say. */}
+                {p.state === "paid" &&
+                  merchantId !== undefined &&
+                  p.merchantId !== merchantId && (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {p.sandbox
+                        ? "სატესტო გადახდაა, დაბრუნება შეუძლებელია."
+                        : "სხვა merchant-ით გადახდილია, დაბრუნება Flitt-ის კაბინეტიდან."}
+                    </p>
+                  )}
                 {p.refundInFlight && (
                   <p
                     className={`mt-1 text-xs ${
@@ -157,7 +175,7 @@ export function CardPayments({ uid }: { uid: string }) {
                 )}
               </div>
               <div className="flex shrink-0 flex-wrap gap-2">
-                {p.state === "paid" && (
+                {p.state === "paid" && merchantId !== undefined && p.merchantId === merchantId && (
                   <Button
                     variant="outline"
                     className="h-9"

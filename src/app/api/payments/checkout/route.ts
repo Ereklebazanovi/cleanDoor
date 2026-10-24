@@ -31,12 +31,18 @@ const PAGE_LANGUAGE = "ka";
  * that looks like a real one is how a screenshot ends up read as a receipt.
  *
  * Public on purpose. It says whether a button should be drawn, nothing more.
+ *
+ * `merchantId` too, which is not a secret (it is in every payment page's
+ * address and on the client's bank statement): the admin's list of a
+ * client's payments compares each order against it, because an order opened
+ * under another merchant cannot be refunded with this deployment's keys.
  */
 export async function GET() {
   const cfg = flittConfig();
   return NextResponse.json({
     enabled: cfg.ok,
     sandbox: cfg.ok ? cfg.config.sandbox : false,
+    ...(cfg.ok ? { merchantId: cfg.config.merchantId } : {}),
   });
 }
 

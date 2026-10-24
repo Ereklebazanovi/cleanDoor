@@ -246,6 +246,8 @@ export function subscribeCredits(
 export interface CardPayments {
   enabled: boolean;
   sandbox: boolean;
+  /** The merchant this deployment's keys belong to; absent when cards are off. */
+  merchantId?: number;
 }
 
 /**
@@ -260,7 +262,11 @@ export async function getCardPayments(): Promise<CardPayments> {
     const res = await fetch("/api/payments/checkout", { cache: "no-store" });
     if (!res.ok) return { enabled: false, sandbox: false };
     const data = (await res.json()) as Partial<CardPayments>;
-    return { enabled: data.enabled === true, sandbox: data.sandbox === true };
+    return {
+      enabled: data.enabled === true,
+      sandbox: data.sandbox === true,
+      ...(typeof data.merchantId === "number" ? { merchantId: data.merchantId } : {}),
+    };
   } catch {
     return { enabled: false, sandbox: false };
   }
