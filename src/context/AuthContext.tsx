@@ -61,21 +61,57 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
 
       setLoading(true);
-      unsubscribeProfile = onSnapshot(
-        doc(db, "users", fbUser.uid),
-        (snapshot) => {
-          setProfile(
-            snapshot.exists()
-              ? { uid: fbUser.uid, ...(snapshot.data() as User) }
-              : null,
-          );
-          setLoading(false);
-        },
-        () => {
-          setProfile(null);
-          setLoading(false);
-        },
-      );
+
+      /**
+       * 🔑 A read that FAILED is not a profile that is missing.
+       *
+       * This used to set `profile` to null on any error, and /dashboard turns
+       * a null profile into "თქვენი პროფილი ვერ მოიძებნა. მიმართეთ
+       * ადმინისტრატორს." after four seconds. The user hit exactly that on
+       * 2026-10-25 right after resetting a password: a reset revokes every
+       * session the account had, the browser still held yesterday's, and the
+       * refused read was reported as a deleted account.
+       *
+       * So a failed read refreshes the session once and listens again. If the
+       * session cannot be refreshed (revoked by a password change, or the
+       * account is gone) the user is signed out and lands on the login page,
+       * which is the truth. Only a second failure falls through to "no
+       * profile".
+       */
+      let retried = false;
+      const listen = () => {
+        unsubscribeProfile = onSnapshot(
+          doc(db, "users", fbUser.uid),
+          { includeMetadataChanges: true },
+          (snapshot) => {
+            // "Not in the local cache" is not "not on the server". Wait for
+            // the server before calling a profile missing; an existing one
+            // read from cache is fine to show at once.
+            if (!snapshot.exists() && snapshot.metadata.fromCache) return;
+            setProfile(
+              snapshot.exists()
+                ? { uid: fbUser.uid, ...(snapshot.data() as User) }
+                : null,
+            );
+            setLoading(false);
+          },
+          async () => {
+            if (!retried) {
+              retried = true;
+              try {
+                await fbUser.getIdToken(true);
+                listen();
+              } catch {
+                await firebaseSignOut(auth);
+              }
+              return;
+            }
+            setProfile(null);
+            setLoading(false);
+          },
+        );
+      };
+      listen();
     });
 
     return () => {
