@@ -741,40 +741,41 @@ function Portal() {
                   drifted from reality as soon as a bag tore or two were used at
                   once, and a wrong number is worse than none. The client asks
                   when they are running out. */}
-              {bagRequestOpen ? (
-                <p className="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
-                  პაკეტების მოთხოვნა მიღებულია. ასისტენტი უახლოეს ვიზიტზე
-                  მოგიტანთ.
-                </p>
-              ) : (
-                /* 📦 Asked before it is sent. One stray tap used to put a
-                   courier on the stairs with a roll nobody wanted (the user,
-                   2026-10-24). Wording agreed with the user the same day. */
-                <AlertDialog>
-                  <AlertDialogTrigger
-                    render={
-                      <Button variant="outline" disabled={requestingBags}>
-                        {requestingBags ? "…" : "პაკეტების მოთხოვნა"}
-                      </Button>
-                    }
-                  />
-                  <AlertDialogContent>
-                    <AlertDialogHeader>
-                      <AlertDialogTitle>პაკეტების მოთხოვნა</AlertDialogTitle>
-                      <AlertDialogDescription>
-                        მოვითხოვოთ ახალი პაკეტები? კურიერი უახლოეს ვიზიტზე
-                        მოგიტანთ.
-                      </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                      <AlertDialogCancel>გაუქმება</AlertDialogCancel>
-                      <AlertDialogAction onClick={onRequestBags}>
-                        მოთხოვნა
-                      </AlertDialogAction>
-                    </AlertDialogFooter>
-                  </AlertDialogContent>
-                </AlertDialog>
-              )}
+              {subStatus === "active" &&
+                (bagRequestOpen ? (
+                  <p className="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
+                    პაკეტების მოთხოვნა მიღებულია. ასისტენტი უახლოეს ვიზიტზე
+                    მოგიტანთ.
+                  </p>
+                ) : (
+                  /* 📦 Asked before it is sent. One stray tap used to put a
+                     courier on the stairs with a roll nobody wanted (the user,
+                     2026-10-24). Wording agreed with the user the same day. */
+                  <AlertDialog>
+                    <AlertDialogTrigger
+                      render={
+                        <Button variant="outline" disabled={requestingBags}>
+                          {requestingBags ? "…" : "პაკეტების მოთხოვნა"}
+                        </Button>
+                      }
+                    />
+                    <AlertDialogContent>
+                      <AlertDialogHeader>
+                        <AlertDialogTitle>პაკეტების მოთხოვნა</AlertDialogTitle>
+                        <AlertDialogDescription>
+                          მოვითხოვოთ ახალი პაკეტები? კურიერი უახლოეს ვიზიტზე
+                          მოგიტანთ.
+                        </AlertDialogDescription>
+                      </AlertDialogHeader>
+                      <AlertDialogFooter>
+                        <AlertDialogCancel>გაუქმება</AlertDialogCancel>
+                        <AlertDialogAction onClick={onRequestBags}>
+                          მოთხოვნა
+                        </AlertDialogAction>
+                      </AlertDialogFooter>
+                    </AlertDialogContent>
+                  </AlertDialog>
+                ))}
               {subStatus === "active" && !sub.cancelAtPeriodEnd && (
                 <Button variant="outline" disabled={busy} onClick={() => act("pause")}>
                   {busy ? "…" : "დროებით შეჩერება"}
