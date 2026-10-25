@@ -220,6 +220,7 @@ function Portal() {
     buildingSeen && buildingSeen.forId === profile?.buildingId
       ? buildingSeen.building
       : undefined;
+  const loadingBuilding = !!profile?.buildingId && building === undefined;
 
   const todayPickup = useMemo(() => {
     const { startISO, endISO } = todayBoundsUTC();
@@ -355,18 +356,14 @@ function Portal() {
     }
   }
 
-  // Waitlist: building not yet opened and no active subscription. Default to
-  // "live" while the building is still loading, so live users see no flicker.
+  // Waitlist: building not yet opened and no active subscription.
+  // While `loadingBuilding` is true the status card and subscription section
+  // stay on their skeletons so waitlisted clients never flash the "live" state.
   /**
    * A user with no `buildingId` at all asked for a building that does not
    * exist yet; an admin still has to create it. That is emphatically NOT a
    * live building, and treating it as one is what the old `: true` fallback
    * did - it showed the full service UI to someone we cannot serve.
-   *
-   * The `: true` only ever existed for legacy docs saved before `status` was
-   * introduced, which do have a `buildingId`. So: no id means pending, and a
-   * building still LOADING means assume live, as before, so a paying client
-   * sees no flicker.
    *
    * 🏚 A building that loaded and does NOT EXIST is pending, not live. It used
    * to fall into the same "assume live" branch as loading, so a client whose
@@ -482,7 +479,7 @@ function Portal() {
 
       {/* დღევანდელი სტატუსი: პროდუქტის გული. ოთხი "კოსტიუმი". */}
       <div className="overflow-hidden rounded-2xl border shadow-sm transition-colors duration-500">
-        {loadingPickups || loadingSub ? (
+        {loadingPickups || loadingSub || loadingBuilding ? (
           <div className="animate-pulse space-y-3 bg-card p-7">
             <div className="h-4 w-24 rounded bg-muted" />
             <div className="h-9 w-40 rounded bg-muted" />
@@ -677,7 +674,7 @@ function Portal() {
       {/* ── გამოწერა ── */}
       <Section title="გამოწერა">
         <div className="grid gap-4">
-          {loadingSub ? (
+          {loadingSub || loadingBuilding ? (
             <div className="grid gap-3">
               <Skeleton className="h-5 w-40" />
               <Skeleton className="h-9 w-full" />
