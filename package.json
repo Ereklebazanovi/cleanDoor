@@ -17,6 +17,7 @@
     "start": "next start",
     "lint": "eslint",
     "seed": "node scripts/seed.mjs",
+    "backup:prod": "node scripts/backup-prod.mjs",
     "seed:emu": "node scripts/emu.mjs node scripts/seed.mjs",
     "audit:phones": "node scripts/audit-phones.mjs",
     "emulators": "firebase emulators:start --only auth,firestore --project cleandoor-9d21e",
