@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAdmin } from "@/lib/firebaseAdmin";
 import { renderPasswordResetEmail } from "@/lib/email/passwordResetEmail";
+import { reportError, reportMessage } from "@/lib/server/report";
 import {
   decideResetRate,
   isEmailAddress,
@@ -76,6 +77,7 @@ export async function POST(request: Request) {
     });
   } catch (e) {
     console.error(`[auth] reset rate check failed: ${(e as Error).message}`);
+    reportError(e, "auth", { what: "reset_rate_check" });
     return NextResponse.json({ fallback: true }, { status: 503 });
   }
   if (!allowed) return NextResponse.json(SAME_FOR_EVERYONE);
@@ -89,6 +91,7 @@ export async function POST(request: Request) {
     const code = (e as { code?: string }).code ?? "";
     if (code !== "auth/user-not-found" && code !== "auth/email-not-found") {
       console.error(`[auth] reset link could not be generated: ${code || (e as Error).message}`);
+      reportMessage("reset link could not be generated", "error", "auth", { code });
     }
     return NextResponse.json(SAME_FOR_EVERYONE);
   }
@@ -96,6 +99,7 @@ export async function POST(request: Request) {
   const oobCode = oobCodeFrom(link);
   if (!oobCode) {
     console.error("[auth] reset link from Firebase carried no oobCode");
+    reportMessage("reset link carried no oobCode", "error", "auth");
     return NextResponse.json(SAME_FOR_EVERYONE);
   }
 
@@ -106,6 +110,8 @@ export async function POST(request: Request) {
   if (!sent.ok) {
     // Logged without the address or the link; the reason is Resend's status.
     console.error(`[auth] reset email not sent: ${sent.reason}`);
+    // Reported loudly: the client was told a link is on its way.
+    reportMessage("reset email not sent", "error", "auth", { reason: sent.reason });
   }
   return NextResponse.json(SAME_FOR_EVERYONE);
 }

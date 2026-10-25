@@ -3,6 +3,7 @@ import { getAdmin } from "@/lib/firebaseAdmin";
 import type { ReturnOutcome } from "@/lib/paymentCopy";
 import { fetchFlittOrderStatus, flittConfig } from "@/lib/server/flitt";
 import { isOrderId } from "@/lib/server/paymentLedger";
+import { reportError } from "@/lib/server/report";
 import { settleFlittReport, type Settlement } from "@/lib/server/settlePayment";
 
 export const runtime = "nodejs";
@@ -55,6 +56,7 @@ async function handle(request: Request): Promise<Response> {
     decision = await settleFlittReport(getAdmin().db, status.value, "return");
   } catch (e) {
     console.error(`[payments] return for ${orderId} failed: ${(e as Error).message}`);
+    reportError(e, "payments", { what: "return_failed", orderId });
     return to("pending");
   }
 

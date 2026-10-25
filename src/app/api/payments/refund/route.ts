@@ -13,6 +13,7 @@ import {
   refundFailureKind,
   updateReservation,
 } from "@/lib/server/refunds";
+import { reportError, reportMessage } from "@/lib/server/report";
 import { kept } from "@/lib/server/settlePayment";
 import type { Payment, User } from "@/types";
 
@@ -163,6 +164,7 @@ export async function POST(request: Request) {
       console.error(
         `[payments] refund of ${amount} on ${orderId} UNCERTAIN (${code} ${message}); reservation kept`,
       );
+      reportMessage("refund outcome uncertain", "error", "payments", { orderId, amount, code });
       await updateReservation(db, orderId, token, {
         "refundInFlight.uncertain": true,
         refundError,
@@ -175,6 +177,7 @@ export async function POST(request: Request) {
 
     // Flitt answered, and the answer was no: nothing moved, try again freely.
     console.error(`[payments] refund of ${amount} on ${orderId} refused: ${code} ${message}`);
+    reportMessage("refund refused by Flitt", "warning", "payments", { orderId, amount, code });
     await updateReservation(db, orderId, token, {
       refundInFlight: FieldValue.delete(),
       refundError,
@@ -210,6 +213,7 @@ export async function POST(request: Request) {
     console.error(
       `[payments] 🚨 refund of ${amount} on ${orderId} APPROVED by Flitt (reverse ${reverseId}) but not recorded: ${(e as Error).message}. refundInFlight left in place.`,
     );
+    reportError(e, "payments", { what: "refund_not_recorded", orderId, amount, reverseId });
     await updateReservation(db, orderId, token, {
       "refundInFlight.uncertain": true,
     }).catch(() => {});

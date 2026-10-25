@@ -5,6 +5,7 @@ import {
   verifyFlittSignature,
   type FlittOrder,
 } from "@/lib/server/flitt";
+import { reportError, reportMessage } from "@/lib/server/report";
 import { settleFlittReport } from "@/lib/server/settlePayment";
 
 export const runtime = "nodejs";
@@ -43,6 +44,10 @@ export async function POST(request: Request) {
     console.warn(
       `[payments] callback with a bad signature for ${String(report.order_id ?? "?")}`,
     );
+    // A wrong FLITT_SECRET_KEY looks exactly like this, on every payment.
+    reportMessage("callback with a bad signature", "warning", "payments", {
+      orderId: String(report.order_id ?? ""),
+    });
     return NextResponse.json({ error: "bad_signature" }, { status: 403 });
   }
 
@@ -67,6 +72,7 @@ export async function POST(request: Request) {
     console.error(
       `[payments] callback for ${String(report.order_id)} failed: ${(e as Error).message}`,
     );
+    reportError(e, "payments", { what: "callback_failed", orderId: String(report.order_id ?? "") });
     return NextResponse.json({ error: "settle_failed" }, { status: 500 });
   }
 }

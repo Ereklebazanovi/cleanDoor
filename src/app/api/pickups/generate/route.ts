@@ -1,4 +1,7 @@
 import { NextResponse } from "next/server";
+import * as Sentry from "@sentry/nextjs";
+import { DAILY_PICKUPS_MONITOR } from "@/lib/sentryOptions";
+import { reportError } from "@/lib/server/report";
 import { timingSafeEqual } from "node:crypto";
 import type { Firestore } from "firebase-admin/firestore";
 import { daysLeft, isPaidUp, isVisitDue } from "@/lib/billing";
@@ -491,6 +494,7 @@ async function handle(request: Request) {
   try {
     admin = getAdmin();
   } catch (e) {
+    reportError(e, "pickups", { what: "server_misconfigured" });
     return NextResponse.json(
       { error: "server_misconfigured", detail: (e as Error).message },
       { status: 500 },
@@ -500,10 +504,19 @@ async function handle(request: Request) {
   const auth = await authorize(request, admin);
   if ("error" in auth) return auth.error;
 
+  // ⏰ Only the SCHEDULED run is a check-in. The courier's safety net and the
+  // admin's call build the same day, but on no schedule: counted as
+  // check-ins they would hide a missed 08:00 run behind a courier who
+  // happened to open /staff at 09:30.
+  const run = () => runDaily(admin, new Date());
   try {
-    const result = await runDaily(admin, new Date());
+    const result =
+      auth.via === "cron"
+        ? await Sentry.withMonitor(DAILY_PICKUPS_MONITOR.slug, run, DAILY_PICKUPS_MONITOR.config)
+        : await run();
     return NextResponse.json({ ...result, via: auth.via });
   } catch (e) {
+    reportError(e, "pickups", { what: "run_failed", via: auth.via });
     return NextResponse.json(
       { error: "run_failed", detail: (e as Error).message },
       { status: 500 },

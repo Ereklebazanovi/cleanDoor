@@ -15,6 +15,7 @@ import {
   paymentUrls,
   pickReusableOrder,
 } from "@/lib/server/paymentLedger";
+import { reportMessage } from "@/lib/server/report";
 import type { Payment } from "@/types";
 
 // firebase-admin and node:crypto need the Node.js runtime (not Edge).
@@ -72,6 +73,7 @@ export async function POST(request: Request) {
   if (!cfg.ok) {
     if (cfg.reason !== "unset") {
       console.error(`[payments] card payments refused: ${cfg.reason}`);
+      reportMessage("card payments refused by configuration", "error", "payments", { reason: cfg.reason });
     }
     return NextResponse.json({ error: "payments_unavailable" }, { status: 503 });
   }
@@ -177,6 +179,10 @@ export async function POST(request: Request) {
     console.error(
       `[payments] Flitt refused ${orderId}: ${opened.error.code} ${opened.error.message}`,
     );
+    reportMessage("Flitt refused to open a payment page", "error", "payments", {
+      orderId,
+      code: opened.error.code,
+    });
     await ref
       .update({ state: "failed_to_open", error: opened.error })
       .catch(() => {});

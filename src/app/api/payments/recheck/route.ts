@@ -9,6 +9,7 @@ import {
   updateReservation,
   type InFlightVerdict,
 } from "@/lib/server/refunds";
+import { reportError, reportMessage } from "@/lib/server/report";
 import { kept, settleFlittReport } from "@/lib/server/settlePayment";
 import type { Payment, User } from "@/types";
 
@@ -124,6 +125,12 @@ export async function POST(request: Request) {
         console.error(
           `[payments] 🚨 refund of ${pending.amount} on ${body.orderId} cannot be reconciled: Flitt reports ${reported} reversed, we recorded ${record.refundedAmount ?? 0}. Reservation left for a person.`,
         );
+        reportMessage("refund in flight cannot be reconciled", "error", "payments", {
+          orderId: body.orderId,
+          inFlight: pending.amount,
+          reported,
+          recorded: record.refundedAmount ?? 0,
+        });
       }
     }
 
@@ -133,6 +140,7 @@ export async function POST(request: Request) {
       inFlight,
     });
   } catch (e) {
+    reportError(e, "payments", { what: "recheck_failed", orderId: body.orderId });
     return NextResponse.json(
       { error: "settle_failed", detail: (e as Error).message },
       { status: 500 },

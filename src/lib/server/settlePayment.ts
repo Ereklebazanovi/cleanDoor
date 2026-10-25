@@ -35,6 +35,7 @@ import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import { applyPayment, serviceStartsOn } from "@/lib/billing";
 import type { FlittOrder } from "@/lib/server/flitt";
 import { notifyUser } from "@/lib/server/notify";
+import { reportMessage } from "@/lib/server/report";
 import { isOrderId, PAYMENTS_COLLECTION } from "@/lib/server/paymentLedger";
 import { buildEvent, type EventInput } from "@/lib/sms/events";
 import type { Payment, Subscription } from "@/types";
@@ -347,8 +348,14 @@ export async function settleFlittReport(
   const { decision } = outcome;
   if (decision.kind === "unknown_order") {
     console.warn(`[payments] signed report for unknown order ${orderId}`);
+    reportMessage("signed report for an unknown order", "warning", "payments", { orderId, via });
   } else if (decision.kind === "mismatch") {
     console.error(`[payments] ${orderId}: report disagrees on ${decision.field}, nothing granted`);
+    reportMessage("payment report disagrees with the ledger", "error", "payments", {
+      orderId,
+      field: decision.field,
+      via,
+    });
   } else if (decision.kind === "reversed") {
     console.warn(`[payments] ${orderId}: money reversed, subscription left for a person`);
   }
