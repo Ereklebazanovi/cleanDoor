@@ -1,5 +1,6 @@
 /**
- * Clean Door — accounts: the password-reset email and its rate limit.
+ * Clean Door — accounts: the password-reset email and its rate limit, and
+ * what deleting a client's account deletes, anonymises and keeps.
  *
  * ✉️ Everything about a reset that can be decided without a network: whether
  * another email may go to an address, how the address becomes a document id,
@@ -25,6 +26,10 @@ import {
   PASSWORD_RESET_SUBJECT,
   renderPasswordResetEmail,
 } from "@/lib/email/passwordResetEmail.ts";
+import {
+  accountDeletionPlan,
+  decideAccountDeletion,
+} from "@/lib/server/accountDeletion.ts";
 
 describe("the reset rate limit", () => {
   // 16:00 in Tbilisi on the 25th.
@@ -176,5 +181,75 @@ describe("sending through Resend (mocked)", () => {
     const result = await sendWithResend("re_key", MSG);
     assert.equal(result.ok, false);
     assert.match(result.reason, /^network/);
+  });
+});
+
+describe("🗑 deleting a client's account: who may be deleted", () => {
+  const CLIENT = { role: "user", email: "Nino@Example.ge" };
+
+  test("a client, when the admin typed their address", () => {
+    assert.deepEqual(decideAccountDeletion(CLIENT, "nino@example.ge"), { ok: true });
+    assert.deepEqual(decideAccountDeletion(CLIENT, "  NINO@example.GE "), { ok: true });
+  });
+
+  test("never staff", () => {
+    for (const role of ["admin", "courier"]) {
+      assert.deepEqual(decideAccountDeletion({ ...CLIENT, role }, "nino@example.ge"), {
+        ok: false,
+        reason: "not_a_client",
+      });
+    }
+  });
+
+  test("not on a wrong, empty or missing address, nor an account that is not there", () => {
+    for (const typed of ["nina@example.ge", "", "   ", null, undefined, 42]) {
+      assert.deepEqual(decideAccountDeletion(CLIENT, typed), { ok: false, reason: "email_mismatch" }, String(typed));
+    }
+    assert.deepEqual(decideAccountDeletion({ role: "user" }, ""), { ok: false, reason: "email_mismatch" });
+    assert.deepEqual(decideAccountDeletion(null, "nino@example.ge"), { ok: false, reason: "no_such_user" });
+  });
+});
+
+describe("🗑 deleting a client's account: the plan", () => {
+  const UID = "u_nino";
+  const plan = accountDeletionPlan(UID, "Nino@Example.ge");
+  const deleted = new Set([
+    ...plan.deleteByOwner.map((s) => s.collection),
+    ...plan.deleteDocs.map((p) => p.split("/")[0]),
+    ...plan.deleteSubcollections,
+  ]);
+  const anonymised = new Set(plan.anonymise.map((s) => s.collection));
+
+  test("the person goes: profile, login, subscription and credits, notices, requests", () => {
+    assert.equal(plan.authUid, UID);
+    assert.ok(plan.deleteDocs.includes(`users/${UID}`));
+    assert.ok(plan.deleteDocs.includes(`subscriptions/${UID}`));
+    assert.deepEqual(plan.deleteSubcollections, [`subscriptions/${UID}/credits`]);
+    for (const c of ["notifications", "bagRequests", "problemReports", "leads"]) {
+      assert.ok(deleted.has(c), c);
+    }
+    // The reset-email counter, keyed on a hash of the (lowercased) address.
+    assert.ok(plan.deleteDocs.includes(`passwordResets/${resetKey("nino@example.ge")}`));
+  });
+
+  test("the record stays, nobody's: visits and the SMS log are anonymised, not deleted", () => {
+    assert.deepEqual(plan.anonymise, [
+      { collection: "pickups", field: "userId", set: { userId: "deleted", addressSnapshot: "-" } },
+      { collection: "sms", field: "userId", set: { to: "-", providerMessage: "-" } },
+    ]);
+    assert.ok(!deleted.has("pickups") && !deleted.has("sms"));
+  });
+
+  test("payments are kept exactly as they are: accounting", () => {
+    assert.deepEqual(plan.keep, ["payments"]);
+    assert.ok(!deleted.has("payments") && !anonymised.has("payments"));
+  });
+
+  test("nothing is both deleted and anonymised", () => {
+    for (const c of anonymised) assert.ok(!deleted.has(c), c);
+  });
+
+  test("the profile goes last, so a run cut short can be pressed again", () => {
+    assert.equal(plan.deleteDocs.at(-1), `users/${UID}`);
   });
 });

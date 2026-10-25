@@ -7,7 +7,7 @@ import {
   doc,
   updateDoc,
 } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { auth, db } from "@/lib/firebase";
 import type { User, UserRole } from "@/types";
 
 export type UserWithId = User & { uid: string };
@@ -108,4 +108,26 @@ export function updateMyProfile(
   data: { name: string; phone: string; address: string },
 ): Promise<void> {
   return updateDoc(doc(db, "users", uid), data);
+}
+
+/**
+ * 🗑 Admin: delete a client's account through `/api/users/delete`. The
+ * typed email travels with it and is checked on the server against the
+ * client's own. What is deleted, anonymised and kept is decided there.
+ */
+export async function deleteClientAccount(uid: string, confirmEmail: string): Promise<void> {
+  const user = auth.currentUser;
+  if (!user) throw new Error("არ ხართ ავტორიზებული.");
+  const res = await fetch("/api/users/delete", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${await user.getIdToken()}`,
+    },
+    body: JSON.stringify({ uid, confirmEmail }),
+  });
+  if (!res.ok) {
+    const data = (await res.json().catch(() => ({}))) as { error?: string; detail?: string };
+    throw new Error(data.detail ?? data.error ?? "delete_failed");
+  }
 }

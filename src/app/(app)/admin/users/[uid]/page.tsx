@@ -14,6 +14,7 @@ import {
 import { AuthGate } from "@/components/AuthGate";
 import { BrandLoader } from "@/components/app-shell/BrandLoader";
 import {
+  deleteClientAccount,
   ROLE_LABEL,
   subscribeUser,
   updateUserBuilding,
@@ -33,6 +34,7 @@ import {
   CREDIT_MAX_DAYS,
   CYCLE_DAYS,
   daysLeft,
+  resumedPaidUntil,
   effectiveStatus,
   formatPaidUntil,
   isCreditDays,
@@ -58,6 +60,7 @@ import {
 import type { Subscription, SubscriptionStatus } from "@/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Section } from "@/components/app-shell/Section";
 import { CardPayments } from "@/components/admin/CardPayments";
 import {
@@ -133,6 +136,9 @@ function UserDetail() {
   const [creditInput, setCreditInput] = useState("1");
   const [creditReason, setCreditReason] = useState<CreditReason>("missed_visit");
   const [crediting, setCrediting] = useState(false);
+  /** 🗑 The email typed into the delete dialog, and the request in flight. */
+  const [deleteEmail, setDeleteEmail] = useState("");
+  const [deleting, setDeleting] = useState(false);
   const [linking, setLinking] = useState(false);
 
   useEffect(() => {
@@ -284,6 +290,22 @@ function UserDetail() {
       toast.error(e instanceof Error ? e.message : "ვერ შესრულდა.");
     } finally {
       setCrediting(false);
+    }
+  }
+
+  /**
+   * 🗑 Delete the account (see `/api/users/delete`). Back to the list after:
+   * this page is about somebody who no longer exists.
+   */
+  async function onDeleteAccount() {
+    if (!uid) return;
+    setDeleting(true);
+    try {
+      await deleteClientAccount(uid, deleteEmail);
+      router.replace("/admin/users");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "ვერ შესრულდა.");
+      setDeleting(false);
     }
   }
 
@@ -780,6 +802,78 @@ function UserDetail() {
           )}
         </div>
       </Section>
+
+      {/* 🗑 Last on the page and the only red button on it. Clients only:
+          staff accounts are not removed from a client's page, and the server
+          refuses them too. The confirm stays off until the admin has typed
+          the address shown above, which is the proof they know WHICH account
+          is about to go. */}
+      {user.role === "user" && (
+        <div className="mt-10 border-t pt-6">
+          <AlertDialog
+            onOpenChange={(open) => {
+              if (open) setDeleteEmail("");
+            }}
+          >
+            <AlertDialogTrigger
+              render={
+                <Button variant="destructive" className="h-11" disabled={deleting}>
+                  {deleting ? "…" : "ანგარიშის წაშლა"}
+                </Button>
+              }
+            />
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>ანგარიშის წაშლა</AlertDialogTitle>
+                <AlertDialogDescription>
+                  წაიშლება კლიენტის პროფილი, ლოგინი, შეტყობინებები და მოთხოვნები.
+                  ვიზიტების ისტორია და გადახდები ანონიმურად შეინახება
+                  ბუღალტერიისთვის. ამის დაბრუნება შეუძლებელია.
+                  {/* Days still paid for, pause credit included: the money
+                      for them stays where it is unless somebody refunds it
+                      first, from the card payments above. */}
+                  {(() => {
+                    if (!sub || sub.status === "canceled") return null;
+                    const owed =
+                      sub.status === "paused"
+                        ? daysLeft({ ...sub, paidUntil: resumedPaidUntil(sub) })
+                        : daysLeft(sub);
+                    return owed !== null && owed > 0 ? (
+                      <strong className="mt-2 block font-medium">
+                        კლიენტს გადახდილი აქვს კიდევ {owed} დღე. თანხა ავტომატურად არ დაბრუნდება.
+                      </strong>
+                    ) : null;
+                  })()}
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <div className="grid gap-1.5">
+                <Label htmlFor="delete-email">ელფოსტა</Label>
+                <Input
+                  id="delete-email"
+                  type="email"
+                  autoComplete="off"
+                  placeholder={user.email}
+                  value={deleteEmail}
+                  onChange={(e) => setDeleteEmail(e.target.value)}
+                />
+              </div>
+              <AlertDialogFooter>
+                <AlertDialogCancel>გაუქმება</AlertDialogCancel>
+                <AlertDialogAction
+                  variant="destructive"
+                  disabled={
+                    !user.email ||
+                    deleteEmail.trim().toLowerCase() !== user.email.trim().toLowerCase()
+                  }
+                  onClick={onDeleteAccount}
+                >
+                  წაშლა
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        </div>
+      )}
     </div>
   );
 }
