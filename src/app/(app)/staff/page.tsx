@@ -880,17 +880,43 @@ function Staff() {
                         ? bagByUser.get(p.userId) ?? null
                         : null;
                       const bagButton = bagRequestId && (
-                        <Button
-                          variant="outline"
-                          className="mt-2 h-12 w-full gap-2 border-amber-500/50 text-base text-amber-800 hover:bg-amber-500/10 dark:text-amber-300"
-                          disabled={bagBusyId === bagRequestId || isReadOnly}
-                          onClick={() => onHandOverBags(bagRequestId)}
-                        >
-                          <Package className="size-4" />
-                          {bagBusyId === bagRequestId
-                            ? "…"
-                            : "პაკეტები ჩავაბარე"}
-                        </Button>
+                        <AlertDialog>
+                          <AlertDialogTrigger
+                            render={
+                              <Button
+                                variant="outline"
+                                className="mt-2 h-12 w-full gap-2 border-amber-500/50 text-base text-amber-800 hover:bg-amber-500/10 dark:text-amber-300"
+                                disabled={
+                                  bagBusyId === bagRequestId || isReadOnly
+                                }
+                              >
+                                <Package className="size-4" />
+                                {bagBusyId === bagRequestId
+                                  ? "…"
+                                  : "პაკეტები ჩავაბარე"}
+                              </Button>
+                            }
+                          />
+                          <AlertDialogContent>
+                            <AlertDialogHeader>
+                              <AlertDialogTitle>
+                                პაკეტების გადაცემა
+                              </AlertDialogTitle>
+                              <AlertDialogDescription>
+                                მოვნიშნოთ, რომ პაკეტები გადაეცა? კლიენტს SMS
+                                მიუვა.
+                              </AlertDialogDescription>
+                            </AlertDialogHeader>
+                            <AlertDialogFooter>
+                              <AlertDialogCancel>გაუქმება</AlertDialogCancel>
+                              <AlertDialogAction
+                                onClick={() => onHandOverBags(bagRequestId)}
+                              >
+                                დადასტურება
+                              </AlertDialogAction>
+                            </AlertDialogFooter>
+                          </AlertDialogContent>
+                        </AlertDialog>
                       );
 
                       /* A settled visit is a receipt: the flat and the time it
