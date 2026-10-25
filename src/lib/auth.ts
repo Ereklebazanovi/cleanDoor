@@ -6,9 +6,11 @@
  * and admins are provisioned out of band).
  */
 import {
+  confirmPasswordReset,
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
   sendPasswordResetEmail,
+  verifyPasswordResetCode,
   type User as FirebaseUser,
   type UserCredential,
 } from "firebase/auth";
@@ -120,6 +122,55 @@ export function login(
  */
 export function resetPassword(email: string): Promise<void> {
   return sendPasswordResetEmail(auth, email.trim().toLowerCase());
+}
+
+/**
+ * ✉️ Ask for a reset link through `/api/auth/password-reset`: our email, in
+ * Georgian, from cleandoor.ge, leading to our /reset-password page.
+ *
+ *   "sent"           the server's answer for every real address. Whether an
+ *                    account exists is not something it says, or we show.
+ *   "invalid_email"  not an address at all.
+ *   "fallback"       this deployment cannot send (no Resend key, or the
+ *                    server failed). The caller then uses `resetPassword`
+ *                    above, Firebase's own email, so resetting never breaks.
+ *
+ * Throws only when the request itself did not get through (no signal), which
+ * the page reports as such rather than pretending a link is on its way.
+ */
+export async function requestPasswordReset(
+  email: string,
+): Promise<"sent" | "invalid_email" | "fallback"> {
+  const res = await fetch("/api/auth/password-reset", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email: email.trim().toLowerCase() }),
+  });
+  if (res.ok) return "sent";
+  if (res.status === 400) return "invalid_email";
+  return "fallback";
+}
+
+/**
+ * /reset-password: is this one-time code still good? Resolves to the account's
+ * email; rejects with Firebase's `auth/expired-action-code` or
+ * `auth/invalid-action-code` when it is spent or too old.
+ */
+export function checkResetCode(oobCode: string): Promise<string> {
+  return verifyPasswordResetCode(auth, oobCode);
+}
+
+/** /reset-password: spend the code on a new password. Firebase enforces its rules. */
+export function setNewPassword(oobCode: string, password: string): Promise<void> {
+  return confirmPasswordReset(auth, oobCode, password);
+}
+
+/** A reset code Firebase will not take: expired, already used, or never real. */
+export function isDeadResetCode(error: unknown): boolean {
+  return (
+    error instanceof FirebaseError &&
+    (error.code === "auth/expired-action-code" || error.code === "auth/invalid-action-code")
+  );
 }
 
 /** Map common Firebase auth error codes to Georgian user-facing messages. */

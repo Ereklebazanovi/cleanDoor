@@ -1175,6 +1175,32 @@ describe("sms log and daily cap are closed to everyone", () => {
   });
 });
 
+describe("the password-reset rate limit is closed to everyone", () => {
+  const KEY = "0f".repeat(32);
+
+  test("nobody reads it, not even an admin", async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), "passwordResets", KEY), {
+        lastAt: TODAY,
+        day: "2026-08-02",
+        count: 5,
+      });
+    });
+    for (const who of [anon(), as(ALICE), as(COURIER), as(ADMIN)]) {
+      await assertFails(getDoc(doc(who, "passwordResets", KEY)));
+    }
+    await assertFails(getDocs(collection(as(ADMIN), "passwordResets")));
+  });
+
+  test("nobody resets their own counter", async () => {
+    for (const who of [anon(), as(ALICE), as(ADMIN)]) {
+      await assertFails(
+        setDoc(doc(who, "passwordResets", KEY), { lastAt: TODAY, day: "2026-08-02", count: 0 }),
+      );
+    }
+  });
+});
+
 describe("undeclared paths stay closed", () => {
   test("an admin cannot write to an unknown collection", async () => {
     await assertFails(

@@ -271,6 +271,14 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // passwordResets/{sha256(email)} — the reset-email rate limit (one a
+    // minute, five a day per address). Server-only for the same two reasons
+    // as `smsDaily`: a counter a browser could write is no limit, and one it
+    // could read would say which addresses somebody has been trying.
+    match /passwordResets/{key} {
+      allow read, write: if false;
+    }
+
     // pickups/{autoId}
     match /pickups/{pickupId} {
       allow read: if isSignedIn()

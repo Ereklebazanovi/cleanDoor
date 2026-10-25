@@ -34,6 +34,7 @@
     "test:events": "node --import ./tests/register-alias.mjs --test tests/events.test.mjs",
     "test:settings": "node --import ./tests/register-alias.mjs --test tests/settings.test.mjs",
     "test:routing": "node --import ./tests/register-alias.mjs --test tests/routing.test.mjs",
+    "test:accounts": "node --import ./tests/register-alias.mjs --test tests/accounts.test.mjs",
     "sms:log": "node scripts/sms-log.mjs"
   },
   "dependencies": {

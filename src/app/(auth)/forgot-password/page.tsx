@@ -3,8 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { FirebaseError } from "firebase/app";
-import { ArrowLeft, MailCheck } from "lucide-react";
-import { resetPassword } from "@/lib/auth";
+import { requestPasswordReset, resetPassword } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -17,6 +16,15 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 
+/**
+ * "Send me a reset link".
+ *
+ * ✉️ Since 2026-10-25 the email is ours (`/api/auth/password-reset`, sent
+ * through Resend, leading to /reset-password). Where this deployment cannot
+ * send, the route says so and this page falls back to Firebase's own email
+ * exactly as it worked before, so a missing key never costs anyone their
+ * account. Laid out like /login, its neighbour: same card, same footer.
+ */
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -28,8 +36,14 @@ export default function ForgotPasswordPage() {
     setError(null);
     setSubmitting(true);
     try {
-      await resetPassword(email);
-      // Success regardless of whether the address exists (enumeration guard).
+      const outcome = await requestPasswordReset(email);
+      if (outcome === "invalid_email") {
+        setError("ელ. ფოსტის ფორმატი არასწორია.");
+        return;
+      }
+      if (outcome === "fallback") await resetPassword(email);
+      // Success regardless of whether the address exists (enumeration guard):
+      // the route answers every real address the same way.
       setSent(true);
     } catch (err) {
       const code = err instanceof FirebaseError ? err.code : null;
@@ -61,19 +75,17 @@ export default function ForgotPasswordPage() {
     return (
       <Card className="w-full max-w-sm">
         <CardHeader>
-          <div className="mb-2 grid size-11 place-items-center rounded-full bg-primary/15">
-            <MailCheck className="size-5 text-foreground" />
-          </div>
           <CardTitle className="font-heading text-2xl tracking-tight">
             შეამოწმეთ ფოსტა
           </CardTitle>
           <CardDescription>
-            თუ ელექტრონული ფოსტა <span className="font-medium text-foreground">{email}</span>
-            რეგისტრირებულია სისტემაში, პაროლის აღდგენის ბმულს რამდენიმე წუთში მიიღებთ. გთხოვთ, შეამოწმოთ &apos;სპამის&apos;
-            საქაღალდეც.
+            თუ ელექტრონული ფოსტა{" "}
+            <span className="font-medium text-foreground">{email}</span>{" "}
+            რეგისტრირებულია სისტემაში, პაროლის აღდგენის ბმულს რამდენიმე წუთში
+            მიიღებთ. გთხოვთ, შეამოწმოთ &apos;სპამის&apos; საქაღალდეც.
           </CardDescription>
         </CardHeader>
-        <CardFooter className="mt-4 flex-col gap-3">
+        <CardFooter className="mt-6 flex-col gap-3">
           {/* `nativeButton={false}` because `render` makes this an <a>. Base UI
               logs an error otherwise: it assumes a native <button> and warns
               that the element loses button semantics for forms and assistive
@@ -91,7 +103,7 @@ export default function ForgotPasswordPage() {
               setSent(false);
               setError(null);
             }}
-            className="text-sm text-muted-foreground underline-offset-4 hover:underline"
+            className="text-sm font-medium text-foreground underline"
           >
             სხვა მისამართის მითითება
           </button>
@@ -129,11 +141,7 @@ export default function ForgotPasswordPage() {
           <Button type="submit" className="w-full" disabled={submitting}>
             {submitting ? "იგზავნება…" : "ბმულის გაგზავნა"}
           </Button>
-          <Link
-            href="/login"
-            className="flex items-center gap-1.5 text-sm text-muted-foreground underline-offset-4 hover:underline"
-          >
-            <ArrowLeft className="size-3.5" />
+          <Link href="/login" className="text-sm font-medium text-foreground underline">
             შესვლაზე დაბრუნება
           </Link>
         </CardFooter>
