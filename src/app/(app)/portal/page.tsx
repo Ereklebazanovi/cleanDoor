@@ -821,14 +821,36 @@ function Portal() {
                 </div>
               ) : (
                 (subStatus === "active" || subStatus === "paused") && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => act("cancel")}
-                    className="justify-self-start text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-                  >
-                    გამოწერის გაუქმება
-                  </button>
+                  <AlertDialog>
+                    <AlertDialogTrigger
+                      render={
+                        <button
+                          type="button"
+                          disabled={busy}
+                          className="justify-self-start text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                        >
+                          გამოწერის გაუქმება
+                        </button>
+                      }
+                    />
+                    <AlertDialogContent>
+                      <AlertDialogHeader>
+                        <AlertDialogTitle>გამოწერის გაუქმება</AlertDialogTitle>
+                        <AlertDialogDescription>
+                          გამოწერა აღარ განახლდება. ვიზიტები{" "}
+                          {sub.paidUntil &&
+                            formatPaidUntil(sub.paidUntil, "until")}{" "}
+                          ჩვეულებრივ გაგრძელდება. გადახდილი თანხა არ ბრუნდება.
+                        </AlertDialogDescription>
+                      </AlertDialogHeader>
+                      <AlertDialogFooter>
+                        <AlertDialogCancel>უკან</AlertDialogCancel>
+                        <AlertDialogAction onClick={() => act("cancel")}>
+                          გაუქმება
+                        </AlertDialogAction>
+                      </AlertDialogFooter>
+                    </AlertDialogContent>
+                  </AlertDialog>
                 )
               )}
             </>
