@@ -232,26 +232,23 @@ function Portal() {
     [pickups, todayPickup],
   );
 
-  // Last 7 days as a glanceable ribbon (UTC day keys, same as the generator).
+  // Last 7 days as a glanceable ribbon (Tbilisi day keys).
   const week = useMemo(() => {
     const byDay = new Map<string, PickupWithId["status"]>();
     for (const p of pickups) byDay.set(p.date.slice(0, 10), p.status);
     return Array.from({ length: 7 }, (_, i) => {
-      const d = new Date();
-      d.setUTCDate(d.getUTCDate() - (6 - i));
-      const key = d.toISOString().slice(0, 10);
+      const key = tbilisiDayKey(new Date(), -(6 - i));
       return {
         key,
-        // UTC, because the cell's key is a UTC day. Reading the local weekday
-        // for a UTC-keyed date labels the wrong column near midnight.
-        label: formatGeorgianWeekday(d, { short: true, utc: true }),
+        // UTC, because `key` is a YYYY-MM-DD string parsed at UTC midnight.
+        label: formatGeorgianWeekday(key, { short: true, utc: true }),
         status: byDay.get(key) ?? null,
       };
     });
   }, [pickups]);
 
   const monthDone = useMemo(() => {
-    const monthKey = new Date().toISOString().slice(0, 7);
+    const monthKey = tbilisiDayKey(new Date()).slice(0, 7);
     return pickups.filter(
       (p) => p.status === "done" && p.date.startsWith(monthKey),
     ).length;

@@ -15,6 +15,7 @@ import {
   formatGeorgianDayWeekday,
   formatGeorgianMonthYear,
   formatTbilisiTime,
+  tbilisiDayKey,
 } from "@/lib/date";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ReportProblem } from "@/components/portal/ReportProblem";
@@ -72,7 +73,7 @@ function FullHistory() {
   // The story this page tells: how many evenings we've handled. Only positive,
   // intuitive tallies — no self-graded "reliability" score.
   const stats = useMemo(() => {
-    const monthKey = new Date().toISOString().slice(0, 7);
+    const monthKey = tbilisiDayKey(new Date()).slice(0, 7);
     let total = 0;
     let thisMonth = 0;
     let lastDoneISO: string | undefined;
