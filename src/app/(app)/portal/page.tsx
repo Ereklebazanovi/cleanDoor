@@ -708,7 +708,13 @@ function Portal() {
                     this row states the date, and they cannot disagree. */}
                 <span className="text-sm text-muted-foreground">ვადა</span>
                 <span className="text-sm font-medium tabular-nums">
-                  {sub.paidUntil ? formatPaidUntil(sub.paidUntil) : "-"}
+                  {sub.paidUntil
+                    ? formatPaidUntil(
+                        subStatus === "paused"
+                          ? (resumedPaidUntil(sub) ?? sub.paidUntil)
+                          : sub.paidUntil,
+                      )
+                    : "-"}
                   {subStatus === "active" && left !== null && left > 0 && (
                     <span className="ml-2 font-normal text-muted-foreground">
                       {left} დღე
