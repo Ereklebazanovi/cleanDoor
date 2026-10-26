@@ -82,7 +82,7 @@ export default function ForgotPasswordPage() {
             თუ ელექტრონული ფოსტა{" "}
             <span className="font-medium text-foreground">{email}</span>{" "}
             რეგისტრირებულია სისტემაში, პაროლის აღდგენის ბმულს რამდენიმე წუთში
-            მიიღებთ. გთხოვთ, შეამოწმოთ &apos;სპამის&apos; საქაღალდეც.
+            მიიღებთ. გთხოვთ, შეამოწმოთ „სპამის“ საქაღალდეც.
           </CardDescription>
         </CardHeader>
         <CardFooter className="mt-6 flex-col gap-3">
@@ -95,7 +95,7 @@ export default function ForgotPasswordPage() {
             nativeButton={false}
             render={<Link href="/login" />}
           >
-            დაბრუნება შესვლაზე
+            შესვლაზე დაბრუნება
           </Button>
           <button
             type="button"
