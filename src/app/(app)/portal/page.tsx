@@ -837,10 +837,16 @@ function Portal() {
                       <AlertDialogHeader>
                         <AlertDialogTitle>გამოწერის გაუქმება</AlertDialogTitle>
                         <AlertDialogDescription>
-                          გამოწერა აღარ განახლდება. ვიზიტები{" "}
-                          {sub.paidUntil &&
-                            formatPaidUntil(sub.paidUntil, "until")}{" "}
-                          ჩვეულებრივ გაგრძელდება. გადახდილი თანხა არ ბრუნდება.
+                          {subStatus === "paused" ? (
+                            "გამოწერა აღარ განახლდება. სერვისის გაგრძელების შემდეგ ვიზიტები ვადის ბოლომდე ჩვეულებრივ შესრულდება. გადახდილი თანხა არ ბრუნდება."
+                          ) : (
+                            <>
+                              გამოწერა აღარ განახლდება. ვიზიტები{" "}
+                              {sub.paidUntil &&
+                                formatPaidUntil(sub.paidUntil, "until")}{" "}
+                              ჩვეულებრივ გაგრძელდება. გადახდილი თანხა არ ბრუნდება.
+                            </>
+                          )}
                         </AlertDialogDescription>
                       </AlertDialogHeader>
                       <AlertDialogFooter>
