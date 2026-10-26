@@ -223,7 +223,7 @@ function Portal() {
   const loadingBuilding = !!profile?.buildingId && building === undefined;
 
   const todayPickup = useMemo(() => {
-    const { startISO, endISO } = todayBoundsUTC();
+    const { startISO, endISO = "" } = todayBoundsUTC();
     return pickups.find((p) => p.date >= startISO && p.date < endISO) ?? null;
   }, [pickups]);
 
@@ -278,7 +278,7 @@ function Portal() {
         buildingId: profile.buildingId ?? "",
         addressSnapshot: profile.address ?? "",
       });
-      toast.success("მოთხოვნა მიღებულია. პაკეტებს უახლოეს ვიზიტზე მოგიტანთ.");
+      toast.success("მოთხოვნა მიღებულია. ასისტენტი უახლოეს ვიზიტზე მოგიტანთ.");
     } catch {
       toast.error("ვერ გაიგზავნა. სცადეთ თავიდან.");
     } finally {
@@ -514,7 +514,7 @@ function Portal() {
             </p>
             {todayPickup.note && (
               <p className="mt-1 text-sm text-muted-foreground">
-                კურიერის შენიშვნა: „{todayPickup.note}“
+                ასისტენტის შენიშვნა: „{todayPickup.note}“
               </p>
             )}
             <p className="mt-3 rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">
@@ -534,7 +534,7 @@ function Portal() {
               დღევანდელი ვიზიტი
             </p>
             <p className="mt-3 font-heading text-2xl tracking-tight">
-              მოათავსეთ ნარჩენები კართან
+              დატოვეთ პაკეტი კართან
             </p>
             <p className="mt-2 text-sm text-muted-foreground">
               ასისტენტი მალე მოგემსახურებათ. ვიზიტის დასრულებისთანავე,
@@ -757,7 +757,7 @@ function Portal() {
                       <AlertDialogHeader>
                         <AlertDialogTitle>პაკეტების მოთხოვნა</AlertDialogTitle>
                         <AlertDialogDescription>
-                          მოვითხოვოთ ახალი პაკეტები? კურიერი უახლოეს ვიზიტზე
+                          მოვითხოვოთ ახალი პაკეტები? ასისტენტი უახლოეს ვიზიტზე
                           მოგიტანთ.
                         </AlertDialogDescription>
                       </AlertDialogHeader>

@@ -246,7 +246,7 @@ function FullHistory() {
                         </p>
                         {p.status === "failed" && p.note && (
                           <p className="mt-0.5 text-xs text-muted-foreground">
-                            კურიერის შენიშვნა: „{p.note}“
+                            ასისტენტის შენიშვნა: „{p.note}“
                           </p>
                         )}
                         {p.status === "failed" && (
