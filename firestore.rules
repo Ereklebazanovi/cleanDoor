@@ -58,7 +58,11 @@ service cloud.firestore {
 
     // users/{uid}
     match /users/{uid} {
-      allow read: if isSignedIn() && (request.auth.uid == uid || isCourier() || isAdmin());
+      // 🔒 Own profile, or an admin. Couriers could read every client's name,
+      // phone and email until 2026-10-26, and no screen of theirs ever did:
+      // /staff takes the flat from each visit's `addressSnapshot`. A courier is
+      // an outside contractor with a login; the client list stays with admins.
+      allow read: if isSignedIn() && (request.auth.uid == uid || isAdmin());
       // A user may create only their own doc, as role 'user', linked to a building.
       allow create: if isSignedIn()
                     && request.auth.uid == uid

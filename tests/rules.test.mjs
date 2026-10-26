@@ -480,10 +480,15 @@ describe("isolation: one client cannot see another", () => {
     await assertSucceeds(getDoc(doc(as(ADMIN), "users", BOB)));
   });
 
-  test("a courier can read every client profile (current design)", async () => {
-    // Not a bug, but a decision worth revisiting: a courier needs today's
-    // route, not the name, phone and address of every client in the city.
-    await assertSucceeds(getDoc(doc(as(COURIER), "users", BOB)));
+  test("a courier cannot read a client's profile", async () => {
+    // A courier needs today's route, not the name, phone and email of every
+    // client in the city. /staff reads the flat from the visit instead.
+    await assertFails(getDoc(doc(as(COURIER), "users", BOB)));
+    await assertFails(getDocs(collection(as(COURIER), "users")));
+  });
+
+  test("a courier still reads their own profile (AuthContext)", async () => {
+    await assertSucceeds(getDoc(doc(as(COURIER), "users", COURIER)));
   });
 
   test("a signed-in user with no profile document is refused", async () => {
