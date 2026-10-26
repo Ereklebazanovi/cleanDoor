@@ -16,7 +16,7 @@ export const PAY_COPY = {
   /** Every later one: month ending, ended, paused, or closed. */
   renew: `თვის განახლება: ${MONTHLY_PRICE_GEL} ₾`,
   /** Either button on Flitt's test merchant, where no money moves. */
-  sandbox: `ტესტური გადახდა (${MONTHLY_PRICE_GEL} ₾)`,
+  sandbox: `სატესტო გადახდა (${MONTHLY_PRICE_GEL} ₾)`,
   /** The button was pressed while card payments are switched off. */
   unavailable: "ბარათით გადახდა დროებით მიუწვდომელია.",
   /** Flitt would not open a payment page, or the request did not get through. */

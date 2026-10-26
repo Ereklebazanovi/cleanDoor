@@ -504,7 +504,7 @@ function Portal() {
           /* ვერ შესრულდა: პრობლემა + გეგმა, არა განგაში */
           <div className="border-l-4 border-l-red-500 bg-card p-7">
             <p className="flex items-center gap-2 text-sm font-medium text-red-600 dark:text-red-400">
-              <XCircle className="size-4" />
+              <XCircle className="size-4 text-brass-ink" />
               დღეს ვიზიტი ვერ შესრულდა
             </p>
             <p className="mt-3 text-base font-semibold">
@@ -878,7 +878,7 @@ function Portal() {
                     which production is not (see `@/lib/payments`), and only where
                     the real card flow is off: with Flitt's sandbox keys present
                     the button above already rehearses the real thing, and two
-                    "ტესტური გადახდა" buttons would be a guess for the tester.
+                    "სატესტო გადახდა" buttons would be a guess for the tester.
 
                     Labelled as a rehearsal in the button itself and not only in a
                     comment. A fake payment that looks like a real one is how a
@@ -890,7 +890,7 @@ function Portal() {
                     disabled={busy}
                     onClick={() => act("subscribe")}
                   >
-                    {busy ? "…" : `ტესტური გადახდა (${MONTHLY_PRICE_GEL} ₾)`}
+                    {busy ? "…" : `სატესტო გადახდა (${MONTHLY_PRICE_GEL} ₾)`}
                   </Button>
                 )}
               </div>
