@@ -1,21 +1,25 @@
+import * as React from "react";
 import { cn } from "@/lib/utils";
 
+interface SectionProps {
+  /** Small uppercase/medium heading at the top of the section. */
+  title?: React.ReactNode;
+  /** Optional muted subtitle right below or beside the title. */
+  description?: React.ReactNode;
+  /** Right-aligned slot in the header (button, badge, link, filter…). */
+  action?: React.ReactNode;
+  className?: string;
+  children: React.ReactNode;
+}
+
 /**
- * A block of the app, separated by a rule and by space instead of by a box.
+ * Quiet section divider for app screens.
  *
- * The marketing pages settled this argument already: a page of bordered,
- * shadowed cards reads as boxes stacked down a screen, and the fix was a rule
- * above a block rather than a frame around it. The signed-in screens never got
- * the same pass, so `/portal` alone was six nested cards.
- *
- * The heading is plate lettering: Georgian mtavruli, small and letterspaced.
- * That is the one job that face has, and a section label is exactly it. It is
- * never a display size here (a big mtavruli headline is what made an earlier
- * draft look templated).
- *
- * ⚠️ This is not "no containers anywhere". A single strong container still
- * earns its place when a block IS the subject, like the portal's status card.
- * What it replaces is the default of wrapping everything.
+ * Replaces stacked `<Card>` boxes when a screen has multiple groups that do
+ * not each need their own border + shadow (e.g. `/portal`, `/account`,
+ * `/admin/settings`). A top rule + generous breathing room separates content
+ * without "card-inside-card" noise, so the one real hero card on the page
+ * keeps its weight.
  */
 export function Section({
   title,
@@ -23,38 +27,28 @@ export function Section({
   action,
   className,
   children,
-}: {
-  title: string;
-  description?: string;
-  /** Optional control aligned with the heading (a link, a small button). */
-  action?: React.ReactNode;
-  className?: string;
-  children: React.ReactNode;
-}) {
+}: SectionProps) {
   return (
-    <section className={cn("mt-8", className)}>
-      <div className="flex items-baseline justify-between gap-3 border-t pt-3">
-        {/* 🔤 Plain and readable since 2026-09-05.
-
-            This was `font-plate` at 11px with 0.18em of letter-spacing:
-            BPG Nino Mtavruli, the engraved-plate face, in Georgian
-            majuscule. On the landing page that is the brand. Here it was
-            the heading of every section of every screen in all three
-            roles, set smaller than the body text it introduced and spaced
-            far enough apart to have to be spelled out.
-
-            An internal tool is opened tired, on a phone, to get something
-            done. It should be dull and legible, and the brand stays where
-            somebody is deciding whether to buy. */}
-        <h2 className="text-sm font-semibold text-foreground">
-          {title}
-        </h2>
-        {action}
-      </div>
-      {description && (
-        <p className="mt-2 text-sm text-muted-foreground">{description}</p>
+    <section
+      className={cn(
+        "mt-8 border-t pt-6",
+        className,
       )}
-      <div className="mt-4">{children}</div>
+    >
+      {(title || description || action) && (
+        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+          <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+            {title && (
+              <h2 className="text-base font-semibold text-foreground">{title}</h2>
+            )}
+            {description && (
+              <p className="text-xs text-muted-foreground">{description}</p>
+            )}
+          </div>
+          {action && <div className="shrink-0">{action}</div>}
+        </div>
+      )}
+      {children}
     </section>
   );
 }
