@@ -9,7 +9,7 @@ export default function AdminUsersPage() {
     <AuthGate allow={["admin"]}>
       <div className="p-4 md:p-8">
         <PageHeading
-          title="კლიენტები"
+          title="აბონენტები"
           description="სია დალაგებულია პრიორიტეტით: ჯერ ისინი, ვისაც ვადა გაუვიდა. პერსონალი იმართება პარამეტრებიდან."
         />
         <UsersManager />
