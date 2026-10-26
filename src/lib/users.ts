@@ -8,7 +8,7 @@ import {
   updateDoc,
 } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
-import type { User, UserRole } from "@/types";
+import type { EntryAccess, User, UserRole } from "@/types";
 
 export type UserWithId = User & { uid: string };
 
@@ -108,6 +108,15 @@ export function updateMyProfile(
   data: { name: string; phone: string; address: string },
 ): Promise<void> {
   return updateDoc(doc(db, "users", uid), data);
+}
+
+/**
+ * 🔑 Save how the assistant gets into the entrance: the client for themselves
+ * on /account, or an admin for anyone. Firestore rules hold both to the shape
+ * in `@/lib/access`; build the value with `accessFromDraft`.
+ */
+export function updateUserAccess(uid: string, access: EntryAccess): Promise<void> {
+  return updateDoc(doc(db, "users", uid), { access });
 }
 
 /**

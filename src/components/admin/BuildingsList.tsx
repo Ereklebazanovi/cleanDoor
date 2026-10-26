@@ -15,6 +15,7 @@ import {
   type BuildingWithId,
 } from "@/lib/buildings";
 import { subscribeUsers, type UserWithId } from "@/lib/users";
+import type { EntryMethod } from "@/types";
 import {
   DISTRICT_LABEL,
   NO_DISTRICT_LABEL,
@@ -119,8 +120,16 @@ export function BuildingsList() {
           (u) => u.role === "user" && u.buildingId === b.id,
         );
         const active = residents.filter((u) => settled.has(u.uid)).length;
+        /**
+         * 🔑 How the courier gets in, counted over the people who live here.
+         * Read before opening a building: a chip-only entrance needs a chip
+         * found first, and "unknown" is a phone call to make.
+         */
+        const entry = { code: 0, chip: 0, guard: 0, open: 0, unknown: 0 };
+        for (const u of residents) entry[u.access?.method ?? "unknown"]++;
         return {
           building: b,
+          entry,
           live: isBuildingLive(b),
           waiting: residents.length - active,
           active,
@@ -228,7 +237,7 @@ export function BuildingsList() {
 
   return (
     <div className="grid gap-2">
-      {ordered.map(({ building, live, waiting, active, residents }) => (
+      {ordered.map(({ building, live, waiting, active, residents, entry }) => (
         <div
           key={building.id}
           className="flex flex-col gap-3 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between"
@@ -251,6 +260,7 @@ export function BuildingsList() {
                 <>ჯერ დახურულია · {waiting} მოლოდინში</>
               )}
             </p>
+            {residents > 0 && <EntrySummary entry={entry} />}
           </div>
 
           {/* Three controls (courier, open or close, delete), so it wraps
@@ -405,5 +415,43 @@ export function BuildingsList() {
         </div>
       ))}
     </div>
+  );
+}
+
+/**
+ * "შესვლა: კოდი 5 · ჩიპი 1 · უცნობი 2". Only the kinds that occur, the two
+ * that need someone to act (chip, unknown) in amber.
+ */
+function EntrySummary({
+  entry,
+}: {
+  entry: Record<EntryMethod | "unknown", number>;
+}) {
+  const parts = (
+    [
+      ["code", "კოდი"],
+      ["chip", "ჩიპი"],
+      ["guard", "დაცვა"],
+      ["open", "ღია"],
+      ["unknown", "უცნობი"],
+    ] as const
+  ).filter(([key]) => entry[key] > 0);
+  return (
+    <p className="mt-0.5 text-xs text-muted-foreground">
+      შესვლა:{" "}
+      {parts.map(([key, label], i) => (
+        <span
+          key={key}
+          className={
+            key === "chip" || key === "unknown"
+              ? "font-medium text-amber-700 dark:text-amber-300"
+              : undefined
+          }
+        >
+          {i > 0 && " · "}
+          {label} {entry[key]}
+        </span>
+      ))}
+    </p>
   );
 }

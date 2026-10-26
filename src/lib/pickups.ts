@@ -12,6 +12,7 @@ import {
 } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
 import { FAIL_REASON_LABEL } from "@/lib/pickupReasons";
+import type { CourierAccess } from "@/lib/access";
 import type { DayOutlook, Pickup, PickupFailReason } from "@/types";
 
 export type PickupWithId = Pickup & { id: string };
@@ -269,6 +270,62 @@ export async function fetchTomorrowOutlook(): Promise<DayOutlook | null> {
     return res.ok ? ((await res.json()) as DayOutlook) : null;
   } catch {
     return null;
+  }
+}
+
+/** Entrance info for one day's route, keyed by visit id; see `/api/staff/access`. */
+export type DayAccess = Record<string, CourierAccess | null>;
+
+const ACCESS_CACHE = "cd.access.";
+
+/**
+ * 🔑 The day's entrance codes, for the courier's screen.
+ *
+ * 📶 Kept on the phone for that day only. A courier asks for them at 10:00 in
+ * the street and needs them in a stairwell with no signal, so a failed fetch
+ * falls back to the last good answer for the SAME day. Any other day's copy
+ * is deleted on the way, so the phone never holds yesterday's codes.
+ *
+ * `null` when there is neither: the screen then shows no access line at all
+ * rather than a wrong "no information".
+ */
+export async function fetchDayAccess(dayKey: string): Promise<DayAccess | null> {
+  try {
+    const user = auth.currentUser;
+    if (!user) return readCachedAccess(dayKey);
+    const res = await fetch(`/api/staff/access?day=${dayKey}`, {
+      headers: { Authorization: `Bearer ${await user.getIdToken()}` },
+      cache: "no-store",
+    });
+    if (!res.ok) return readCachedAccess(dayKey);
+    const { access } = (await res.json()) as { access: DayAccess };
+    writeCachedAccess(dayKey, access);
+    return access;
+  } catch {
+    return readCachedAccess(dayKey);
+  }
+}
+
+function readCachedAccess(dayKey: string): DayAccess | null {
+  try {
+    const raw = localStorage.getItem(ACCESS_CACHE + dayKey);
+    return raw ? (JSON.parse(raw) as DayAccess) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedAccess(dayKey: string, access: DayAccess): void {
+  try {
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const key = localStorage.key(i);
+      if (key?.startsWith(ACCESS_CACHE) && key !== ACCESS_CACHE + dayKey) {
+        localStorage.removeItem(key);
+      }
+    }
+    localStorage.setItem(ACCESS_CACHE + dayKey, JSON.stringify(access));
+  } catch {
+    // Private mode or a full disk: the live answer is already on screen.
   }
 }
 

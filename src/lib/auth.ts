@@ -18,7 +18,7 @@ import { doc, setDoc } from "firebase/firestore";
 import { FirebaseError } from "firebase/app";
 import { auth, db } from "@/lib/firebase";
 import { createBuildingRequestLead } from "@/lib/leads";
-import type { User } from "@/types";
+import type { EntryAccess, User } from "@/types";
 
 export interface RegisterInput {
   email: string;
@@ -29,6 +29,8 @@ export interface RegisterInput {
   buildingId: string;
   /** Unit detail (flat, entrance, floor). */
   address: string;
+  /** How the assistant gets into the entrance; required by the form. */
+  access: EntryAccess;
   /**
    * Set instead of `buildingId` when the building is missing from the list:
    * the building/street exactly as the user typed it.
@@ -52,6 +54,7 @@ export async function registerWithProfile(input: RegisterInput): Promise<void> {
     email: input.email.trim().toLowerCase(),
     buildingId: input.buildingId,
     address: input.address,
+    access: input.access,
   };
 
   await setDoc(doc(db, "users", cred.user.uid), profile);

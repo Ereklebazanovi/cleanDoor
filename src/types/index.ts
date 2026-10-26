@@ -140,6 +140,26 @@ export interface User {
   buildingId: string;
   /** Unit-level detail within the building (flat, entrance, floor). */
   address: string;
+  /**
+   * 🔑 How the assistant gets into the entrance. Required at registration
+   * since 2026-10-26; older profiles lack it and the portal asks for it.
+   * Read by the client, admins, and `/api/staff/access` for the day's route,
+   * never by a courier directly. See `@/lib/access`.
+   */
+  access?: EntryAccess;
+}
+
+/** How an entrance opens: a keypad code, a chip only, a guard, or not locked. */
+export type EntryMethod = "code" | "chip" | "guard" | "open";
+
+export interface EntryAccess {
+  method: EntryMethod;
+  /** As the client typed it. Only when `method` is "code". */
+  code?: string;
+  /** Anything else on the way in: a gate code, a lift that needs a chip. */
+  note?: string;
+  /** ISO. When the client (or an admin) last saved it. */
+  updatedAt: string;
 }
 
 /**

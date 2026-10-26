@@ -56,6 +56,18 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // 🔑 `users/{uid}.access`, how the assistant gets into the entrance (see
+    // src/lib/access.ts). Checked here as well as in the form, because a
+    // profile is writable by its owner straight through the REST API.
+    function accessValid(a) {
+      return a is map
+             && a.keys().hasOnly(['method', 'code', 'note', 'updatedAt'])
+             && a.method in ['code', 'chip', 'guard', 'open']
+             && (!('code' in a) || (a.code is string && a.code.size() <= 40))
+             && (!('note' in a) || (a.note is string && a.note.size() <= 200))
+             && a.updatedAt is string;
+    }
+
     // users/{uid}
     match /users/{uid} {
       // 🔒 Own profile, or an admin. Couriers could read every client's name,
@@ -67,7 +79,9 @@ service cloud.firestore {
       allow create: if isSignedIn()
                     && request.auth.uid == uid
                     && request.resource.data.buildingId is string
-                    && request.resource.data.role == 'user';
+                    && request.resource.data.role == 'user'
+                    && (!('access' in request.resource.data)
+                        || accessValid(request.resource.data.access));
       // Users may edit their own name, phone and flat. Admins may edit anyone.
       //
       // 🚨 An ALLOW-list of fields, not "anything but the role". The old rule
@@ -79,13 +93,17 @@ service cloud.firestore {
       // card themselves that is a door into service for a building no courier
       // walks to. Found by the Codex review of 2026-10-22 (F-04).
       //
-      // These three are the whole of `updateMyProfile` in src/lib/users.ts;
-      // `buildingId`, `email` and `role` belong to an admin.
-      allow update: if isAdmin()
-                    || (isSignedIn()
-                        && request.auth.uid == uid
-                        && request.resource.data.diff(resource.data).affectedKeys()
-                             .hasOnly(['name', 'phone', 'address']));
+      // These four are the whole of `updateMyProfile` and `updateMyAccess` in
+      // src/lib/users.ts; `buildingId`, `email` and `role` belong to an admin.
+      // An admin's edit of `access` is held to the same shape: the courier's
+      // screen reads it.
+      allow update: if (isAdmin()
+                        || (isSignedIn()
+                            && request.auth.uid == uid
+                            && request.resource.data.diff(resource.data).affectedKeys()
+                                 .hasOnly(['name', 'phone', 'address', 'access'])))
+                    && (!('access' in request.resource.data)
+                        || accessValid(request.resource.data.access));
       allow delete: if isAdmin();
     }
 

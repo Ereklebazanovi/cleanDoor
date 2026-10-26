@@ -10,8 +10,12 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  DoorOpen,
+  KeyRound,
   Navigation,
+  Nfc,
   Package,
+  ShieldCheck,
   XCircle,
 } from "lucide-react";
 import { AuthGate } from "@/components/AuthGate";
@@ -21,12 +25,15 @@ import {
   subscribeDayPickups,
   ensureTodayPickups,
   fetchTomorrowOutlook,
+  fetchDayAccess,
   markPickupDone,
   markPickupFailed,
   reopenPickup,
   FAIL_REASON_LABEL,
+  type DayAccess,
   type PickupWithId,
 } from "@/lib/pickups";
+import { ACCESS_COPY, type CourierAccess } from "@/lib/access";
 import { subscribeBuildings, type BuildingWithId } from "@/lib/buildings";
 import {
   fulfilBagRequest,
@@ -249,6 +256,39 @@ function Staff() {
     );
     return () => unsubscribe();
   }, [day]);
+
+  /**
+   * 🔑 How to get into each entrance on this day's route, keyed by visit.
+   *
+   * From `/api/staff/access` because a courier may not read client profiles,
+   * and kept with the day it belongs to so a stale answer is never shown
+   * against another day. Asked again when the visits change (the 08:00 run
+   * or the safety net adding today) and when the courier comes back to the
+   * app, in case a client corrected a code meanwhile.
+   */
+  const dayKey = day.toISOString().slice(0, 10);
+  const [accessSeen, setAccessSeen] = useState<{ day: string; data: DayAccess | null } | null>(null);
+  const visitCount = pickups.length;
+  useEffect(() => {
+    let active = true;
+    const load = () => {
+      if (document.visibilityState !== "visible") return;
+      void fetchDayAccess(dayKey).then((data) => {
+        if (active) setAccessSeen({ day: dayKey, data });
+      });
+    };
+    load();
+    document.addEventListener("visibilitychange", load);
+    return () => {
+      active = false;
+      document.removeEventListener("visibilitychange", load);
+    };
+  }, [dayKey, visitCount]);
+  /** `undefined` until known; `null` when the client has not said. */
+  const accessFor = (pickupId: string): CourierAccess | null | undefined =>
+    accessSeen?.day === dayKey && accessSeen.data
+      ? (accessSeen.data[pickupId] ?? null)
+      : undefined;
 
   // Group by building, then walk them district by district and up the street.
   //
@@ -975,6 +1015,8 @@ function Staff() {
                             )}
                           </div>
 
+                          <AccessLine access={accessFor(p.id)} />
+
                           {p.status === "failed" && (
                             <p className="mt-1 text-xs text-muted-foreground">
                               {p.failReason
@@ -1167,6 +1209,53 @@ function Staff() {
  * the row is a record and there is nothing to press. For an admin it is drawn
  * but turned off, for the reason the read-only note at the top gives.
  */
+/**
+ * 🔑 The way in, under the flat number: read on the pavement, outside the
+ * door. The code itself in the numeral face and large, because it is typed
+ * off this screen onto a keypad; a chip-only entrance is amber, since without
+ * a chip the visit cannot happen and the courier should know before the stairs.
+ */
+function AccessLine({ access }: { access: CourierAccess | null | undefined }) {
+  if (access === undefined) return null;
+  if (access === null) {
+    return (
+      <p className="mt-1 text-xs text-muted-foreground italic">
+        {ACCESS_COPY.courier.missing}
+      </p>
+    );
+  }
+  const Icon =
+    access.method === "code"
+      ? KeyRound
+      : access.method === "chip"
+        ? Nfc
+        : access.method === "guard"
+          ? ShieldCheck
+          : DoorOpen;
+  return (
+    <div className="mt-1.5">
+      <p
+        className={
+          access.method === "chip"
+            ? "flex items-center gap-2 text-sm font-medium text-amber-800 dark:text-amber-300"
+            : "flex items-center gap-2 text-sm text-muted-foreground"
+        }
+      >
+        <Icon className="size-4 shrink-0" />
+        {ACCESS_COPY.courier[access.method]}
+        {access.method === "code" && access.code && (
+          <span className="font-num text-xl font-bold tracking-wider text-foreground tabular-nums">
+            {access.code}
+          </span>
+        )}
+      </p>
+      {access.note && (
+        <p className="mt-0.5 pl-6 text-xs text-muted-foreground">{access.note}</p>
+      )}
+    </div>
+  );
+}
+
 function ReopenVisit({
   busy,
   disabled,

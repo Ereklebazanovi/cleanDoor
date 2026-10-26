@@ -451,6 +451,65 @@ describe("roles: a client cannot promote itself", () => {
 // 3. Tenant isolation — can a client read a neighbour's data?
 // ─────────────────────────────────────────────────────────────────────────────
 
+describe("access: how the assistant gets into the entrance", () => {
+  const CODE = {
+    method: "code",
+    code: "2580",
+    note: "ჭიშკარი 147#",
+    updatedAt: "2026-10-26T10:00:00.000Z",
+  };
+
+  test("registration may carry it (registerWithProfile)", async () => {
+    await assertSucceeds(
+      setDoc(doc(as(GHOST), "users", GHOST), { ...userDoc("user"), access: CODE }),
+    );
+  });
+
+  test("registration with a malformed one is refused", async () => {
+    await assertFails(
+      setDoc(doc(as(GHOST), "users", GHOST), {
+        ...userDoc("user"),
+        access: { ...CODE, method: "ladder" },
+      }),
+    );
+  });
+
+  test("a client saves their own (updateUserAccess)", async () => {
+    await assertSucceeds(updateDoc(doc(as(ALICE), "users", ALICE), { access: CODE }));
+    await assertSucceeds(
+      updateDoc(doc(as(ALICE), "users", ALICE), {
+        access: { method: "chip", updatedAt: CODE.updatedAt },
+      }),
+    );
+  });
+
+  test("a client cannot set a neighbour's", async () => {
+    await assertFails(updateDoc(doc(as(ALICE), "users", BOB), { access: CODE }));
+  });
+
+  test("the shape is enforced: method, lengths, no extra keys, a timestamp", async () => {
+    const ref = doc(as(ALICE), "users", ALICE);
+    await assertFails(updateDoc(ref, { access: { ...CODE, method: "window" } }));
+    await assertFails(updateDoc(ref, { access: { ...CODE, code: "1".repeat(41) } }));
+    await assertFails(updateDoc(ref, { access: { ...CODE, note: "ა".repeat(201) } }));
+    await assertFails(updateDoc(ref, { access: { ...CODE, buildingId: "b_live" } }));
+    await assertFails(updateDoc(ref, { access: { method: "code", code: "2580" } }));
+    await assertFails(updateDoc(ref, { access: "2580" }));
+  });
+
+  test("an admin fills it in for a client, held to the same shape", async () => {
+    await assertSucceeds(updateDoc(doc(as(ADMIN), "users", BOB), { access: CODE }));
+    await assertFails(
+      updateDoc(doc(as(ADMIN), "users", BOB), { access: { ...CODE, method: "x" } }),
+    );
+  });
+
+  test("a courier can neither read nor write it", async () => {
+    await assertFails(updateDoc(doc(as(COURIER), "users", BOB), { access: CODE }));
+    await assertFails(getDoc(doc(as(COURIER), "users", BOB)));
+  });
+});
+
 describe("isolation: one client cannot see another", () => {
   test("a user reads their own profile", async () => {
     await assertSucceeds(getDoc(doc(as(ALICE), "users", ALICE)));

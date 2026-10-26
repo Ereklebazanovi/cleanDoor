@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { ACCESS_COPY } from "@/lib/access";
 import { toast } from "sonner";
 import {
   ArrowRight,
@@ -9,6 +10,7 @@ import {
   CheckCircle2,
   Clock,
   Hourglass,
+  KeyRound,
   MessageCircle,
   Moon,
   PackageOpen,
@@ -673,6 +675,24 @@ function Portal() {
           asking about something that already works. It shows once and never
           returns after it is closed (see InstallPrompt). */}
       {hasCompletedVisit && <InstallPrompt />}
+
+      {/* 🔑 A profile saved before the entrance question existed. Above the
+          subscription, because without it the visits it pays for may never
+          get past the front door. Gone the moment it is answered. */}
+      {profile?.role === "user" && !profile.access && (
+        <div className="mt-4 flex items-center gap-3 rounded-xl border border-amber-300 bg-amber-500/5 px-4 py-3">
+          <KeyRound className="size-5 shrink-0 text-amber-700 dark:text-amber-300" />
+          <p className="min-w-0 flex-1 text-sm">{ACCESS_COPY.nudge}</p>
+          <Button
+            size="sm"
+            variant="outline"
+            nativeButton={false}
+            render={<Link href="/account#access" />}
+          >
+            {ACCESS_COPY.nudgeAction}
+          </Button>
+        </div>
+      )}
 
       {/* ── გამოწერა ── */}
       <Section title="გამოწერა">

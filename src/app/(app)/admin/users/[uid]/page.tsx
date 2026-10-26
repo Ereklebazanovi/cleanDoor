@@ -13,6 +13,8 @@ import {
 } from "lucide-react";
 import { AuthGate } from "@/components/AuthGate";
 import { BrandLoader } from "@/components/app-shell/BrandLoader";
+import { AccessEditor } from "@/components/AccessEditor";
+import { ACCESS_COPY } from "@/lib/access";
 import {
   deleteClientAccount,
   ROLE_LABEL,
@@ -412,6 +414,15 @@ function UserDetail() {
                   .
                 </span>
               </p>
+            )}
+            {/* 🔑 Under the address it belongs with. An admin can fill it in
+                during a phone call for a client who registered before it
+                was asked, and correct a code the courier found wrong. */}
+            {user.role === "user" && (
+              <div className="mt-5 border-t pt-4">
+                <p className="mb-3 text-sm font-medium">{ACCESS_COPY.title}</p>
+                <AccessEditor uid={uid} access={user.access} idPrefix="admin-access" />
+              </div>
             )}
           </div>
         </Section>

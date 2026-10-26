@@ -9,6 +9,12 @@ import { getBuildings, isBuildingLive, type BuildingWithId } from "@/lib/buildin
 import { parsePhone } from "@/lib/phone";
 import { PhoneField } from "@/components/PhoneField";
 import { PasswordField } from "@/components/PasswordField";
+import { AccessFields } from "@/components/AccessFields";
+import {
+  accessFromDraft,
+  EMPTY_ACCESS_DRAFT,
+  type AccessDraft,
+} from "@/lib/access";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -68,6 +74,13 @@ export default function RegisterPage() {
    */
   const [requestedBuilding, setRequestedBuilding] = useState("");
   const [address, setAddress] = useState("");
+  /**
+   * 🔑 How the assistant gets into the entrance. Required since 2026-10-26:
+   * nearly every building here has a keypad or a chip, and a door that does
+   * not open is a visit that cannot happen. Asked now, while the client is
+   * filling in their address, rather than discovered on the first morning.
+   */
+  const [access, setAccess] = useState<AccessDraft>(EMPTY_ACCESS_DRAFT);
   const [email, setEmail] = useState("");
   /**
    * The same address, typed a second time.
@@ -182,6 +195,14 @@ export default function RegisterPage() {
       return;
     }
 
+    // `AccessFields` is already showing the reason; this brings it into view.
+    const entry = accessFromDraft(access);
+    if (!entry) {
+      if (access.method === "code") document.getElementById("access-code")?.focus();
+      else document.getElementById("access")?.scrollIntoView({ block: "center" });
+      return;
+    }
+
     setSubmitting(true);
     try {
       await registerWithProfile({
@@ -193,6 +214,7 @@ export default function RegisterPage() {
         // creates the real record and links this account to it.
         buildingId: requesting ? "" : buildingId,
         address,
+        access: entry,
         requestedBuilding: requesting ? requestedBuilding : undefined,
       });
       // New accounts are always plain users → straight to the portal.
@@ -291,6 +313,9 @@ export default function RegisterPage() {
               value={address}
               onChange={(e) => setAddress(e.target.value)}
             />
+          </div>
+          <div id="access">
+            <AccessFields value={access} onChange={setAccess} showError={attempted} />
           </div>
           <div className="grid gap-2">
             <Label htmlFor="email">ელ. ფოსტა</Label>

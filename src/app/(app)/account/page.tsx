@@ -14,6 +14,8 @@ import {
 } from "lucide-react";
 import { AuthGate } from "@/components/AuthGate";
 import { PhoneField } from "@/components/PhoneField";
+import { AccessEditor } from "@/components/AccessEditor";
+import { ACCESS_COPY } from "@/lib/access";
 import { PageHeading } from "@/components/app-shell/PageHeading";
 import { useAuth } from "@/context/AuthContext";
 import { getBuilding, type BuildingWithId } from "@/lib/buildings";
@@ -289,6 +291,18 @@ function Account() {
           )}
         </div>
       </Section>
+
+      {/* 🔑 Its own section, not a field in the form above: it is the one
+          thing a courier needs from this page, and a profile saved before it
+          existed opens straight into the question. `#access` is where the
+          portal's reminder links. */}
+      {isUser && profile && firebaseUser && (
+        <div id="access" className="scroll-mt-20">
+          <Section title={ACCESS_COPY.title}>
+            <AccessEditor uid={firebaseUser.uid} access={profile.access} />
+          </Section>
+        </div>
+      )}
 
       {/* ── გამოწერა (მხოლოდ აბონენტს) ── */}
       {isUser && (

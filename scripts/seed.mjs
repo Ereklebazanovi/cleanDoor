@@ -192,6 +192,27 @@ async function deleteSeeded(col) {
 // ── data builders ────────────────────────────────────────────────────────────
 let userSeq = 0;
 
+/**
+ * 🔑 How the courier gets in (`users/{uid}.access`, see src/lib/access.ts),
+ * mixed the way a real street is: mostly keypads, some chip-only doors, the
+ * odd guard or open door, and one in ten never answered, so the courier's
+ * card, the portal reminder and the admin's per-building count all have
+ * something to show.
+ */
+function seedAccess() {
+  const roll = Math.random();
+  const updatedAt = new Date().toISOString();
+  if (roll < 0.1) return undefined;
+  if (roll < 0.65) {
+    const access = { method: "code", code: String(rand(1000, 9999)), updatedAt };
+    if (Math.random() < 0.25) access.note = `ჭიშკარი ${rand(100, 999)}#`;
+    return access;
+  }
+  if (roll < 0.82) return { method: "chip", updatedAt };
+  if (roll < 0.93) return { method: "guard", note: "დაცვა პირველ სართულზე", updatedAt };
+  return { method: "open", updatedAt };
+}
+
 function newUser(buildingId, buildingAddress) {
   const uid = db.collection("users").doc().id;
   return {
@@ -208,8 +229,13 @@ function newUser(buildingId, buildingAddress) {
     email: `seed_user${++userSeq}@example.com`,
     buildingId,
     address: `${buildingAddress.split(",")[0]}, სად. ${rand(1, 4)}, ბ. ${rand(1, 90)}`,
+    ...withAccess(seedAccess()),
     _seed: true,
   };
+}
+
+function withAccess(access) {
+  return access ? { access } : {};
 }
 
 /**
@@ -421,6 +447,7 @@ async function main() {
       buildingId: homeBuildingId, address: `${homeBuilding.address}, სად. 2, ბ. 15`,
       today: "done",
       sub: { status: "active", daysLeft: 18, months: 4 },
+      access: { method: "code", code: "2580", note: "ჭიშკარი 147#" },
       note: "ჯანსაღი აქტიური, 4 თვე ისტორია",
     },
     {
@@ -428,6 +455,7 @@ async function main() {
       buildingId: homeBuildingId, address: `${homeBuilding.address}, სად. 1, ბ. 42`,
       today: "pending",
       sub: { status: "active", daysLeft: 2, months: 3 },
+      access: { method: "chip" },
       note: "ვადა 2 დღეში იწურება → შეხსენების UI",
     },
     {
@@ -449,6 +477,7 @@ async function main() {
       buildingId: homeBuildingId, address: `${homeBuilding.address}, სად. 4, ბ. 3`,
       today: "none", stopDaysAgo: 6,
       sub: { status: "paused", daysLeft: 11, pausedDaysAgo: 6, months: 5 },
+      access: { method: "guard" },
       note: "6 დღეა პაუზაზე → resume პაუზის დღეებს დაუმატებს",
     },
     {
@@ -479,6 +508,8 @@ async function main() {
     const uid = await ensureAccount(c.email, "password123", {
       role: "user", name: c.name, phone: c.phone,
       buildingId: c.buildingId, address: c.address,
+      // new@, waitlist@, pending@ and user3@ have none: the portal reminder.
+      ...withAccess(c.access && { ...c.access, updatedAt: new Date().toISOString() }),
     });
     const user = { uid, buildingId: c.buildingId, address: c.address };
     named.push({ ...c, uid });
