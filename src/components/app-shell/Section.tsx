@@ -32,7 +32,7 @@ export function Section({
   children: React.ReactNode;
 }) {
   return (
-    <section className={cn("mt-8", className)}>
+    <section className={cn("mt-10", className)}>
       <div className="flex items-baseline justify-between gap-3 border-t pt-3">
         {/* 🔤 Plain and readable since 2026-09-05.
 
@@ -45,8 +45,11 @@ export function Section({
 
             An internal tool is opened tired, on a phone, to get something
             done. It should be dull and legible, and the brand stays where
-            somebody is deciding whether to buy. */}
-        <h2 className="text-sm font-semibold text-foreground">
+            somebody is deciding whether to buy.
+
+            text-base since 2026-10-26: at text-sm it was the same size as
+            the body under it, so a section did not read as one. */}
+        <h2 className="text-base font-semibold text-foreground">
           {title}
         </h2>
         {action}
