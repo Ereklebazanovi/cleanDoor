@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -13,6 +13,7 @@ import {
   LayoutDashboard,
   ListChecks,
   LogOut,
+  MoreHorizontal,
   Settings,
   UserRound,
   Users,
@@ -22,6 +23,12 @@ import { useAuth } from "@/context/AuthContext";
 import { Wordmark } from "@/components/Wordmark";
 import { BrandLoader } from "@/components/app-shell/BrandLoader";
 import { NotificationsBell } from "@/components/app-shell/NotificationsBell";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { ROLE_LABEL } from "@/lib/users";
 import type { UserRole } from "@/types";
 import { cn } from "@/lib/utils";
@@ -67,6 +74,16 @@ const NAV: Record<UserRole, NavItem[]> = {
   courier: [],
 };
 
+/**
+ * 📱 The admin's phone bar: these four, and "მეტი" for the rest.
+ *
+ * Seven cells did not fit a phone: Georgian labels are single long words, so
+ * they shrank, wrapped mid-word, or both. These four are what an admin opens
+ * on the move; buildings, requests and settings are desk work and sit one tap
+ * further, in a dialog. The sidebar on a wider screen still lists all seven.
+ */
+const ADMIN_PHONE_BAR = ["/admin", "/admin/money", "/admin/users", "/staff"];
+
 function initials(name: string) {
   return name.trim().slice(0, 2).toUpperCase() || "•";
 }
@@ -75,6 +92,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { firebaseUser, profile, loading, signOut } = useAuth();
   const pathname = usePathname();
   const router = useRouter();
+  const [moreOpen, setMoreOpen] = useState(false);
 
   useEffect(() => {
     if (!loading && !firebaseUser) router.replace("/login");
@@ -105,12 +123,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
    * 2026-09-06, one day after it was added.
    */
   const items = profile ? NAV[profile.role] : [];
+  const isAdmin = profile?.role === "admin";
+  const barItems = isAdmin
+    ? items.filter((item) => ADMIN_PHONE_BAR.includes(item.href))
+    : items;
+  const moreItems = isAdmin
+    ? items.filter((item) => !ADMIN_PHONE_BAR.includes(item.href))
+    : [];
+  const moreActive = moreItems.some((item) => item.href === pathname);
 
   /**
    * Admin carries seven destinations, user three, courier none. Seven equal
    * cells on a 375px phone give each label ~53px, which is narrower than
    * "სიმჭიდროვე" at the normal size, so the labels used to run into each
-   * other.
+   * other. Since 2026-10-26 the admin's phone bar is five cells (see
+   * `ADMIN_PHONE_BAR`) and keeps the compact type.
    *
    * The labels themselves are not negotiable (the founders write the product
    * copy), and a horizontally scrolling tab bar was rejected: it hides
@@ -118,7 +145,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
    * bottom bar exists to prevent. So the bar adapts instead: smaller type, a
    * smaller icon, and room for a label to wrap to a second line.
    */
-  const compact = items.length > 4;
+  const compact = barItems.length + (moreItems.length > 0 ? 1 : 0) > 4;
   const hasNav = items.length > 0;
 
   return (
@@ -204,7 +231,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             compact ? "h-19" : "h-16",
           )}
         >
-          {items.map((item) => {
+          {barItems.map((item) => {
             const active = pathname === item.href;
             return (
               <Link
@@ -234,7 +261,55 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </Link>
             );
           })}
+          {moreItems.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setMoreOpen(true)}
+              className={cn(
+                "relative flex min-w-0 flex-1 flex-col items-center justify-center px-0.5 text-center font-medium leading-tight transition-colors",
+                compact ? "gap-0.5 text-[10px]" : "gap-1 text-xs",
+                moreActive ? "text-foreground" : "text-muted-foreground",
+              )}
+            >
+              {moreActive && (
+                <span className="absolute top-0 h-0.5 w-8 rounded-full bg-primary" />
+              )}
+              <MoreHorizontal className={compact ? "size-4" : "size-5"} />
+              <span className="w-full overflow-hidden wrap-anywhere">მეტი</span>
+            </button>
+          )}
         </nav>
+      )}
+
+      {moreItems.length > 0 && (
+        <Dialog open={moreOpen} onOpenChange={setMoreOpen}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>მეტი</DialogTitle>
+            </DialogHeader>
+            <nav className="grid gap-1">
+              {moreItems.map((item) => {
+                const active = pathname === item.href;
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={() => setMoreOpen(false)}
+                    className={cn(
+                      "flex items-center gap-3 rounded-lg px-3 py-3 text-base font-medium transition-colors",
+                      active
+                        ? "bg-foreground text-background"
+                        : "text-foreground hover:bg-muted",
+                    )}
+                  >
+                    <item.icon className="size-5" />
+                    {item.label}
+                  </Link>
+                );
+              })}
+            </nav>
+          </DialogContent>
+        </Dialog>
       )}
     </div>
   );
