@@ -336,7 +336,7 @@ function Portal() {
         action === "pause"
           ? "სერვისი შეჩერდა. კარგი დასვენება!"
           : action === "resume"
-            ? "სერვისი განახლდა. ხვალ ისევ მოვალთ."
+            ? "სერვისი გაგრძელდა. ხვალ ისევ მოვალთ."
             : action === "renew"
               ? `თვე განახლდა. ვადა: ${updated.paidUntil ? formatPaidUntil(updated.paidUntil) : "-"}.`
               : action === "cancel"
@@ -551,7 +551,7 @@ function Portal() {
               სერვისი დროებით შეჩერებულია
             </p>
             <p className="mt-2 text-sm text-muted-foreground">
-              სერვისის განახლება შეგიძლიათ ნებისმიერ დროს, ერთი ღილაკის დაჭერით.
+              სერვისის გაგრძელება შეგიძლიათ ნებისმიერ დროს, ერთი ღილაკის დაჭერით.
               პაუზის დღეები გამოწერის ვადას დაემატება.
             </p>
           </div>
@@ -777,7 +777,7 @@ function Portal() {
               )}
               {subStatus === "paused" && (
                 <Button disabled={busy} onClick={() => act("resume")}>
-                  {busy ? "…" : "სერვისის განახლება"}
+                  {busy ? "…" : "სერვისის გაგრძელება"}
                 </Button>
               )}
 

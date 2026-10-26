@@ -297,8 +297,7 @@ export function buildEvent(e: EventInput): BuiltEvent {
         key: `rev_${e.uid}_${e.at}`,
       };
 
-    case "refunded": {
-      const text = `თქვენს ბარათზე დაბრუნდა ${formatTetri(e.amountTetri)} ₾. გამოწერის ვადა: ${formatPaidUntil(e.paidUntil)}.`;
+    case "refunded": {\n      const text = `თქვენს ბარათზე დაბრუნდა ${formatTetri(e.amountTetri)} ₾. გამოწერის ვადა: ${formatPaidUntil(e.paidUntil)}.`;
       return {
         code: "rfd",
         type: "subscription",
@@ -335,7 +334,7 @@ export function buildEvent(e: EventInput): BuiltEvent {
         code: "pau",
         type: "subscription",
         inApp:
-          "სერვისი შეჩერდა 🌙 დაბრუნებისას ერთი ღილაკით განაახლებთ, პაუზის დღეები დაგიბრუნდებათ.",
+          "სერვისი შეჩერდა 🌙 დაბრუნებისას ერთი ღილაკით გააგრძელებთ, პაუზის დღეები კი ვადას დაემატება.",
         sms: null,
         key: `pau_${e.uid}_${e.at}`,
       };
@@ -344,7 +343,7 @@ export function buildEvent(e: EventInput): BuiltEvent {
       return {
         code: "res",
         type: "subscription",
-        inApp: `სერვისი განახლდა ✅ ხვალიდან ისევ ყოველდღე მოვალთ. ვადა: ${formatPaidUntil(e.paidUntil)}.`,
+        inApp: `სერვისი გაგრძელდა ✅ ხვალიდან ისევ ყოველდღე მოვალთ. ვადა: ${formatPaidUntil(e.paidUntil)}.`,
         sms: null,
         key: `res_${e.uid}_${e.paidUntil}`,
       };
