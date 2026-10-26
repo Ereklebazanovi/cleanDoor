@@ -1,239 +1,350 @@
 "use client";
 
-import { useEffect } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
 import {
-  Banknote,
   Building2,
-
+  ClipboardList,
   History,
-  House,
+  Home,
   Inbox,
   LayoutDashboard,
-  ListChecks,
-  LogOut,
-  Settings,
+  MoreHorizontal,
+  SlidersHorizontal,
   UserRound,
   Users,
-  type LucideIcon,
+  Wallet,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { Wordmark } from "@/components/Wordmark";
-import { BrandLoader } from "@/components/app-shell/BrandLoader";
 import { NotificationsBell } from "@/components/app-shell/NotificationsBell";
-import { ROLE_LABEL } from "@/lib/users";
-import type { UserRole } from "@/types";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import { subscribeNewLeadCount } from "@/lib/leads";
+import { subscribeOpenBagRequestCount } from "@/lib/bagRequests";
+import { subscribeOpenProblemReportCount } from "@/lib/problemReports";
 import { cn } from "@/lib/utils";
+import type { UserRole } from "@/types";
 
-type NavItem = { href: string; label: string; icon: LucideIcon };
+interface NavItem {
+  href: string;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+  /** Match exact pathname only (defaults to prefix match for nested routes). */
+  exact?: boolean;
+  /** Live badge source (currently only `"leads"` for admin's მოთხოვნები tab). */
+  badge?: "leads";
+}
 
+/**
+ * Navigation items per role.
+ *
+ * Keep each list to ≤5 items so the mobile bottom bar never scrolls or wraps.
+ * Labels are short Georgian nouns that fit under a 20px icon at 11px type.
+ *
+ * Sign-out deliberately lives inside `/account` rather than the header or
+ * tab bar: it is a rare, destructive-adjacent action and should not compete
+ * with primary navigation on a 375px screen.
+ */
 const NAV: Record<UserRole, NavItem[]> = {
-  admin: [
-    { href: "/admin", label: "მთავარი", icon: LayoutDashboard },
-    // Second, not last: recording payments is the most repeated admin act of
-    // the month, and until TBC calls the webhook it is the only way money
-    // enters the system.
-    { href: "/admin/money", label: "გადახდები", icon: Banknote },
-    { href: "/admin/buildings", label: "კორპუსები", icon: Building2 },
-    { href: "/admin/users", label: "აბონენტები", icon: Users },
-    // 📮 "ადრეული წვდომა" until 2026-09-07. The page also holds building
-    // requests from registered clients who cannot be served until an admin
-    // acts, and nobody looks for those under a marketing heading.
-    { href: "/admin/leads", label: "მოთხოვნები", icon: Inbox },
-    // 🚚 The courier's screen, as an ordinary destination. There was no link to
-    // it anywhere in this menu, so an admin who wanted to see the round had to
-    // type the address, and the menu then rearranged itself around them. Both
-    // problems came from the same missing row.
-    { href: "/staff", label: "დღის განრიგი", icon: ListChecks },
-    { href: "/admin/settings", label: "პარამეტრები", icon: Settings },
-  ],
   user: [
-    { href: "/portal", label: "მთავარი", icon: House },
+    { href: "/portal", label: "მთავარი", icon: Home, exact: true },
     { href: "/portal/history", label: "ისტორია", icon: History },
     { href: "/account", label: "ანგარიში", icon: UserRound },
   ],
-  /**
-   * Empty, and deliberately so since 2026-09-07.
-   *
-   * 🚚 A courier has exactly one screen, `/staff`, and the role redirect on
-   * `/dashboard` already sends them straight to it. A sidebar and a bottom
-   * nav bar existed only to offer a SECOND destination, `/account`, whose
-   * whole content was a sign-out button already sitting in the header above.
-   * On a phone in a stairwell that second bar was pure chrome around a single
-   * task: it is gone, and so is the padding reserved for it, so `/staff` now
-   * uses the full height of the screen it was built for.
-   */
-  courier: [],
+  courier: [
+    { href: "/staff", label: "დღის განრიგი", icon: ClipboardList },
+    { href: "/account", label: "ანგარიში", icon: UserRound },
+  ],
+  admin: [
+    { href: "/admin", label: "მთავარი", icon: LayoutDashboard, exact: true },
+    { href: "/admin/money", label: "გადახდები", icon: Wallet },
+    { href: "/admin/users", label: "აბონენტები", icon: Users },
+    { href: "/admin/buildings", label: "კორპუსები", icon: Building2 },
+    { href: "/admin/leads", label: "მოთხოვნები", icon: Inbox, badge: "leads" },
+    { href: "/admin/settings", label: "პარამეტრები", icon: SlidersHorizontal },
+    { href: "/staff", label: "დღის განრიგი", icon: ClipboardList },
+  ],
 };
 
-function initials(name: string) {
-  return name.trim().slice(0, 2).toUpperCase() || "•";
+const ADMIN_MOBILE_MORE_HREFS = new Set([
+  "/admin/buildings",
+  "/admin/leads",
+  "/admin/settings",
+]);
+
+const ROLE_TAG: Partial<Record<UserRole, string>> = {
+  courier: "კურიერი",
+  admin: "ადმინი",
+};
+
+function isActive(pathname: string, item: NavItem): boolean {
+  if (item.exact) return pathname === item.href;
+  return pathname === item.href || pathname.startsWith(`${item.href}/`);
 }
 
-export function AppShell({ children }: { children: React.ReactNode }) {
-  const { firebaseUser, profile, loading, signOut } = useAuth();
-  const pathname = usePathname();
-  const router = useRouter();
-
-  useEffect(() => {
-    if (!loading && !firebaseUser) router.replace("/login");
-  }, [loading, firebaseUser, router]);
-
-  if (loading || !firebaseUser) {
-    return (
-      <div className="grid min-h-dvh place-items-center">
-        <BrandLoader />
-      </div>
-    );
+function initialsOf(name?: string, email?: string): string {
+  const src = (name && name.trim()) || email || "";
+  if (!src) return "•";
+  const parts = src.split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
   }
+  return src.slice(0, 2).toUpperCase();
+}
 
-  /**
-   * The bar follows the ROLE, and nothing else.
-   *
-   * 🚚 It briefly followed the SCREEN as well: an admin standing on `/staff`
-   * was given the courier's menu plus a link back. That was aimed at a real
-   * complaint - the courier screen carrying links to money and settings - but
-   * it treated the symptom. A real courier has always seen the right two
-   * links; the only person who ever saw the wrong menu was an admin testing
-   * without a courier account, and for them the cure was worse: the menu
-   * changed under their thumb, and stepping onto `/account` changed it back,
-   * which reads as being thrown out of the screen you were on.
-   *
-   * `/staff` is a row in the admin menu now (above), so an admin walks in and
-   * out of it like anywhere else, and nothing rearranges itself. Deleted on
-   * 2026-09-06, one day after it was added.
-   */
-  const items = profile ? NAV[profile.role] : [];
+/**
+ * Authenticated application chrome:
+ *   - Top bar with brand wordmark, desktop nav, notifications, and profile chip.
+ *   - Fixed bottom tab bar on mobile (`md:hidden`) for instant thumb navigation.
+ *
+ * Mounts once at the `(app)` route-group layout so route transitions preserve
+ * the shell, the notification listener, and scroll position in the header.
+ */
+export function AppShell({ children }: { children: React.ReactNode }) {
+  const { profile } = useAuth();
+  const pathname = usePathname() ?? "";
+  const role: UserRole = profile?.role ?? "user";
+  const items = NAV[role] ?? NAV.user;
+  const mobileBarItems =
+    role === "admin"
+      ? items.filter((item) => !ADMIN_MOBILE_MORE_HREFS.has(item.href))
+      : items;
+  const mobileMoreItems =
+    role === "admin"
+      ? items.filter((item) => ADMIN_MOBILE_MORE_HREFS.has(item.href))
+      : [];
+  const moreActive = mobileMoreItems.some((item) => isActive(pathname, item));
+  const [moreOpen, setMoreOpen] = useState(false);
 
-  /**
-   * Admin carries seven destinations, user three, courier none. Seven equal
-   * cells on a 375px phone give each label ~53px, which is narrower than
-   * "სიმჭიდროვე" at the normal size, so the labels used to run into each
-   * other.
-   *
-   * The labels themselves are not negotiable (the founders write the product
-   * copy), and a horizontally scrolling tab bar was rejected: it hides
-   * destinations behind a gesture with no affordance, which is the one thing a
-   * bottom bar exists to prevent. So the bar adapts instead: smaller type, a
-   * smaller icon, and room for a label to wrap to a second line.
-   */
-  const compact = items.length > 4;
-  const hasNav = items.length > 0;
+  // Live count of things waiting in "მოთხოვნები" (admin only): new building
+  // leads + open bag requests + open problem reports. Three tiny listeners so
+  // the badge stays truthful whichever queue grows.
+  const isAdmin = profile?.role === "admin";
+  const [leadCount, setLeadCount] = useState(0);
+  const [bagCount, setBagCount] = useState(0);
+  const [problemCount, setProblemCount] = useState(0);
+  useEffect(() => {
+    if (!isAdmin) return;
+    const u1 = subscribeNewLeadCount(setLeadCount);
+    const u2 = subscribeOpenBagRequestCount(setBagCount);
+    const u3 = subscribeOpenProblemReportCount(setProblemCount);
+    return () => {
+      u1();
+      u2();
+      u3();
+    };
+  }, [isAdmin]);
+  const openLeads = isAdmin ? leadCount + bagCount + problemCount : 0;
+
+  const homeHref =
+    role === "admin" ? "/admin" : role === "courier" ? "/staff" : "/portal";
+  const accountActive = pathname === "/account" || pathname.startsWith("/account/");
 
   return (
-    <div className="flex min-h-dvh flex-col">
-      {/* Header */}
-      <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b bg-background/80 px-4 backdrop-blur md:px-6">
-        <Wordmark />
+    <div className="flex min-h-dvh flex-col bg-background">
+      <header className="sticky top-0 z-30 border-b bg-background/85 backdrop-blur">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4 md:px-6">
+          <div className="flex items-center gap-6">
+            <Wordmark href={homeHref} Tag={ ROLE_TAG[role] } />
 
-        <div className="flex items-center gap-3">
-          <NotificationsBell />
-          {profile && (
-            <div className="flex items-center gap-2">
-              <div className="hidden text-right sm:block">
-                <div className="text-sm leading-tight font-medium">
-                  {profile.name}
-                </div>
-                <div className="text-xs leading-tight text-muted-foreground">
-                  {ROLE_LABEL[profile.role]}
-                </div>
-              </div>
-              <span className="grid size-8 place-items-center rounded-full bg-muted text-xs font-semibold">
-                {initials(profile.name)}
-              </span>
-            </div>
-          )}
-          <button
-            onClick={() => signOut()}
-            aria-label="გასვლა"
-            className="grid size-8 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-          >
-            <LogOut className="size-4" />
-          </button>
-        </div>
-      </header>
-
-      <div className="mx-auto flex w-full max-w-6xl flex-1">
-        {/* Desktop sidebar. Absent entirely for a role with no destinations
-            (courier) rather than rendered empty: an empty bordered column is
-            still a sidebar, just an unexplained one. */}
-        {hasNav && (
-          <aside className="hidden w-56 shrink-0 border-r p-3 md:block">
-            <nav className="flex flex-col gap-1">
+            <nav aria-label="მთავარი მენიუ" className="hidden items-center gap-1 md:flex">
               {items.map((item) => {
-                const active = pathname === item.href;
+                const active = isActive(pathname, item);
+                const Icon = item.icon;
+                const count = item.badge === "leads" ? openLeads : 0;
                 return (
                   <Link
                     key={item.href}
                     href={item.href}
+                    aria-current={active ? "page" : undefined}
                     className={cn(
-                      "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                      "inline-flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium transition-colors",
                       active
-                        ? "bg-foreground text-background"
+                        ? "bg-primary/15 text-foreground"
                         : "text-muted-foreground hover:bg-muted hover:text-foreground",
                     )}
                   >
-                    <item.icon className="size-4" />
+                    <Icon className="size-4" />
                     {item.label}
+                    {count > 0 && (
+                      <span
+                        aria-label={`${count} ახალი მოთხოვნა`}
+                        className="ml-0.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-[11px] font-semibold text-primary-foreground tabular-nums"
+                      >
+                        {count}
+                      </span>
+                    )}
                   </Link>
                 );
               })}
             </nav>
-          </aside>
-        )}
+          </div>
 
-        {/* Main content. The bottom padding exists to keep the mobile nav bar
-            from covering the last row of content; with no nav bar (courier)
-            there is nothing to clear, so the screen gets the height back. */}
-        <main
-          className={cn(
-            "min-w-0 flex-1 md:pb-10",
-            !hasNav ? "pb-4" : compact ? "pb-28" : "pb-24",
-          )}
-        >
-          {children}
-        </main>
-      </div>
+          <div className="flex items-center gap-1.5">
+            <NotificationsBell />
+            <Link
+              href="/account"
+              aria-label="ანგარიში"
+              aria-current={accountActive ? "page" : undefined}
+              className={cn(
+                "flex h-9 items-center gap-2 rounded-full border pl-1 pr-2.5 text-xs font-medium transition-colors hover:bg-muted",
+                accountActive && "border-primary bg-primary/10",
+              )}
+            >
+              <span className="grid size-7 place-items-center rounded-full bg-primary/20 text-[11px] font-semibold text-foreground">
+                {initialsOf(profile?.name, profile?.email)}
+              </span>
+              <span className="hidden max-w-32 truncate sm:inline">
+                {profile?.name || "ანგარიში"}
+              </span>
+            </Link>
+          </div>
+        </div>
+      </header>
 
-      {/* Mobile bottom nav (safe-area aware for iPhone home indicator) */}
-      {hasNav && (
+      {/* Bottom padding reserves space for the fixed mobile tab bar (+ iOS home indicator). */}
+      <main className="flex-1 pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0">
+        {children}
+      </main>
+
+      {items.length > 1 && (
         <nav
-          className={cn(
-            "fixed inset-x-0 bottom-0 z-30 flex items-stretch border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden",
-            compact ? "h-19" : "h-16",
-          )}
+          aria-label="მთავარი მენიუ"
+          className="fixed inset-x-0 bottom-0 z-30 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
         >
-          {items.map((item) => {
-            const active = pathname === item.href;
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={cn(
-                  "relative flex min-w-0 flex-1 flex-col items-center justify-center px-0.5 text-center font-medium leading-tight transition-colors",
-                  compact ? "gap-0.5 text-[10px]" : "gap-1 text-xs",
-                  active ? "text-foreground" : "text-muted-foreground",
-                )}
-              >
-                {active && (
-                  <span className="absolute top-0 h-0.5 w-8 rounded-full bg-primary" />
-                )}
-                <item.icon className={compact ? "size-4" : "size-5"} />
-                {/* `min-w-0` on the cell plus a full-width, clipped span.
-                    Georgian nav labels are single long words with no break
-                    opportunity, so at 320px "სიმჭიდროვე" is wider than its
-                    49px share and used to run straight over its neighbour.
-                    Measured, not assumed. `overflow-wrap: anywhere` lets such
-                    a word take a second line instead of escaping, and
-                    `overflow-hidden` is the guarantee that nothing can ever
-                    cross into the next cell. */}
-                <span className="w-full overflow-hidden wrap-anywhere">
-                  {item.label}
-                </span>
-              </Link>
-            );
-          })}
+          <div
+            className="mx-auto grid max-w-lg"
+            style={{
+              gridTemplateColumns: `repeat(${mobileBarItems.length + (mobileMoreItems.length > 0 ? 1 : 0)}, minmax(0, 1fr))`,
+            }}
+          >
+            {mobileBarItems.map((item) => {
+              const active = isActive(pathname, item);
+              const Icon = item.icon;
+              const count = item.badge === "leads" ? openLeads : 0;
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(
+                    "relative flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[11px] font-medium transition-colors",
+                    active
+                      ? "text-foreground"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {active && (
+                    <span
+                      aria-hidden
+                      className="absolute top-0 h-0.5 w-6 rounded-full bg-primary"
+                    />
+                  )}
+                  <span className="relative">
+                    <Icon className={cn("size-5", active && "text-primary")} />
+                    {count > 0 && (
+                      <span
+                        aria-label={`${count} ახალი მოთხოვნა`}
+                        className="absolute -top-1 -right-2.5 grid h-4 min-w-4 place-items-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground tabular-nums"
+                      >
+                        {count}
+                      </span>
+                    )}
+                  </span>
+                  <span className="max-w-full truncate leading-tight">
+                    {item.label}
+                  </span>
+                </Link>
+              );
+            })}
+
+            {mobileMoreItems.length > 0 && (
+              <Dialog open={moreOpen} onOpenChange={setMoreOpen}>
+                <DialogTrigger
+                  render={
+                    <button
+                      type="button"
+                      className={cn(
+                        "relative flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[11px] font-medium transition-colors",
+                        moreActive
+                          ? "text-foreground"
+                          : "text-muted-foreground hover:text-foreground",
+                      )}
+                    >
+                      {moreActive && (
+                        <span
+                          aria-hidden
+                          className="absolute top-0 h-0.5 w-6 rounded-full bg-primary"
+                        />
+                      )}
+                      <span className="relative">
+                        <MoreHorizontal
+                          className={cn("size-5", moreActive && "text-primary")}
+                        />
+                        {openLeads > 0 && (
+                          <span
+                            aria-label={`${openLeads} ახალი მოთხოვნა`}
+                            className="absolute -top-1 -right-2.5 grid h-4 min-w-4 place-items-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground tabular-nums"
+                          >
+                            {openLeads}
+                          </span>
+                        )}
+                      </span>
+                      <span className="max-w-full truncate leading-tight">
+                        მეტი
+                      </span>
+                    </button>
+                  }
+                />
+                <DialogContent>
+                  <DialogHeader>
+                    <DialogTitle>მეტი</DialogTitle>
+                  </DialogHeader>
+                  <div className="grid gap-1">
+                    {mobileMoreItems.map((item) => {
+                      const active = isActive(pathname, item);
+                      const Icon = item.icon;
+                      const count = item.badge === "leads" ? openLeads : 0;
+                      return (
+                        <Link
+                          key={item.href}
+                          href={item.href}
+                          aria-current={active ? "page" : undefined}
+                          onClick={() => setMoreOpen(false)}
+                          className={cn(
+                            "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
+                            active
+                              ? "bg-primary/15 text-foreground"
+                              : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                          )}
+                        >
+                          <Icon
+                            className={cn("size-4", active && "text-primary")}
+                          />
+                          <span className="flex-1">{item.label}</span>
+                          {count > 0 && (
+                            <span
+                              aria-label={`${count} ახალი მოთხოვნა`}
+                              className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-[11px] font-semibold text-primary-foreground tabular-nums"
+                            >
+                              {count}
+                            </span>
+                          )}
+                        </Link>
+                      );
+                    })}
+                  </div>
+                </DialogContent>
+              </Dialog>
+            )}
+          </div>
         </nav>
       )}
     </div>
