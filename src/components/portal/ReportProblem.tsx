@@ -2,32 +2,27 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
+import { MessageSquareWarning } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
-import {
-  createProblemReport,
-  isReportText,
-  REPORT_MAX_CHARS,
-} from "@/lib/problemReports";
+import { createProblemReport } from "@/lib/problemReports";
 import { Button } from "@/components/ui/button";
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 
 /**
- * "პრობლემის შეტყობინება" on a failed visit: a few words to us, from the place
- * the client read that it failed.
+ * 🗣 "შეგვატყობინეთ" — a client tells the team what went wrong on a failed
+ * visit, from the failed card itself or from its row in the history list.
  *
- * Gone once sent, for as long as this screen stays open: the client cannot
- * read their reports back (only admins can), so the button disappearing is
- * the confirmation, together with the toast.
+ * The failed-visit card has always ended with "შეკითხვების შემთხვევაში,
+ * დაგვიკავშირდით", with nothing to press. This is that sentence made into a
+ * button: one text box, sent straight to the admin's "მოთხოვნები" tab.
  */
 export function ReportProblem({
   pickupId,
@@ -36,20 +31,41 @@ export function ReportProblem({
   pickupId: string;
   className?: string;
 }) {
-  const { firebaseUser } = useAuth();
-  const [text, setText] = useState("");
+  const { firebaseUser, profile } = useAuth();
+  const [open, setOpen] = useState(false);
+  const [message, setMessage] = useState("");
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
 
-  if (sent || !firebaseUser) return null;
+  if (!firebaseUser || !profile) return null;
 
-  async function onSend() {
-    if (!firebaseUser || !isReportText(text)) return;
+  if (sent) {
+    return (
+      <span className="text-xs text-muted-foreground">
+        შეტყობინება გაგზავნილია
+      </span>
+    );
+  }
+
+  async function onSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!firebaseUser || !profile) return;
+    const trimmed = message.trim();
+    if (!trimmed) return;
+
     setSending(true);
     try {
-      await createProblemReport({ userId: firebaseUser.uid, pickupId, text });
+      await createProblemReport({
+        userId: firebaseUser.uid,
+        pickupId,
+        buildingId: profile.buildingId ?? "",
+        addressSnapshot: profile.address ?? "",
+        message: trimmed,
+      });
       setSent(true);
-      toast.success("გაიგზავნა. გადავხედავთ და დაგიკავშირდებით.");
+      setOpen(false);
+      setMessage("");
+      toast.success("შეტყობინება მიღებულია. მალე დაგიკავშირდებით.");
     } catch {
       toast.error("ვერ გაიგზავნა. სცადეთ თავიდან.");
     } finally {
@@ -58,40 +74,43 @@ export function ReportProblem({
   }
 
   return (
-    <AlertDialog
-      onOpenChange={(open) => {
-        if (open) setText("");
-      }}
-    >
-      <AlertDialogTrigger
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger
         render={
-          <Button variant="outline" size="sm" className={className} disabled={sending}>
-            {sending ? "…" : "პრობლემის შეტყობინება"}
+          <Button variant="outline" size="sm" className={className}>
+            <MessageSquareWarning className="size-3.5" />
+            პრობლემის შეტყობინება
           </Button>
         }
       />
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>პრობლემის შეტყობინება</AlertDialogTitle>
-          <AlertDialogDescription>
-            აღწერეთ, რა მოხდა. გადავხედავთ და დაგიკავშირდებით.
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <textarea
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          maxLength={REPORT_MAX_CHARS}
-          rows={4}
-          required
-          className="w-full resize-y rounded-md border bg-background px-3 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-        />
-        <AlertDialogFooter>
-          <AlertDialogCancel>გაუქმება</AlertDialogCancel>
-          <AlertDialogAction disabled={!isReportText(text)} onClick={onSend}>
-            გაგზავნა
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+      <DialogContent>
+        <form onSubmit={onSubmit} className="grid gap-4">
+          <DialogHeader>
+            <DialogTitle>პრობლემის შეტყობინება</DialogTitle>
+            <DialogDescription>
+              მოგვწერეთ რა მოხდა. ადმინისტრატორი ნახავს შეტყობინებას და
+              დაგიკავშირდებათ.
+            </DialogDescription>
+          </DialogHeader>
+          <textarea
+            required
+            rows={4}
+            maxLength={1000}
+            placeholder="მაგ: პაკეტი კართან იდო 09:30-დან, მაგრამ ვიზიტი ვერ შესრულდა..."
+            value={message}
+            onChange={(e) => setMessage(e.target.value)}
+            className="w-full rounded-lg border border-input bg-transparent p-3 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm dark:bg-input/30"
+          />
+          <DialogFooter>
+            <Button
+              type="submit"
+              disabled={sending || !message.trim()}
+            >
+              {sending ? "იგზავნება…" : "გაგზავნა"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
