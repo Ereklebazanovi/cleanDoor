@@ -49,7 +49,6 @@ import {
 } from "@/lib/date";
 import {
   subscribeMyPickups,
-  todayBoundsUTC,
   FAIL_REASON_LABEL,
   type PickupWithId,
 } from "@/lib/pickups";
@@ -222,9 +221,12 @@ function Portal() {
       : undefined;
   const loadingBuilding = !!profile?.buildingId && building === undefined;
 
+  // Today in Tbilisi, like the week ribbon below. A visit's `date` is stamped
+  // by the 08:00 run, when the UTC and Tbilisi days agree, but "today" read in
+  // UTC still showed last night's visit as today's between 00:00 and 04:00.
   const todayPickup = useMemo(() => {
-    const { startISO, endISO = "" } = todayBoundsUTC();
-    return pickups.find((p) => p.date >= startISO && p.date < endISO) ?? null;
+    const today = tbilisiDayKey(new Date());
+    return pickups.find((p) => p.date.slice(0, 10) === today) ?? null;
   }, [pickups]);
 
   const history = useMemo(
@@ -278,7 +280,7 @@ function Portal() {
         buildingId: profile.buildingId ?? "",
         addressSnapshot: profile.address ?? "",
       });
-      toast.success("მოთხოვნა მიღებულია. ასისტენტი უახლოეს ვიზიტზე მოგიტანთ.");
+      toast.success("მოთხოვნა მიღებულია. პაკეტებს უახლოეს ვიზიტზე მოგიტანთ.");
     } catch {
       toast.error("ვერ გაიგზავნა. სცადეთ თავიდან.");
     } finally {
@@ -354,13 +356,16 @@ function Portal() {
   }
 
   // Waitlist: building not yet opened and no active subscription.
-  // While `loadingBuilding` is true the status card and subscription section
-  // stay on their skeletons so waitlisted clients never flash the "live" state.
   /**
    * A user with no `buildingId` at all asked for a building that does not
    * exist yet; an admin still has to create it. That is emphatically NOT a
    * live building, and treating it as one is what the old `: true` fallback
    * did - it showed the full service UI to someone we cannot serve.
+   *
+   * The `: true` that remains is for a building still LOADING. Nothing acts
+   * on it: the status card and the subscription section stay on their
+   * skeletons until the building arrives (`loadingBuilding`), so a waitlisted
+   * client no longer sees the live screen flash first.
    *
    * 🏚 A building that loaded and does NOT EXIST is pending, not live. It used
    * to fall into the same "assume live" branch as loading, so a client whose
@@ -504,7 +509,7 @@ function Portal() {
           /* ვერ შესრულდა: პრობლემა + გეგმა, არა განგაში */
           <div className="border-l-4 border-l-red-500 bg-card p-7">
             <p className="flex items-center gap-2 text-sm font-medium text-red-600 dark:text-red-400">
-              <XCircle className="size-4 text-brass-ink" />
+              <XCircle className="size-4" />
               დღეს ვიზიტი ვერ შესრულდა
             </p>
             <p className="mt-3 text-base font-semibold">
