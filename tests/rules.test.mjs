@@ -586,6 +586,18 @@ describe("pickups: clients read, staff write", () => {
     );
   });
 
+  // Exactly what `markPickupFailed` writes: four fields, all on the list.
+  test("a courier marks a visit failed (markPickupFailed)", async () => {
+    await assertSucceeds(
+      updateDoc(doc(as(COURIER), "pickups", `p_${ALICE}`), {
+        status: "failed",
+        failReason: "no_bag",
+        note: "კარი დაკეტილი იყო",
+        completedAt: TODAY,
+      }),
+    );
+  });
+
   /** A visit already closed today, the way `markPickupDone`/`Failed` leave it. */
   async function closeVisit(uid, status) {
     await env.withSecurityRulesDisabled(async (ctx) => {
