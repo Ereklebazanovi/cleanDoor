@@ -1,6 +1,5 @@
 /** In-app notifications — live feed, creation, and read-marking. */
 import {
-  addDoc,
   collection,
   doc,
   onSnapshot,
@@ -9,7 +8,7 @@ import {
   writeBatch,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
-import type { AppNotification, NotificationType } from "@/types";
+import type { AppNotification } from "@/types";
 
 export type NotificationWithId = AppNotification & { id: string };
 
@@ -34,56 +33,6 @@ export function subscribeNotifications(
       ),
     (error) => onError?.(error),
   );
-}
-
-/**
- * Create a notification for a user. Fire-and-forget by design: notification
- * failure must never break the primary action (e.g. completing a pickup).
- */
-export function notify(
-  userId: string,
-  type: NotificationType,
-  body: string,
-): Promise<void> {
-  const notification: AppNotification = {
-    userId,
-    type,
-    body,
-    createdAt: new Date().toISOString(),
-    read: false,
-  };
-  return addDoc(collection(db, "notifications"), notification).then(
-    () => undefined,
-    () => undefined, // swallow — see docstring
-  );
-}
-
-/**
- * Send the same notification to many users in one batch (admin broadcast, e.g.
- * nudging a building's waitlist). Unlike `notify`, this rejects on failure so
- * the caller can surface it. Firestore batches cap at 500 writes, which is far
- * beyond any single building's waitlist.
- */
-export async function notifyMany(
-  userIds: string[],
-  type: NotificationType,
-  body: string,
-): Promise<void> {
-  if (userIds.length === 0) return;
-  const batch = writeBatch(db);
-  const createdAt = new Date().toISOString();
-  for (const userId of userIds) {
-    const ref = doc(collection(db, "notifications"));
-    const notification: AppNotification = {
-      userId,
-      type,
-      body,
-      createdAt,
-      read: false,
-    };
-    batch.set(ref, notification);
-  }
-  await batch.commit();
 }
 
 /** Mark the given notifications as read (single batch). */

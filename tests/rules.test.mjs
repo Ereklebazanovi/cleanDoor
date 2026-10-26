@@ -617,6 +617,41 @@ describe("pickups: clients read, staff write", () => {
     await assertFails(updateDoc(doc(as(ALICE), "pickups", `p_${ALICE}`), REOPEN));
   });
 
+  test("a courier cannot change userId or date on a visit", async () => {
+    await assertFails(
+      updateDoc(doc(as(COURIER), "pickups", `p_${ALICE}`), {
+        userId: BOB,
+      }),
+    );
+    await assertFails(
+      updateDoc(doc(as(COURIER), "pickups", `p_${ALICE}`), {
+        date: FAR_FUTURE,
+      }),
+    );
+    await assertFails(
+      updateDoc(doc(as(COURIER), "pickups", `p_${ALICE}`), {
+        status: "done",
+        completedAt: TODAY,
+        userId: BOB,
+      }),
+    );
+    await assertFails(
+      updateDoc(doc(as(COURIER), "pickups", `p_${ALICE}`), {
+        status: "done",
+        completedAt: TODAY,
+        date: FAR_FUTURE,
+      }),
+    );
+  });
+
+  test("a courier cannot set status to 'canceled'", async () => {
+    await assertFails(
+      updateDoc(doc(as(COURIER), "pickups", `p_${ALICE}`), {
+        status: "canceled",
+      }),
+    );
+  });
+
   test("a user cannot invent a visit", async () => {
     await assertFails(
       addDoc(collection(as(ALICE), "pickups"), {
@@ -781,8 +816,8 @@ describe("notifications: own mailbox only", () => {
     );
   });
 
-  test("a courier posts a notification (markPickupDone)", async () => {
-    await assertSucceeds(
+  test("a courier cannot create a notification from the browser", async () => {
+    await assertFails(
       addDoc(collection(as(COURIER), "notifications"), {
         userId: ALICE,
         type: "pickup_done",
@@ -793,8 +828,8 @@ describe("notifications: own mailbox only", () => {
     );
   });
 
-  test("an admin broadcasts to a waitlist (notifyMany)", async () => {
-    await assertSucceeds(
+  test("an admin cannot create a notification from the browser", async () => {
+    await assertFails(
       addDoc(collection(as(ADMIN), "notifications"), {
         userId: ALICE,
         type: "waitlist",
@@ -929,9 +964,18 @@ describe("bagRequests: ask, do not fulfil", () => {
     );
   });
 
-  test("a courier fulfils a request", async () => {
-    await assertSucceeds(
+  test("a courier cannot update a bagRequest from the browser", async () => {
+    await assertFails(
       updateDoc(doc(as(COURIER), "bagRequests", `r_${ALICE}`), {
+        status: "fulfilled",
+        fulfilledAt: TODAY,
+      }),
+    );
+  });
+
+  test("an admin updates a bagRequest", async () => {
+    await assertSucceeds(
+      updateDoc(doc(as(ADMIN), "bagRequests", `r_${ALICE}`), {
         status: "fulfilled",
         fulfilledAt: TODAY,
       }),
