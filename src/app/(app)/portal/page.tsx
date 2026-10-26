@@ -188,6 +188,7 @@ function Portal() {
           setLoadingPickups(false);
         },
         () => setLoadingPickups(false),
+        45,
       ),
       subscribeMyBagRequests(firebaseUser.uid, (list) =>
         setBagRequestOpen(list.some((r) => r.status === "open")),
