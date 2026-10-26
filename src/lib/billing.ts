@@ -61,16 +61,17 @@ export const RENEWAL_NOTICE_DAYS = DEFAULT_SETTINGS.renewalNoticeDays;
  * them in the same breath, or the bank takes one amount while the page
  * promised another.
  *
- * ⏳ 70 is provisional (2026-10-23): the landing promises the first 100
- * subscribers a discount, and its size is the founders' call. One launch
- * price for everyone is a change of this number; a different price per
- * client is not in scope.
+ * 💰 60, decided by the founders on 2026-10-26: the amount they gave Flitt
+ * when applying, where the code had carried a provisional 70. The landing
+ * still promises the first 100 subscribers a discount, and its size is the
+ * founders' call. One launch price for everyone is a change of this number;
+ * a different price per client is not in scope.
  *
  * ⚠️ Totals on the admin screens are amounts AT THIS RATE, not what landed in
  * the bank: what each card payment actually took is on its `payments/{orderId}`
  * record. Screens that show money must say which of the two they mean.
  */
-export const MONTHLY_PRICE_GEL = 70;
+export const MONTHLY_PRICE_GEL = 60;
 
 /**
  * The same price in tetri, which is the unit Flitt charges in: 7000 is shown

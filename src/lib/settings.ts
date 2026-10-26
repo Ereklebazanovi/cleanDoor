@@ -14,7 +14,7 @@
  *     Changing it would not extend or shorten those, it would only make the
  *     next renewal disagree with the last, so the panel would be offering a
  *     lever that half-works.
- *   · The price (70 ₾). It lives in the terms page and the landing copy, which
+ *   · The price (60 ₾). It lives in the terms page and the landing copy, which
  *     are a contract with the client and a legal text. A number that changes in
  *     the admin panel but not in the contract is worse than one that cannot
  *     change at all.
