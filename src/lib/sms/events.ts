@@ -297,7 +297,8 @@ export function buildEvent(e: EventInput): BuiltEvent {
         key: `rev_${e.uid}_${e.at}`,
       };
 
-    case "refunded": {\n      const text = `თქვენს ბარათზე დაბრუნდა ${formatTetri(e.amountTetri)} ₾. გამოწერის ვადა: ${formatPaidUntil(e.paidUntil)}.`;
+    case "refunded": {
+      const text = `თქვენს ბარათზე დაბრუნდა ${formatTetri(e.amountTetri)} ₾. გამოწერის ვადა: ${formatPaidUntil(e.paidUntil)}.`;
       return {
         code: "rfd",
         type: "subscription",
@@ -421,7 +422,7 @@ export function buildEvent(e: EventInput): BuiltEvent {
       return {
         code: "bag",
         type: "bags",
-        inApp: "ახალი პაკეტები მოწოდებულია.",
+        inApp: "ახალი პაკეტები კართან დაგიტოვეთ.",
         // 📦 A RECEIPT, not a promise, and that is the whole of the 2026-09-06
         // change. It used to say the set was "on its way" and that the courier
         // would bring it, and an admin at a desk sent it: the one thing it
@@ -432,7 +433,7 @@ export function buildEvent(e: EventInput): BuiltEvent {
         // The client is not left in silence in between: the portal reads
         // "მოთხოვნა მიღებულია" from the moment they press the button, and that
         // is what answers the question they actually asked.
-        sms: "ახალი პაკეტები მოწოდებულია.",
+        sms: "ახალი პაკეტები კართან დაგიტოვეთ.",
         key: `bag_${e.requestId}`,
       };
 
