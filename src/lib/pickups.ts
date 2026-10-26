@@ -4,6 +4,7 @@ import {
   query,
   where,
   orderBy,
+  limit,
   onSnapshot,
   doc,
   updateDoc,
@@ -97,8 +98,17 @@ export function subscribeMyPickups(
   uid: string,
   onChange: (pickups: PickupWithId[], fromCache: boolean) => void,
   onError?: (error: Error) => void,
+  max?: number,
 ): () => void {
-  const q = query(collection(db, "pickups"), where("userId", "==", uid));
+  const q =
+    max !== undefined
+      ? query(
+          collection(db, "pickups"),
+          where("userId", "==", uid),
+          orderBy("date", "desc"),
+          limit(max),
+        )
+      : query(collection(db, "pickups"), where("userId", "==", uid));
   return onSnapshot(
     q,
     { includeMetadataChanges: true },
@@ -126,15 +136,7 @@ export function subscribeMyPickups(
  * in the same round: a number that drifts from reality is worse than no
  * number. Clients get 10 bags at registration and ask for more with a button.
  */
-export async function markPickupDone(pickup: PickupWithId): Promise<void> {
-  const completedAt = new Date().toISOString();
-  await updateDoc(doc(db, "pickups", pickup.id), {
-    status: "done",
-    completedAt,
-  });
-
-  void notifyPickup(pickup.id);
-}
+export async function markPickupDone(pickup: PickupWithId): Promise<void> {\n  const completedAt = new Date().toISOString();\n  await updateDoc(doc(db, \"pickups\", pickup.id), {\n    status: \"done\",\n    completedAt,\n  });\n\n  void notifyPickup(pickup.id);\n}
 
 /**
  * ↩️ Take back a visit closed by mistake: `done` or `failed` back to
