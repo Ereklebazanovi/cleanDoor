@@ -195,7 +195,7 @@ service cloud.firestore {
                     && request.resource.data.createdAt is string;
       allow read: if isSignedIn()
                   && (resource.data.userId == request.auth.uid || isCourier() || isAdmin());
-      allow update: if isCourier() || isAdmin();
+      allow update: if isAdmin();
       allow delete: if isAdmin();
     }
 
@@ -237,12 +237,12 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // notifications/{autoId} — in-app notifications. Couriers/admins create
-    // (pickup events); the server (Admin SDK) creates subscription events.
-    // Users read only their own and may only flip the `read` flag.
+    // notifications/{autoId} — in-app notifications. Written on the server
+    // with the Admin SDK; users read only their own and may only flip the
+    // `read` flag.
     match /notifications/{notificationId} {
       allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
-      allow create: if isCourier() || isAdmin();
+      allow create: if false;
       allow update: if isSignedIn()
                     && resource.data.userId == request.auth.uid
                     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
@@ -285,7 +285,11 @@ service cloud.firestore {
                   && (resource.data.userId == request.auth.uid || isCourier() || isAdmin());
       // Pickups are scheduled server-side; couriers only mark them done.
       allow create: if isAdmin();
-      allow update: if isCourier() || isAdmin();
+      allow update: if isAdmin()
+                    || (isCourier()
+                        && request.resource.data.diff(resource.data).affectedKeys()
+                             .hasOnly(['status', 'completedAt', 'failReason', 'note'])
+                        && request.resource.data.status in ['pending', 'done', 'failed']);
       allow delete: if isAdmin();
     }
   }
