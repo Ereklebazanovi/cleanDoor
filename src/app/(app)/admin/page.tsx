@@ -60,6 +60,7 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
+  AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import {
   Card,
@@ -441,7 +442,12 @@ function Dashboard() {
                   className="grid min-w-0 gap-2 rounded-md border border-red-500/20 bg-red-500/5 px-3 py-2.5 text-sm"
                 >
                   <p className="min-w-0">
-                    <span className="font-medium">{userNames[r.userId] ?? "უცნობი"}</span>
+                    <Link
+                      href={`/admin/users/${r.userId}`}
+                      className="font-medium hover:underline"
+                    >
+                      {userNames[r.userId] ?? "უცნობი"}
+                    </Link>
                     <span className="ml-2 text-muted-foreground">
                       {(buildingId && buildingNames[buildingId]) || "-"}
                     </span>
@@ -468,15 +474,34 @@ function Dashboard() {
                     >
                       აბონენტის გვერდი
                     </Link>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="h-9 text-muted-foreground"
-                      disabled={closingId === r.id}
-                      onClick={() => onCloseReport(r.id)}
-                    >
-                      {closingId === r.id ? "…" : "დახურვა"}
-                    </Button>
+                    <AlertDialog>
+                      <AlertDialogTrigger
+                        render={
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="h-9 text-muted-foreground"
+                            disabled={closingId === r.id}
+                          >
+                            {closingId === r.id ? "…" : "დახურვა"}
+                          </Button>
+                        }
+                      />
+                      <AlertDialogContent>
+                        <AlertDialogHeader>
+                          <AlertDialogTitle>საჩივრის დახურვა</AlertDialogTitle>
+                          <AlertDialogDescription>
+                            საჩივარი მოგვარებულად მოინიშნება და სიიდან გაქრება.
+                          </AlertDialogDescription>
+                        </AlertDialogHeader>
+                        <AlertDialogFooter>
+                          <AlertDialogCancel>გაუქმება</AlertDialogCancel>
+                          <AlertDialogAction onClick={() => void onCloseReport(r.id)}>
+                            დახურვა
+                          </AlertDialogAction>
+                        </AlertDialogFooter>
+                      </AlertDialogContent>
+                    </AlertDialog>
                   </div>
                 </div>
               );

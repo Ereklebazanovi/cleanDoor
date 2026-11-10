@@ -59,6 +59,10 @@ import {
   subscribeBuildingRequestFor,
   type LeadWithId,
 } from "@/lib/leads";
+import {
+  subscribeUserProblemReports,
+  type ProblemReportWithId,
+} from "@/lib/problemReports";
 import type { Subscription, SubscriptionStatus } from "@/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -135,6 +139,7 @@ function UserDetail() {
    * so an emptied box stays empty instead of snapping to a number.
    */
   const [credits, setCredits] = useState<SubscriptionCreditWithId[]>([]);
+  const [reports, setReports] = useState<ProblemReportWithId[]>([]);
   const [creditInput, setCreditInput] = useState("1");
   const [creditReason, setCreditReason] = useState<CreditReason>("missed_visit");
   const [crediting, setCrediting] = useState(false);
@@ -212,6 +217,7 @@ function UserDetail() {
       subscribeMyPickups(uid, setPickups),
       subscribeBuildingRequestFor(uid, setRequest),
       subscribeCredits(uid, setCredits, () => {}),
+      subscribeUserProblemReports(uid, setReports, () => {}),
     ];
     return () => unsubs.forEach((u) => u());
   }, [uid]);
@@ -772,6 +778,37 @@ function UserDetail() {
       {/* 💳 Card payments, with money back and "ask Flitt again" per order.
           Nothing is drawn for a client who never opened a payment page. */}
       {uid && <CardPayments uid={uid} />}
+
+      {/* 🗣 Problem reports from this client, open and closed. */}
+      {reports.length > 0 && (
+        <Section title="საჩივრები">
+          <ul className="grid gap-2 text-sm">
+            {reports.map((r) => (
+              <li
+                key={r.id}
+                className="grid gap-1 rounded-lg border px-3 py-2.5"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="text-muted-foreground tabular-nums">
+                    {formatGeorgianDayKey(tbilisiDayKey(r.createdAt))}{" "}
+                    {formatTbilisiTime(r.createdAt)}
+                  </span>
+                  <span
+                    className={
+                      r.status === "open"
+                        ? "rounded-full bg-red-500/15 px-2 py-0.5 font-medium text-red-600 dark:text-red-400"
+                        : "rounded-full bg-muted px-2 py-0.5 font-medium text-muted-foreground"
+                    }
+                  >
+                    {r.status === "open" ? "ღია" : "დახურული"}
+                  </span>
+                </div>
+                <p className="whitespace-pre-line break-words">{r.text}</p>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
 
       {/* Pickup history */}
       <Section

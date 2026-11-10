@@ -74,6 +74,29 @@ export function subscribeOpenProblemReports(
 }
 
 /**
+ * Admin: every report from one client, open and closed, newest first.
+ *
+ * Single equality filter on `userId` and sorted in the browser so no
+ * composite index is needed.
+ */
+export function subscribeUserProblemReports(
+  userId: string,
+  onChange: (reports: ProblemReportWithId[]) => void,
+  onError?: (error: Error) => void,
+): () => void {
+  return onSnapshot(
+    query(collection(db, "problemReports"), where("userId", "==", userId)),
+    (snap) =>
+      onChange(
+        snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as ProblemReport) }))
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+      ),
+    (error) => onError?.(error),
+  );
+}
+
+/**
  * Admin: done with this one. The three fields the rules allow and nothing
  * else; the client's words stay as they were written.
  */
