@@ -1,4 +1,3 @@
-import { Camera } from "lucide-react";
 import { landing } from "@/app/landing-content";
 
 /**
@@ -67,7 +66,6 @@ export function ProofCard() {
 
       {/* the evidence, named rather than faked */}
       <p className="mt-7 flex items-center gap-2.5 border-t border-border pt-4 font-plate text-[0.58rem] tracking-[0.2em] text-muted-foreground">
-        <Camera className="size-3.5 shrink-0 text-foreground/45" />
         {m.toastBody}
       </p>
 
