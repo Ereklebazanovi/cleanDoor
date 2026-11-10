@@ -29,10 +29,10 @@ export function AuthGate({
     if (loading) return;
     if (!firebaseUser) {
       router.replace("/login");
-    } else if (allow && profile && !allow.includes(profile.role)) {
+    } else if (!roleAllowed) {
       router.replace("/dashboard");
     }
-  }, [loading, firebaseUser, profile, allow, router]);
+  }, [loading, firebaseUser, roleAllowed, router]);
 
   if (loading || !firebaseUser || !roleAllowed) {
     return <BrandLoader />;
