@@ -14,7 +14,7 @@ import { landing } from "@/app/landing-content";
 export function Navbar() {
   return (
     <header className="sticky top-0 z-30 bg-background/85 backdrop-blur-xl">
-      <div className="mx-auto flex h-18 w-full max-w-6xl items-center justify-between gap-6 px-6">
+      <div className="mx-auto flex h-18 w-full max-w-6xl items-center justify-between gap-3 px-6 sm:gap-6">
         <Wordmark withTagline />
         <nav className="hidden items-center gap-8 font-plate text-[0.68rem] tracking-[0.24em] text-muted-foreground sm:flex">
           <Link

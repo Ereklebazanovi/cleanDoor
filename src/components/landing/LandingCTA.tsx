@@ -15,8 +15,8 @@ export function LandingCTA() {
     // as a hole in the nav rather than as loading.
     return (
       <div className="flex items-center gap-1 sm:gap-2">
-        <div className="hidden h-7 w-16 animate-pulse rounded-md bg-foreground/5 sm:block" />
-        <div className="h-7 w-24 animate-pulse rounded-md bg-foreground/10" />
+        <div className="h-7 w-12 animate-pulse rounded-md bg-foreground/5 sm:w-16" />
+        <div className="h-7 w-20 animate-pulse rounded-md bg-foreground/10 sm:w-24" />
       </div>
     );
   }
@@ -35,7 +35,7 @@ export function LandingCTA() {
       <Button
         variant="ghost"
         size="sm"
-        className="hidden sm:inline-flex"
+        className="px-1.5 text-xs sm:px-2.5 sm:text-[0.8rem]"
         nativeButton={false}
         render={<Link href="/login" />}
       >
@@ -43,7 +43,12 @@ export function LandingCTA() {
       </Button>
       {/* Ink, matching the hero's primary. Still one primary action colour on
           the page; the accent is simply no longer it. */}
-      <Button size="sm" nativeButton={false} render={<Link href="/register" />}>
+      <Button
+        size="sm"
+        className="px-2 text-xs sm:px-2.5 sm:text-[0.8rem]"
+        nativeButton={false}
+        render={<Link href="/register" />}
+      >
         რეგისტრაცია
       </Button>
     </div>
