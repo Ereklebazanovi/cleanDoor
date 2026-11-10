@@ -337,23 +337,11 @@ function Staff() {
    * with a count on it rather than a gap somebody has to notice.
    */
   type Scope = "mine" | "unassigned" | "all";
-  // 👁️ An admin has no buildings of their own, so "mine" would open on an
-  // empty screen for the one person who came here to see the whole day.
-  //
-  // Decided at mount, from the role. This used to start at "mine" and rely on
-  // the reset below alone, which only fires when the role CHANGES after the
-  // first render. `AuthGate` renders this screen once the profile is already
-  // loaded, so for an admin it never changed and they landed on an empty tab.
-  const [scope, setScope] = useState<Scope>(() => (isReadOnly ? "all" : "mine"));
-
-  // The reset stays for the case it was written for: a role that arrives a
-  // beat after the first render (the profile is a live document). Same
-  // reset-during-render pattern as the accordion below.
-  const [seenReadOnly, setSeenReadOnly] = useState(isReadOnly);
-  if (isReadOnly !== seenReadOnly) {
-    setSeenReadOnly(isReadOnly);
-    if (isReadOnly) setScope("all");
-  }
+  // `null` until the courier taps a tab by hand. A manual choice always wins;
+  // otherwise admins and couriers whose "mine" list is empty while other visits
+  // exist that day default to "all" so neither lands on an empty route or
+  // misses the package banner.
+  const [chosenScope, setChosenScope] = useState<Scope | null>(null);
 
   /** How many stops each tab would show, so no tab hides work in silence. */
   const scopeCounts = useMemo(() => {
@@ -365,6 +353,12 @@ function Staff() {
     }
     return { mine, unassigned, all: route.length };
   }, [route, profile?.uid]);
+
+  const scope: Scope =
+    chosenScope ??
+    (isReadOnly || (scopeCounts.mine === 0 && scopeCounts.all > 0)
+      ? "all"
+      : "mine");
 
   const visibleRoute = useMemo(() => {
     if (scope === "all") return route;
@@ -634,7 +628,7 @@ function Staff() {
           <button
             key={value}
             type="button"
-            onClick={() => setScope(value)}
+            onClick={() => setChosenScope(value)}
             aria-pressed={scope === value}
             className={`flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg px-1.5 py-1 text-xs font-medium transition-colors ${
               scope === value
