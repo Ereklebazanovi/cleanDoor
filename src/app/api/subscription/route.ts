@@ -405,9 +405,10 @@ export async function POST(request: Request) {
             { status: 409 },
           );
         }
-        // `pausedAt` is what makes the pause free: on resume the exact span is
-        // added back to `paidUntil`. Without the stamp there is nothing to
-        // credit, which is why it is written in the same operation.
+        // `pausedAt` is what makes the pause free: on resume the service days
+        // skipped since `pausedAt` (judged against the 08:00 Tbilisi route
+        // build) are added back to `paidUntil`. Without the stamp there is
+        // nothing to credit, which is why it is written in the same operation.
         next = { ...current, status: "paused", pausedAt: nowISO };
         write = { ...next };
         break;

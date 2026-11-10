@@ -140,11 +140,58 @@ describe("nextPaidUntil", () => {
 });
 
 describe("resumedPaidUntil", () => {
-  test("credits the paused span back, to the millisecond", () => {
+  test("credits whole skipped service days instead of raw milliseconds", () => {
     const pausedAt = new Date(NOW.getTime() - 3 * 86_400_000).toISOString();
     const sub = paidFor(5, { status: "paused", pausedAt });
-    // Three days paused, so three days are added to what was left.
+    // Three 08:00 routes missed while paused, so three days are added back.
     assert.equal(resumedPaidUntil(sub, NOW), addDays(sub.paidUntil, 3));
+  });
+
+  test("pause 11:00 and resume 23:00 the same day → +0 days (no 08:00 route missed)", () => {
+    // 11:00 Tbilisi is 07:00 UTC; 23:00 Tbilisi is 19:00 UTC on the same day.
+    const pausedAt = "2026-08-11T07:00:00.000Z";
+    const resumeAt = new Date("2026-08-11T19:00:00.000Z");
+    const sub = paidFor(5, { status: "paused", pausedAt });
+    assert.equal(resumedPaidUntil(sub, resumeAt), sub.paidUntil);
+  });
+
+  test("pause 07:00 and resume 23:00 the same day → +1 day (today's 08:00 route skipped)", () => {
+    // 07:00 Tbilisi is 03:00 UTC, an hour before the 08:00 Tbilisi route build.
+    const pausedAt = "2026-08-11T03:00:00.000Z";
+    const resumeAt = new Date("2026-08-11T19:00:00.000Z");
+    const sub = paidFor(5, { status: "paused", pausedAt });
+    assert.equal(resumedPaidUntil(sub, resumeAt), addDays(sub.paidUntil, 1));
+  });
+
+  test("pause 11:00 and resume 10:00 three days later → +3 days", () => {
+    // Paused 2026-08-11 at 11:00 Tbilisi (after 08:00); resumed 2026-08-14 at
+    // 10:00 Tbilisi. Skipped service days: 12th, 13th, 14th (restarts 15th).
+    const pausedAt = "2026-08-11T07:00:00.000Z";
+    const resumeAt = new Date("2026-08-14T06:00:00.000Z");
+    const sub = paidFor(5, { status: "paused", pausedAt });
+    assert.equal(resumedPaidUntil(sub, resumeAt), addDays(sub.paidUntil, 3));
+  });
+
+  test("the result stays on Tbilisi midnight when paidUntil was on Tbilisi midnight", () => {
+    const midnightPaidUntil = paidUntilFromStart("2026-08-12");
+    const sub = {
+      ...paidFor(0),
+      status: "paused",
+      paidUntil: midnightPaidUntil,
+      pausedAt: "2026-08-11T07:23:45.123Z",
+    };
+    const resumed = resumedPaidUntil(sub, new Date("2026-08-14T06:19:02.987Z"));
+    assert.ok(resumed.endsWith("T20:00:00.000Z"), resumed);
+    assert.equal(resumed, addDays(midnightPaidUntil, 3));
+  });
+
+  test("resume long after the month lapsed still credits only the skipped days", () => {
+    // Lapsed 20 days before NOW, paused 3 days before NOW: only the 3 skipped
+    // days are added to paidUntil, leaving it in the past rather than rebasing.
+    const pausedAt = new Date(NOW.getTime() - 3 * 86_400_000).toISOString();
+    const sub = paidFor(-20, { status: "paused", pausedAt });
+    assert.equal(resumedPaidUntil(sub, NOW), addDays(sub.paidUntil, 3));
+    assert.equal(isPaidUp({ ...sub, paidUntil: resumedPaidUntil(sub, NOW) }, NOW), false);
   });
 
   test("an unstamped pause credits nothing rather than guessing", () => {

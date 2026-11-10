@@ -99,6 +99,7 @@ export function planLabel(planId: string): string {
 }
 
 const DAY_MS = 86_400_000;
+const ROUTE_BUILD_HOUR_MS = 8 * 3600_000;
 
 /** Shift an ISO instant by whole days (UTC-safe: pure millisecond math). */
 export function addDays(iso: string, days: number): string {
@@ -211,9 +212,18 @@ export function paidUntilFromStart(startsOn: string): string {
 }
 
 /**
- * The `paidUntil` a resumed subscription deserves: the paused span, to the
- * millisecond, added to whatever was left. Falls back to the stored value if
- * the pause was never stamped (a document paused before `pausedAt` existed).
+ * The `paidUntil` a resumed subscription deserves: one day (24 hours) added
+ * back for every service day skipped while paused, preserving Tbilisi midnight.
+ *
+ * A service day D is skipped when its 08:00 Tbilisi route was built at or after
+ * `pausedAt`, and service restarts on `serviceStartsOn(now)` (tomorrow), so the
+ * skipped range runs from `firstSkipped` through `tbilisiDayKey(now)` inclusive.
+ * Counting milliseconds instead shifted `paidUntil` off midnight and credited
+ * hours on days whose morning visit had already happened.
+ *
+ * Falls back to `undefined` when there is no `paidUntil`, and to the stored
+ * value if the pause was never stamped (a document paused before `pausedAt`
+ * existed).
  */
 export function resumedPaidUntil(
   sub: Subscription,
@@ -221,8 +231,23 @@ export function resumedPaidUntil(
 ): string | undefined {
   if (!sub.paidUntil) return undefined;
   if (!sub.pausedAt) return sub.paidUntil;
-  const credit = now.getTime() - new Date(sub.pausedAt).getTime();
-  return credit > 0 ? addMs(sub.paidUntil, credit) : sub.paidUntil;
+  const pausedMs = new Date(sub.pausedAt).getTime();
+  const pauseDay = tbilisiDayKey(sub.pausedAt);
+  const pauseDayRouteMs =
+    new Date(tbilisiMidnightISO(pauseDay)).getTime() + ROUTE_BUILD_HOUR_MS;
+  const firstSkipped =
+    pausedMs <= pauseDayRouteMs ? pauseDay : tbilisiDayKey(sub.pausedAt, 1);
+  const resumeTomorrowMidnightMs = new Date(
+    tbilisiMidnightISO(tbilisiDayKey(now), 1),
+  ).getTime();
+  const firstSkippedMidnightMs = new Date(
+    tbilisiMidnightISO(firstSkipped),
+  ).getTime();
+  const skippedDays = Math.max(
+    0,
+    Math.round((resumeTomorrowMidnightMs - firstSkippedMidnightMs) / DAY_MS),
+  );
+  return skippedDays > 0 ? addDays(sub.paidUntil, skippedDays) : sub.paidUntil;
 }
 
 /**
