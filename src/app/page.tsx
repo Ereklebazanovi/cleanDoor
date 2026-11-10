@@ -93,7 +93,7 @@ export default function LandingPage() {
                     bite: black on near white is the sharpest edge available. */}
                 <div className="mt-8 flex flex-col items-stretch gap-3.5 sm:flex-row sm:items-center sm:gap-5">
                   <Link
-                    href="/join"
+                    href="/register"
                     className="group inline-flex h-13 items-center justify-center gap-3 rounded-full bg-foreground px-9 text-[0.82rem] font-medium text-background transition-opacity hover:opacity-85 sm:w-auto"
                   >
                     {landing.hero.ctaPrimary}

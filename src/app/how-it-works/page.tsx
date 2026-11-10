@@ -121,7 +121,7 @@ export default function HowItWorksPage() {
               </span>
             </h2>
             <Link
-              href="/join"
+              href="/register"
               className="group inline-flex h-12 shrink-0 items-center gap-3 bg-foreground px-8 font-plate text-[0.7rem] tracking-[0.2em] text-background transition-opacity hover:opacity-85"
             >
               {landing.hero.ctaPrimary}

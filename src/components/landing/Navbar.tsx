@@ -23,7 +23,7 @@ export function Navbar() {
           >
             {landing.hero.ctaSecondary}
           </Link>
-          <Link href="/join" className="transition-colors hover:text-foreground">
+          <Link href="/register" className="transition-colors hover:text-foreground">
             {landing.hero.ctaPrimary}
           </Link>
         </nav>
