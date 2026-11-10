@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
+  CYCLE_DAYS,
   formatTetri,
   isCreditDays,
   refundTetri,
@@ -24,6 +25,7 @@ import {
   AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
+  AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
@@ -39,6 +41,18 @@ const REFUND_REASON_LABEL: Record<RefundReason, string> = {
  * already sent back says how much, because "გადახდილი" alone would hide a
  * refund the admin may be about to repeat.
  */
+/**
+ * Flitt has given its final word and nothing of ours is pending. Re-checking
+ * such an order is a rare reconciliation, so it is offered as a quiet link
+ * rather than a button beside every row.
+ */
+function settled(p: PaymentWithId): boolean {
+  return (
+    !p.refundInFlight &&
+    (p.state === "paid" || p.state === "reversed" || p.state === "declined" || p.state === "expired")
+  );
+}
+
 function stateLabel(p: PaymentWithId): string {
   switch (p.state) {
     case "paid":
@@ -102,6 +116,19 @@ export function CardPayments({ uid }: { uid: string }) {
   const fits =
     !!target && amount !== null && (target.refundedAmount ?? 0) + amount <= target.amount;
 
+  /**
+   * 🧮 What the admin is choosing between, said before they type: the price
+   * of one day of THIS order, and how many days are still left to send back
+   * (a month refunded in parts cannot be refunded past its own amount).
+   * Asked for on 2026-11-10, when a bare "დღეები" box read as a riddle.
+   */
+  const dayPrice = target ? refundTetri(target.amount, 1) : 0;
+  const leftTetri = target ? target.amount - (target.refundedAmount ?? 0) : 0;
+  let maxDays = 0;
+  if (target) {
+    while (maxDays < CYCLE_DAYS && refundTetri(target.amount, maxDays + 1) <= leftTetri) maxDays++;
+  }
+
   async function onRefund() {
     if (!target || !fits) return;
     const id = target.id;
@@ -146,6 +173,19 @@ export function CardPayments({ uid }: { uid: string }) {
                 </p>
                 <p className="mt-0.5 font-mono text-xs text-muted-foreground">
                   {formatGeorgianDayKey(tbilisiDayKey(at))} {formatTbilisiTime(at)} · {p.id}
+                  {settled(p) && (
+                    <>
+                      {" · "}
+                      <button
+                        type="button"
+                        disabled={recheckingId === p.id}
+                        onClick={() => onRecheck(p)}
+                        className="font-sans underline-offset-2 hover:text-foreground hover:underline"
+                      >
+                        {recheckingId === p.id ? "…" : "Flitt-ში გადამოწმება"}
+                      </button>
+                    </>
+                  )}
                 </p>
                 {/* 💸 A refund asked of Flitt and not settled. While it is
                     here nobody may ask again: if its answer never came, the
@@ -185,14 +225,16 @@ export function CardPayments({ uid }: { uid: string }) {
                     {asking ? "…" : "თანხის დაბრუნება"}
                   </Button>
                 )}
-                <Button
-                  variant="ghost"
-                  className="h-9 text-xs text-muted-foreground"
-                  disabled={recheckingId === p.id}
-                  onClick={() => onRecheck(p)}
-                >
-                  {recheckingId === p.id ? "…" : "Flitt-ში გადამოწმება"}
-                </Button>
+                {!settled(p) && (
+                  <Button
+                    variant="outline"
+                    className="h-9"
+                    disabled={recheckingId === p.id}
+                    onClick={() => onRecheck(p)}
+                  >
+                    {recheckingId === p.id ? "…" : "Flitt-ში გადამოწმება"}
+                  </Button>
+                )}
               </div>
             </li>
           );
@@ -208,15 +250,30 @@ export function CardPayments({ uid }: { uid: string }) {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>თანხის დაბრუნება</AlertDialogTitle>
+            <AlertDialogDescription>
+              მხოლოდ მაშინ, როცა სერვისი ჩვენი მიზეზით ვერ მიეწოდა (იხ. დაბრუნების
+              პოლიტიკა). თუ კლიენტს ფული არ სჭირდება, ჯობია „დღეების დამატება“:
+              უფასოა და ვადას აგრძელებს.
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <div className="grid gap-3 text-sm">
+            {target && (
+              <p className="rounded-md bg-muted px-3 py-2 tabular-nums text-muted-foreground">
+                ერთი დღე: <span className="font-medium text-foreground">{formatTetri(dayPrice)} ₾</span>
+                {" · "}
+                დასაბრუნებლად დარჩა:{" "}
+                <span className="font-medium text-foreground">
+                  {formatTetri(leftTetri)} ₾ ({maxDays} დღე)
+                </span>
+              </p>
+            )}
             <label className="grid gap-1.5">
-              <span className="text-muted-foreground">დღეები</span>
+              <span className="text-muted-foreground">რამდენი დღის თანხა დაბრუნდეს</span>
               <Input
                 type="number"
                 inputMode="numeric"
                 min={1}
-                max={30}
+                max={maxDays || 1}
                 step={1}
                 value={daysInput}
                 onChange={(e) => setDaysInput(e.target.value)}
@@ -226,20 +283,29 @@ export function CardPayments({ uid }: { uid: string }) {
             {amount !== null && (
               <p className="font-medium tabular-nums">დაბრუნდება: {formatTetri(amount)} ₾</p>
             )}
-            <select
-              value={reason}
-              onChange={(e) => setReason(e.target.value as RefundReason)}
-              className="h-10 w-full rounded-md border bg-background px-2"
-            >
-              {(Object.keys(REFUND_REASON_LABEL) as RefundReason[]).map((r) => (
-                <option key={r} value={r}>
-                  {REFUND_REASON_LABEL[r]}
-                </option>
-              ))}
-            </select>
-            {amount !== null && (
+            {daysInput.trim() !== "" && !fits && (
+              <p className="text-red-600 dark:text-red-400">
+                მიუთითეთ 1-დან {maxDays} დღემდე.
+              </p>
+            )}
+            <label className="grid gap-1.5">
+              <span className="text-muted-foreground">მიზეზი</span>
+              <select
+                value={reason}
+                onChange={(e) => setReason(e.target.value as RefundReason)}
+                className="h-10 w-full rounded-md border bg-background px-2"
+              >
+                {(Object.keys(REFUND_REASON_LABEL) as RefundReason[]).map((r) => (
+                  <option key={r} value={r}>
+                    {REFUND_REASON_LABEL[r]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {amount !== null && fits && (
               <p className="rounded-md bg-amber-500/10 px-3 py-2 text-amber-800 dark:text-amber-300">
                 თანხა კლიენტის ბარათზე დაბრუნდება და გამოწერას {days} დღე მოაკლდება.
+                კლიენტი SMS-ით გაიგებს.
               </p>
             )}
           </div>
