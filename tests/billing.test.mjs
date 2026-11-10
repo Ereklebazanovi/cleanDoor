@@ -185,6 +185,40 @@ describe("resumedPaidUntil", () => {
     assert.equal(resumed, addDays(midnightPaidUntil, 3));
   });
 
+  test("pausing again before 08:00 does not credit the same day twice", () => {
+    // 07:00 pause, 07:10 resume: today is skipped (service restarts tomorrow,
+    // so startsOn moves to the 12th). A second 07:20 to 07:30 round on the
+    // same morning must find nothing left to credit.
+    const sub = paidFor(5, { status: "paused", pausedAt: "2026-08-11T03:00:00.000Z" });
+    const first = resumedPaidUntil(sub, new Date("2026-08-11T03:10:00.000Z"));
+    assert.equal(first, addDays(sub.paidUntil, 1));
+    const again = {
+      ...sub,
+      paidUntil: first,
+      startsOn: "2026-08-12",
+      pausedAt: "2026-08-11T03:20:00.000Z",
+    };
+    assert.equal(resumedPaidUntil(again, new Date("2026-08-11T03:30:00.000Z")), first);
+  });
+
+  test("a client whose service has not started yet is credited from startsOn", () => {
+    // Paid at 06:00 (visits from the 12th), paused at 07:00, back at 23:00 on
+    // the 13th: the 11th was never a service day, the 12th and 13th were.
+    const sub = paidFor(30, {
+      status: "paused",
+      startsOn: "2026-08-12",
+      pausedAt: "2026-08-11T03:00:00.000Z",
+    });
+    assert.equal(
+      resumedPaidUntil(sub, new Date("2026-08-11T19:00:00.000Z")),
+      sub.paidUntil,
+    );
+    assert.equal(
+      resumedPaidUntil(sub, new Date("2026-08-13T19:00:00.000Z")),
+      addDays(sub.paidUntil, 2),
+    );
+  });
+
   test("resume long after the month lapsed still credits only the skipped days", () => {
     // Lapsed 20 days before NOW, paused 3 days before NOW: only the 3 skipped
     // days are added to paidUntil, leaving it in the past rather than rebasing.

@@ -221,6 +221,12 @@ export function paidUntilFromStart(startsOn: string): string {
  * Counting milliseconds instead shifted `paidUntil` off midnight and credited
  * hours on days whose morning visit had already happened.
  *
+ * No day before `startsOn` is a service day, so none is skipped. Without this
+ * floor, pausing and resuming before 08:00 over and over credited the same
+ * day again on every round (each resume moves `startsOn` to tomorrow), and a
+ * client who paid at 07:00 could pause at once and be credited for a day that
+ * was never theirs to begin with.
+ *
  * Falls back to `undefined` when there is no `paidUntil`, and to the stored
  * value if the pause was never stamped (a document paused before `pausedAt`
  * existed).
@@ -235,8 +241,10 @@ export function resumedPaidUntil(
   const pauseDay = tbilisiDayKey(sub.pausedAt);
   const pauseDayRouteMs =
     new Date(tbilisiMidnightISO(pauseDay)).getTime() + ROUTE_BUILD_HOUR_MS;
-  const firstSkipped =
+  const firstAfterPause =
     pausedMs <= pauseDayRouteMs ? pauseDay : tbilisiDayKey(sub.pausedAt, 1);
+  const firstSkipped =
+    sub.startsOn && sub.startsOn > firstAfterPause ? sub.startsOn : firstAfterPause;
   const resumeTomorrowMidnightMs = new Date(
     tbilisiMidnightISO(tbilisiDayKey(now), 1),
   ).getTime();
