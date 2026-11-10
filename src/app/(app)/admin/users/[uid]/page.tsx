@@ -841,7 +841,7 @@ function UserDetail() {
                         ? formatTbilisiTime(p.completedAt)
                         : "შესრულებულია"
                       : p.status === "failed"
-                        ? `${p.failReason ? FAIL_REASON_LABEL[p.failReason] : "ვერ შესრულდა"}${p.note ? ` · „${p.note}"` : ""}`
+                        ? `${p.failReason ? FAIL_REASON_LABEL[p.failReason] : "ვერ შესრულდა"}${p.note ? ` · „${p.note}“` : ""}`
                         : "მოლოდინში"}
                   </span>
                 </li>

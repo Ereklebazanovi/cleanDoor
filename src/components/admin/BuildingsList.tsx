@@ -96,7 +96,7 @@ export function BuildingsList() {
       await setBuildingCourier(b.id, courierId || null);
       const name = couriers.find((c) => c.uid === courierId)?.name;
       toast.success(
-        name ? `„${b.name}" გადაეცა: ${name}` : `„${b.name}" გაუნაწილებელია`,
+        name ? `„${b.name}“ გადაეცა: ${name}` : `„${b.name}“ გაუნაწილებელია`,
       );
     } catch {
       toast.error("ვერ შეინახა. სცადეთ თავიდან.");
@@ -184,7 +184,7 @@ export function BuildingsList() {
     try {
       const { waiting = 0, notified = 0 } = await openBuilding(b.id);
       toast.success(
-        `„${b.name}" გაიხსნა. მოლოდინში იყო ${waiting}, SMS მიიღო ${notified}.`,
+        `„${b.name}“ გაიხსნა. მოლოდინში იყო ${waiting}, SMS მიიღო ${notified}.`,
       );
     } catch {
       toast.error("ვერ გაიხსნა. სცადეთ თავიდან.");

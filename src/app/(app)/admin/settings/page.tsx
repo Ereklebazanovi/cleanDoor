@@ -132,7 +132,7 @@ function RoleChangeButton({
     setBusy(true);
     try {
       await updateUserRole(user.uid, to);
-      toast.success(`${user.name}: ახალი როლი „${ROLE_LABEL[to]}".`);
+      toast.success(`${user.name}: ახალი როლი „${ROLE_LABEL[to]}“.`);
       onDone?.();
     } catch {
       toast.error("როლი ვერ შეიცვალა. სცადეთ თავიდან.");

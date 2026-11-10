@@ -320,7 +320,7 @@ function Leads() {
             {loading
               ? "იტვირთება…"
               : remaining > 0
-                ? `„პირველი 100"-ის ბენეფიტამდე დარჩა ${remaining} ადგილი.`
+                ? `„პირველი 100“-ის ბენეფიტამდე დარჩა ${remaining} ადგილი.`
                 : "„პირველი 100“ შევსებულია 🎉"}
           </CardDescription>
         </CardHeader>

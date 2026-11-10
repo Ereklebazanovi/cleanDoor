@@ -405,7 +405,7 @@ export function buildEvent(e: EventInput): BuiltEvent {
       return {
         code: "pkf",
         type: "pickup_failed",
-        inApp: `დღეს ვიზიტი ვერ შესრულდა: ${FAIL_REASON_LABEL[e.reason]}${note ? ` · „${note}"` : ""}`,
+        inApp: `დღეს ვიზიტი ვერ შესრულდა: ${FAIL_REASON_LABEL[e.reason]}${note ? ` · „${note}“` : ""}`,
         // Only the first of a run. See `streak` on the input type: telling
         // someone every morning that their empty doorway was empty again is
         // the daily-noise mistake, wearing a different hat.
