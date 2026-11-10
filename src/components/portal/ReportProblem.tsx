@@ -21,13 +21,31 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 
+const REPORT_STORAGE_PREFIX = "cd.report.";
+
+function hasReported(pickupId: string): boolean {
+  try {
+    return localStorage.getItem(`${REPORT_STORAGE_PREFIX}${pickupId}`) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function markReported(pickupId: string): void {
+  try {
+    localStorage.setItem(`${REPORT_STORAGE_PREFIX}${pickupId}`, "1");
+  } catch {
+    // Storage may be disabled or full; in-memory state still hides the button.
+  }
+}
+
 /**
- * "პრობლემის შეტყობინება" on a failed visit: a few words to us, from the place
- * the client read that it failed.
+ * "პრობლემის შეტყობინება" on a completed or failed visit: a few words to us,
+ * from the place the client read the visit outcome.
  *
- * Gone once sent, for as long as this screen stays open: the client cannot
- * read their reports back (only admins can), so the button disappearing is
- * the confirmation, together with the toast.
+ * Gone once sent, and remembered per pickup in `localStorage`: the client
+ * cannot read their reports back (only admins can), so the button staying
+ * hidden across reloads is the confirmation, together with the toast.
  */
 export function ReportProblem({
   pickupId,
@@ -39,7 +57,10 @@ export function ReportProblem({
   const { firebaseUser } = useAuth();
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
-  const [sent, setSent] = useState(false);
+  const [sentFor, setSentFor] = useState<string | null>(() =>
+    hasReported(pickupId) ? pickupId : null,
+  );
+  const sent = sentFor === pickupId || hasReported(pickupId);
 
   if (sent || !firebaseUser) return null;
 
@@ -48,7 +69,8 @@ export function ReportProblem({
     setSending(true);
     try {
       await createProblemReport({ userId: firebaseUser.uid, pickupId, text });
-      setSent(true);
+      markReported(pickupId);
+      setSentFor(pickupId);
       toast.success("გაიგზავნა. გადავხედავთ და დაგიკავშირდებით.");
     } catch {
       toast.error("ვერ გაიგზავნა. სცადეთ თავიდან.");

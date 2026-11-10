@@ -507,6 +507,10 @@ function Portal() {
             <p className="mt-3 text-sm text-background/70">
               სივრცე მოწესრიგებულია.
             </p>
+            <ReportProblem
+              pickupId={todayPickup.id}
+              className="mt-3 h-9 border-background/25 bg-transparent text-background hover:bg-background/10 hover:text-background dark:border-background/25 dark:bg-transparent dark:hover:bg-background/10"
+            />
           </div>
         ) : todayPickup?.status === "failed" ? (
           /* ვერ შესრულდა: პრობლემა + გეგმა, არა განგაში */
@@ -1027,7 +1031,7 @@ function Portal() {
                             : "ვერ შესრულდა")
                         : "არ შესრულებულა"}
                   </span>
-                  {p.status === "failed" && (
+                  {(p.status === "failed" || p.status === "done") && (
                     <div className="basis-full pl-7">
                       <ReportProblem pickupId={p.id} className="h-8" />
                     </div>

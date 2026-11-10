@@ -249,7 +249,7 @@ function FullHistory() {
                             ასისტენტის შენიშვნა: „{p.note}“
                           </p>
                         )}
-                        {p.status === "failed" && (
+                        {(p.status === "failed" || p.status === "done") && (
                           <ReportProblem pickupId={p.id} className="mt-2 h-8" />
                         )}
                       </div>
