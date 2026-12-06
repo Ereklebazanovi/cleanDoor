@@ -192,6 +192,24 @@ function UserDetail() {
    */
   async function onLinkBuilding(buildingId: string) {
     if (!uid) return;
+    // ⚠️ Moving a paying client off an open building stops their visits from
+    // the next morning, and the days they paid for run out unserved. One
+    // stray pick in a dropdown did that silently (audit A-04), so it asks.
+    // A native confirm: the select is controlled, so cancelling leaves it on
+    // the building it was on.
+    const target = buildings.find((b) => b.id === buildingId);
+    const status = sub ? effectiveStatus(sub) : null;
+    if (
+      (status === "active" || status === "paused") &&
+      !(target && isBuildingLive(target)) &&
+      !window.confirm(
+        `„${user?.name ?? ""}“-ს გადახდილი გამოწერა აქვს. ${
+          target ? "ეს კორპუსი ჯერ დახურულია, ამიტომ" : "კორპუსის გარეშე"
+        } ვიზიტები ხვალიდან შეწყდება, გადახდილი დღეები კი არ დაბრუნდება. გავაგრძელოთ?`,
+      )
+    ) {
+      return;
+    }
     setLinking(true);
     try {
       await updateUserBuilding(uid, buildingId || null);
@@ -449,18 +467,28 @@ function UserDetail() {
                 <dt className="text-muted-foreground">ვადა</dt>
                 <dd className="tabular-nums">
                   {sub.paidUntil ? (
-                    <>
-                      {formatPaidUntil(sub.paidUntil)}
-                      <span className="ml-2 text-muted-foreground">
-                        {(() => {
-                          const left = daysLeft(sub);
-                          if (left === null) return null;
-                          return left > 0
-                            ? `${left} დღე`
-                            : `${-left} დღით ადრე ამოიწურა`;
-                        })()}
-                      </span>
-                    </>
+                    (() => {
+                      // ⏸ Paused: the date the client gets on resuming, pause
+                      // credit included, the one their portal shows. The
+                      // stored `paidUntil` read as days lost (audit F-02).
+                      const paused = effectiveStatus(sub) === "paused";
+                      const shown = paused
+                        ? (resumedPaidUntil(sub) ?? sub.paidUntil)
+                        : sub.paidUntil;
+                      const left = daysLeft({ ...sub, paidUntil: shown });
+                      return (
+                        <>
+                          {formatPaidUntil(shown)}
+                          <span className="ml-2 text-muted-foreground">
+                            {left === null
+                              ? null
+                              : left > 0
+                                ? `${left} დღე${paused ? ", პაუზის დღეების ჩათვლით" : ""}`
+                                : `${-left} დღის წინ ამოიწურა`}
+                          </span>
+                        </>
+                      );
+                    })()
                   ) : (
                     "-"
                   )}
@@ -479,7 +507,12 @@ function UserDetail() {
                     <dt className="text-muted-foreground">გაუქმება</dt>
                     <dd className="text-amber-700">
                       აღარ განახლდება
-                      {sub.paidUntil && ` · ${formatPaidUntil(sub.paidUntil)}`}
+                      {sub.paidUntil &&
+                        ` · ${formatPaidUntil(
+                          effectiveStatus(sub) === "paused"
+                            ? (resumedPaidUntil(sub) ?? sub.paidUntil)
+                            : sub.paidUntil,
+                        )}`}
                     </dd>
                   </>
                 )}
@@ -603,7 +636,12 @@ function UserDetail() {
                         {cardOn &&
                           "ბარათით გადახდას ეს არ სჭირდება, ის თავისით აისახება. "}
                         „{user.name}“-ს დაემატება {CYCLE_DAYS} დღე
-                        {sub?.paidUntil ? " დარჩენილ დღეებზე" : ""}. დარწმუნდით,
+                        {/* An expired client has no days left to add to:
+                            their month starts tomorrow (audit A-03). */}
+                        {sub && (daysLeft(sub) ?? 0) > 0
+                          ? " დარჩენილ დღეებზე"
+                          : ", ათვლა ხვალიდან დაიწყება"}
+                        . დარწმუნდით,
                         რომ თანხა ნამდვილად შემოვიდა. შეცდომის შემთხვევაში აქვე
                         გამოიყენეთ „ბოლო გადახდის გაუქმება“.
                       </AlertDialogDescription>
@@ -722,7 +760,7 @@ function UserDetail() {
                         </AlertDialogTitle>
                         <AlertDialogDescription>
                           „{user.name}“-ის გამოწერა დაბრუნდება იმ
-                          მდგომარეობაში, რაც {formatGeorgianDayKey(tbilisiDayKey(sub.previousBilling.at), "on")}
+                          მდგომარეობაში, რაც {formatGeorgianDayKey(tbilisiDayKey(sub.previousBilling.at), "on")}{" "}
                           გადახდის ჩაწერამდე იყო.
                           {sub.previousBilling.existed
                             ? " ვადა და გადახდილი თვეები დაბრუნდება."

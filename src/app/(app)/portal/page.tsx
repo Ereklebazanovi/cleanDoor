@@ -54,6 +54,7 @@ import {
   FAIL_REASON_LABEL,
   type PickupWithId,
 } from "@/lib/pickups";
+import { clientFailLabel } from "@/lib/pickupReasons";
 import {
   createBagRequest,
   subscribeMyBagRequests,
@@ -65,7 +66,10 @@ import { ENTITY } from "@/lib/legal";
 import { cn } from "@/lib/utils";
 import type { MyCardPayment, Subscription, SubscriptionStatus } from "@/types";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { ReportProblem } from "@/components/portal/ReportProblem";
+import {
+  canReportVisit,
+  ReportProblem,
+} from "@/components/portal/ReportProblem";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   AlertDialog,
@@ -345,7 +349,9 @@ function Portal() {
             : action === "renew"
               ? `თვე განახლდა. ვადა: ${updated.paidUntil ? formatPaidUntil(updated.paidUntil) : "-"}.`
               : action === "cancel"
-                ? "გამოწერა აღარ განახლდება. ვადის ბოლომდე ყველაფერი ჩვეულებრივად გრძელდება."
+                ? subStatus === "paused"
+                  ? "გამოწერა აღარ განახლდება."
+                  : "გამოწერა აღარ განახლდება. ვადის ბოლომდე ყველაფერი ჩვეულებრივად გრძელდება."
                 : action === "uncancel"
                   ? "გამოწერა გრძელდება."
                   : "გამოწერა გააქტიურდა.",
@@ -549,8 +555,14 @@ function Portal() {
               დატოვეთ პაკეტი კართან
             </p>
             <p className="mt-2 text-sm text-muted-foreground">
-              ასისტენტი მალე მოგემსახურებათ. ვიზიტის დასრულებისთანავე,
-              აქ აისახება ზუსტი დრო.
+              {/* ⏸ Paused after 08:00: the route was already built and the
+                  day was not credited back, so the visit still happens and
+                  the pause starts tomorrow. Saying only "paused" under a
+                  card that says "leave the bag" was the contradiction the
+                  audit found (F-03). */}
+              {subStatus === "paused"
+                ? "სერვისი ხვალიდან შეჩერდება. დღევანდელი ვიზიტი ჩვეულებრივ შედგება."
+                : "ასისტენტი მალე მოგემსახურებათ. ვიზიტის დასრულებისთანავე, აქ აისახება ზუსტი დრო."}
             </p>
           </div>
         ) : subStatus === "paused" ? (
@@ -823,7 +835,22 @@ function Portal() {
                 <div className="rounded-lg bg-muted px-3 py-2.5 text-sm">
                   <p className="text-muted-foreground">
                     გამოწერა აღარ განახლდება.
-                    {sub.paidUntil && (
+                    {/* ⏸ While paused nothing "continues as usual", and the
+                        stored `paidUntil` is not the date they will get: the
+                        credited one is (audit F-02, C-01). */}
+                    {sub.paidUntil && subStatus === "paused" ? (
+                      <>
+                        {" "}
+                        სერვისის გაგრძელების შემდეგ ვიზიტები{" "}
+                        <span className="font-medium text-foreground">
+                          {formatPaidUntil(
+                            resumedPaidUntil(sub) ?? sub.paidUntil,
+                            "until",
+                          )}
+                        </span>{" "}
+                        შესრულდება.
+                      </>
+                    ) : sub.paidUntil ? (
                       <>
                         {" "}
                         ვიზიტები{" "}
@@ -832,7 +859,7 @@ function Portal() {
                         </span>{" "}
                         ჩვეულებრივ გაგრძელდება.
                       </>
-                    )}
+                    ) : null}
                   </p>
                   <Button
                     variant="outline"
@@ -840,7 +867,13 @@ function Portal() {
                     disabled={busy}
                     onClick={() => act("uncancel")}
                   >
-                    {busy ? "…" : "გამოწერის გაგრძელება"}
+                    {/* Paused, the card already has "სერვისის გაგრძელება";
+                        two "გაგრძელება" buttons side by side read as one. */}
+                    {busy
+                      ? "…"
+                      : subStatus === "paused"
+                        ? "გაუქმების მოხსნა"
+                        : "გამოწერის გაგრძელება"}
                   </Button>
                 </div>
               ) : (
@@ -1026,12 +1059,10 @@ function Portal() {
                     {p.status === "done"
                       ? (timeOf(p.completedAt) ?? "შესრულებულია")
                       : p.status === "failed"
-                        ? (p.failReason
-                            ? FAIL_REASON_LABEL[p.failReason]
-                            : "ვერ შესრულდა")
+                        ? clientFailLabel(p)
                         : "არ შესრულებულა"}
                   </span>
-                  {(p.status === "failed" || p.status === "done") && (
+                  {canReportVisit(p) && (
                     <div className="basis-full pl-7">
                       <ReportProblem pickupId={p.id} className="h-8" />
                     </div>

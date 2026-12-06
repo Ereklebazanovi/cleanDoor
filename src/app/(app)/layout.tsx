@@ -1,4 +1,5 @@
 import { AppShell } from "@/components/app-shell/AppShell";
+import { BodySurface } from "@/components/app-shell/BodySurface";
 
 /**
  * Every signed-in screen (`/portal`, `/staff`, `/admin`, `/account`).
@@ -16,6 +17,8 @@ export default function AppGroupLayout({
 }) {
   return (
     <div className="surface-app flex min-h-dvh flex-col">
+      {/* Dialogs, sheets and toasts render outside this div. */}
+      <BodySurface />
       <AppShell>{children}</AppShell>
     </div>
   );

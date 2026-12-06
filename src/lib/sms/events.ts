@@ -117,6 +117,8 @@ export type EventInput =
       uid: string;
       amountTetri: number;
       paidUntil: string;
+      /** Every day of a month that had not started was refunded. */
+      ended?: boolean;
       refundId: string;
     }
   | {
@@ -298,7 +300,11 @@ export function buildEvent(e: EventInput): BuiltEvent {
       };
 
     case "refunded": {
-      const text = `თქვენს ბარათზე დაბრუნდა ${formatTetri(e.amountTetri)} ₾. გამოწერის ვადა: ${formatPaidUntil(e.paidUntil)}.`;
+      // A refund that took the whole unstarted month ends the subscription;
+      // "ვადა: today" under it read as a mistake (audit, texts table).
+      const text = e.ended
+        ? `თქვენს ბარათზე დაბრუნდა ${formatTetri(e.amountTetri)} ₾. გამოწერა შეწყდა.`
+        : `თქვენს ბარათზე დაბრუნდა ${formatTetri(e.amountTetri)} ₾. გამოწერის ვადა: ${formatPaidUntil(e.paidUntil)}.`;
       return {
         code: "rfd",
         type: "subscription",

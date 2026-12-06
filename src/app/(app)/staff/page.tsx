@@ -23,6 +23,7 @@ import { OfflineNotice } from "@/components/app-shell/OfflineNotice";
 import { useAuth } from "@/context/AuthContext";
 import {
   subscribeDayPickups,
+  tbilisiDayAnchor,
   ensureTodayPickups,
   fetchTomorrowOutlook,
   fetchDayAccess,
@@ -127,11 +128,10 @@ function Staff() {
   const isReadOnly = profile?.role === "admin";
 
   const [dayOffset, setDayOffset] = useState(0);
-  const day = useMemo(() => {
-    const d = new Date();
-    d.setUTCDate(d.getUTCDate() + dayOffset);
-    return d;
-  }, [dayOffset]);
+  // The Tbilisi day, held at its noon so the UTC-keyed visit query, the date
+  // and the weekday in the header all name the same day at every hour. See
+  // `tbilisiDayAnchor`.
+  const day = useMemo(() => tbilisiDayAnchor(new Date(), dayOffset), [dayOffset]);
   const isToday = dayOffset === 0;
 
   const [pickups, setPickups] = useState<PickupWithId[]>([]);
@@ -269,7 +269,11 @@ function Staff() {
   const dayKey = day.toISOString().slice(0, 10);
   const [accessSeen, setAccessSeen] = useState<{ day: string; data: DayAccess | null } | null>(null);
   const visitCount = pickups.length;
+  // A courier may read entrance codes for today only (`mayReadDayAccess`);
+  // asking for another day just earned a 403 in the console.
+  const mayAskAccess = isToday || isReadOnly;
   useEffect(() => {
+    if (!mayAskAccess) return;
     let active = true;
     const load = () => {
       if (document.visibilityState !== "visible") return;
@@ -283,7 +287,7 @@ function Staff() {
       active = false;
       document.removeEventListener("visibilitychange", load);
     };
-  }, [dayKey, visitCount]);
+  }, [dayKey, visitCount, mayAskAccess]);
   /** `undefined` until known; `null` when the client has not said. */
   const accessFor = (pickupId: string): CourierAccess | null | undefined =>
     accessSeen?.day === dayKey && accessSeen.data
@@ -636,7 +640,9 @@ function Staff() {
                 : "text-muted-foreground hover:text-foreground"
             }`}
           >
-            <span className="max-w-full truncate">{label}</span>
+            {/* 11px on a phone: at 12px "გაუნაწილებელი" lost its ending in a
+                third of a 375px screen (audit S-02). */}
+            <span className="max-w-full truncate text-[11px] sm:text-xs">{label}</span>
             <span
               className={`rounded-md px-1.5 font-num text-[11px] leading-5 tabular-nums ${
                 value === "unassigned" && count > 0
@@ -822,7 +828,11 @@ function Staff() {
                       {/* The street, at reading size. It was `font-medium` at
                           14px, the same weight as the counter under it, on a
                           screen used outdoors at arm's length while walking. */}
-                      <span className="block truncate text-lg font-semibold leading-tight">
+                      {/* 📱 Wraps, never truncates: "ჭავჭავაძის 37, კორპ. A"
+                          and "… კორპ. B" were cut to the same "ჭავჭავაძის 37,
+                          კორ…" on a phone, and the block letter IS the
+                          address (audit S-02). */}
+                      <span className="block text-lg font-semibold leading-tight wrap-break-word">
                         {/* Never the raw id. A document key tells a courier
                             standing on a street precisely nothing, and the
                             flats below keep their full address when the
@@ -1167,7 +1177,10 @@ function Staff() {
                                 className="h-11 w-full"
                                 onClick={closeProblem}
                               >
-                                გაუქმება
+                                {/* "დახურვა", not "გაუქმება": four rows up,
+                                    "გაუქმება" undoes a finished visit, and the
+                                    same word for both was the audit's S-03. */}
+                                დახურვა
                               </Button>
                             </div>
                           )}
@@ -1191,7 +1204,7 @@ function Staff() {
 }
 
 /**
- * ↩️ "გაუქმება" on a visit closed today: the way back from a wrong tap.
+ * ↩️ "შეცვლა" on a visit closed today: the way back from a wrong tap.
  *
  * Small and quiet on purpose. It sits on rows that are finished, and the
  * screen exists to move the courier on to the next door, so it must never
@@ -1270,7 +1283,7 @@ function ReopenVisit({
             className="-my-2 h-10 shrink-0 self-center px-2.5 text-xs text-muted-foreground"
             disabled={disabled || busy}
           >
-            {busy ? "…" : "გაუქმება"}
+            {busy ? "…" : "შეცვლა"}
           </Button>
         }
       />
@@ -1282,7 +1295,7 @@ function ReopenVisit({
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>გაუქმება</AlertDialogCancel>
+          <AlertDialogCancel>უკან</AlertDialogCancel>
           <AlertDialogAction onClick={onConfirm}>დაბრუნება</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

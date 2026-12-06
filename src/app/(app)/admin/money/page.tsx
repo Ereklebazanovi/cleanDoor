@@ -543,16 +543,31 @@ function MoneyRow({
             ? `ვადა ${formatPaidUntil(sub.paidUntil)}`
             : // 💳 With cards on, nobody is waiting on the admin: the client
               // pays from their own portal and this row moves by itself.
+              // Only someone in an OPEN building can pay; the waitlist and an
+              // address still being checked cannot, and "waiting for a card
+              // payment" on them was wrong (audit A-02).
               cardOn
-              ? "ელოდება ბარათით გადახდას"
+              ? row.firstPayment
+                ? "ელოდება ბარათით გადახდას"
+                : !user.buildingId
+                  ? "მისამართი მოწმდება"
+                  : "კორპუსის გახსნის მოლოდინში"
               : "გადახდა არ დაფიქსირებულა";
   const via = sub?.lastPaymentVia ? ` · ${VIA_LABEL[sub.lastPaymentVia]}` : "";
 
   return (
-    <li className={cn("flex items-center gap-2 px-3 py-3", !first && "border-t")}>
+    // 📱 The row wraps: on a phone the button goes under the name instead of
+    // squeezing it to two letters, which made two clients read the same next
+    // to the button that grants a paid month (audit A-02).
+    <li
+      className={cn(
+        "flex flex-wrap items-center gap-2 px-3 py-3",
+        !first && "border-t",
+      )}
+    >
       <Link
         href={`/admin/users/${user.uid}`}
-        className="flex min-w-0 flex-1 items-center gap-3 rounded-lg transition-colors hover:opacity-70"
+        className="flex min-w-48 flex-1 items-center gap-3 rounded-lg transition-colors hover:opacity-70"
       >
         <span className="grid size-9 shrink-0 place-items-center rounded-full bg-muted text-xs font-semibold">
           {user.name.trim().slice(0, 2).toUpperCase() || "•"}
@@ -585,7 +600,7 @@ function MoneyRow({
         <Button
           size="sm"
           variant={row.collectable && !cardOn ? "default" : "outline"}
-          className={cn("h-9 shrink-0", cardOn && "text-muted-foreground")}
+          className={cn("ml-auto h-9 shrink-0", cardOn && "text-muted-foreground")}
           disabled={busy}
           onClick={onRecord}
         >

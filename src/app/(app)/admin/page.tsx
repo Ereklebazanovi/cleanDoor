@@ -23,6 +23,7 @@ import {
   type SubscriptionWithId,
 } from "@/lib/subscriptions";
 import { billingStateOf, isCollectable } from "@/lib/billingState";
+import { isVisitDue, routeBuildAt } from "@/lib/billing";
 import { useSettings } from "@/context/SettingsContext";
 import { subscribeUsers, type UserWithId } from "@/lib/users";
 import { subscribeLeads, type LeadWithId } from "@/lib/leads";
@@ -118,6 +119,23 @@ function Dashboard() {
     [],
   );
   useEffect(() => subscribeAllSubscriptions((l) => setSubs(l)), []);
+
+  /** Visits owed today by the same rule the 08:00 run builds the day with. */
+  const { dueToday, beforeRouteBuild } = useMemo(() => {
+    const now = new Date();
+    const dayKey = tbilisiDayKey(now);
+    const buildAt = routeBuildAt(now);
+    const at = new Date(Math.max(now.getTime(), buildAt));
+    const live = new Set(buildingList.filter((b) => b.live).map((b) => b.id));
+    const buildingOf = new Map(clients.map((c) => [c.uid, c.buildingId]));
+    return {
+      dueToday: subs.filter(
+        (s) =>
+          isVisitDue(s, dayKey, at) && live.has(buildingOf.get(s.uid) ?? ""),
+      ).length,
+      beforeRouteBuild: now.getTime() < buildAt,
+    };
+  }, [subs, clients, buildingList]);
   useEffect(
     () =>
       subscribeUsers((l) => {
@@ -376,11 +394,19 @@ function Dashboard() {
           screen of zeroes looks broken rather than empty. The developer who
           built this could not tell the difference on his own product; a
           founder has no chance. One sentence removes the whole question. */}
+      {/* ⏰ An empty day is not always "nobody paid": before 08:00 the route
+          simply is not built yet, and after it an empty day with visits owed
+          means the morning run did not happen (audit A-04). The old sentence
+          blamed the clients in both cases and hid the second one. */}
       {todayPickups.length === 0 && (
         <p className="mt-3 text-sm text-muted-foreground">
           {clients.length === 0
             ? "ჯერ არცერთი კლიენტი არ დარეგისტრირებულა."
-            : "დღეს ვიზიტი არ არის დაგეგმილი, რადგან არავის აქვს გადახდილი გამოწერა. გადახდის ჩაწერის შემდეგ ვიზიტები ავტომატურად გაჩნდება."}
+            : dueToday === 0
+              ? "დღეს ვიზიტი არ არის დაგეგმილი, რადგან არავის აქვს გადახდილი გამოწერა. გადახდის ჩაწერის შემდეგ ვიზიტები ავტომატურად გაჩნდება."
+              : beforeRouteBuild
+                ? `დღის მარშრუტი 08:00-ზე აეწყობა (${dueToday} ვიზიტი).`
+                : `დღეს ${dueToday} ვიზიტი ეკუთვნის კლიენტებს, მაგრამ მარშრუტი ჯერ არ აწყობილა. ის თავისით აეწყობა, როცა კურიერი აპს გახსნის. თუ არ გაჩნდა, დეველოპერს მიწერეთ.`}
         </p>
       )}
 

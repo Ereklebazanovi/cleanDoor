@@ -60,28 +60,36 @@ export async function POST(request: Request) {
   }
 
   const ref = db.collection("bagRequests").doc(requestId);
-  const snap = await ref.get();
-  if (!snap.exists) {
-    return NextResponse.json({ error: "no_such_request" }, { status: 404 });
-  }
 
-  const req = snap.data() as { userId: string; status: string };
-  // Already closed: no second write and no second message. The idempotency key
-  // would stop the text anyway, but an honest 409 keeps the admin's screen from
-  // claiming it did something it did not.
-  if (req.status === "fulfilled") {
-    return NextResponse.json({ error: "already_fulfilled" }, { status: 409 });
-  }
-
+  // 🔒 Read and close in ONE transaction. Read outside it, two taps at once
+  // both saw "open", both answered 200 and both wrote an in-app notice (the
+  // SMS lock stopped only the second text; audit S-03).
+  //
   // 👤 Who handed it over, from the verified token rather than the body: the
   // admin's "გაცემული პაკეტები" list reads it to answer which courier gave
   // which client a roll, and that answer is only worth having if the caller
   // could not choose it.
-  await ref.update({
-    status: "fulfilled",
-    fulfilledAt: new Date().toISOString(),
-    fulfilledBy: callerUid,
+  const outcome = await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) return { error: "no_such_request" as const };
+    const data = snap.data() as { userId: string; status: string };
+    // Already closed: no second write and no second message. An honest 409
+    // keeps the screen from claiming it did something it did not.
+    if (data.status === "fulfilled") return { error: "already_fulfilled" as const };
+    tx.update(ref, {
+      status: "fulfilled",
+      fulfilledAt: new Date().toISOString(),
+      fulfilledBy: callerUid,
+    });
+    return { req: data };
   });
+  if ("error" in outcome) {
+    return NextResponse.json(
+      { error: outcome.error },
+      { status: outcome.error === "no_such_request" ? 404 : 409 },
+    );
+  }
+  const req = outcome.req;
 
   const now = new Date();
   const event = buildEvent({

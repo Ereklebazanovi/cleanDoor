@@ -4,11 +4,17 @@ import { DAILY_PICKUPS_MONITOR } from "@/lib/sentryOptions";
 import { reportError } from "@/lib/server/report";
 import { timingSafeEqual } from "node:crypto";
 import type { Firestore } from "firebase-admin/firestore";
-import { daysLeft, isPaidUp, isVisitDue } from "@/lib/billing";
+import {
+  daysLeft,
+  isPaidUp,
+  isVisitDue,
+  routeBuildAt,
+} from "@/lib/billing";
 import { coerceSettings, SETTINGS_DOC } from "@/lib/settings";
 import { getAdmin } from "@/lib/firebaseAdmin";
 import { buildEvent, type EventInput } from "@/lib/sms/events";
 import { notifyUser } from "@/lib/server/notify";
+import { UNCLOSED_NOTE } from "@/lib/pickupReasons";
 import type { Pickup, Subscription, User } from "@/types";
 
 export const runtime = "nodejs";
@@ -402,7 +408,20 @@ async function runDaily(
         .collection("subscriptions")
         .doc(pickup.userId)
         .get();
-      status = subSnap.exists ? (subSnap.data() as Subscription).status : null;
+      const subscription = subSnap.exists
+        ? (subSnap.data() as Subscription)
+        : null;
+      status = subscription?.status ?? null;
+      // ⏸ Paused after this morning's route was built: today was not
+      // credited back (`resumedPaidUntil`), so today's visit is still theirs.
+      // Withdrawing it took a paid day with nothing in return.
+      if (
+        status === "paused" &&
+        subscription?.pausedAt &&
+        new Date(subscription.pausedAt).getTime() > routeBuildAt(now)
+      ) {
+        continue;
+      }
     }
     if (!status || !STOPPED.has(status)) continue;
 
@@ -453,7 +472,7 @@ async function runDaily(
     await queue.update(doc.ref, {
       status: "failed",
       failReason: "other",
-      note: "დღის ბოლოს დაუხურავი",
+      note: UNCLOSED_NOTE,
       // The moment we wrote it off, not a time we are pretending somebody was
       // at the door. `completedAt` means "resolved at" for a failure.
       completedAt: dateISO,
@@ -504,11 +523,21 @@ async function handle(request: Request) {
   const auth = await authorize(request, admin);
   if ("error" in auth) return auth.error;
 
+  // 🌙 Before 08:00 Tbilisi only the schedule may build a day. The courier's
+  // safety net fires whenever /staff is opened, and opened at 00:10 or 06:30
+  // it ran the whole morning early: expiry and renewal texts to sleeping
+  // clients, and (before 04:00, while UTC is still on yesterday) a pass over
+  // the wrong day. Nothing is owed before 08:00, so there is nothing to repair.
+  const now = new Date();
+  if (auth.via !== "cron" && now.getTime() < routeBuildAt(now)) {
+    return NextResponse.json({ skipped: "before_route_build", via: auth.via });
+  }
+
   // ⏰ Only the SCHEDULED run is a check-in. The courier's safety net and the
   // admin's call build the same day, but on no schedule: counted as
   // check-ins they would hide a missed 08:00 run behind a courier who
   // happened to open /staff at 09:30.
-  const run = () => runDaily(admin, new Date());
+  const run = () => runDaily(admin, now);
   try {
     const result =
       auth.via === "cron"

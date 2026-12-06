@@ -1,5 +1,6 @@
 import { CheckCircle2 } from "lucide-react";
 import { Wordmark } from "@/components/Wordmark";
+import { BodySurface } from "@/components/app-shell/BodySurface";
 
 export default function AuthLayout({
   children,
@@ -15,6 +16,8 @@ export default function AuthLayout({
        moment someone CHOOSES to sign in, rather than in the half second after
        they submit a password. */
     <div className="surface-app grid min-h-dvh md:grid-cols-2">
+      {/* Toasts and dialogs render outside this div. */}
+      <BodySurface />
       {/* Brand panel (desktop only; the form stands alone on a phone).
           A dark slab beside a light form, which is what this screen always was.
           ⚠️ Text here is set against `--deep`, so it takes `background`-derived

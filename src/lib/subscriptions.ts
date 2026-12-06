@@ -131,7 +131,10 @@ export async function runSubscriptionAction(
  * the error if it is pressed anyway. One string, so the two cannot drift.
  */
 export const CARD_MONTH_NOT_REVERSIBLE =
-  "ბარათით გადახდილი თვე აქედან არ უქმდება. თანხის დაბრუნება Flitt-ის კაბინეტიდან ხდება.";
+  // ⚠️ It used to send the admin to Flitt's own dashboard, right above the
+  // refund button built for exactly this. A refund made in Flitt's dashboard
+  // gives the money back and leaves every paid day in place (audit A-03).
+  "ბარათით გადახდილი თვე აქედან არ უქმდება. თანხის დასაბრუნებლად გამოიყენეთ ქვემოთ „ბარათით გადახდები“.";
 
 /**
  * Take back the last recorded payment. Admin only, enforced on the server.

@@ -17,6 +17,7 @@
  */
 import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import { addDays, type RefundReason } from "@/lib/billing";
+import { tbilisiMidnightISO } from "@/lib/date";
 import { notifyUser } from "@/lib/server/notify";
 import { PAYMENTS_COLLECTION } from "@/lib/server/paymentLedger";
 import { foldReversal } from "@/lib/server/settlePayment";
@@ -144,6 +145,8 @@ export type RecordOutcome =
       refundedAmount: number;
       full: boolean;
       paidUntil?: string;
+      /** The refund took back every day of a month that had not started. */
+      ended?: boolean;
       refundId: string;
     };
 
@@ -217,10 +220,26 @@ export async function recordRefund(
 
     // The days the money paid for are no longer paid for.
     let paidUntil: string | undefined;
+    let ended = false;
     const sub = subSnap.exists ? (subSnap.data() as Subscription) : null;
     if (sub?.paidUntil) {
       paidUntil = addDays(sub.paidUntil, -r.days);
-      tx.update(subRef, { paidUntil });
+      // 💸 Every day of a month that had not started yet is refunded: the
+      // new `paidUntil` lands on the start date's midnight, still in the
+      // future, and the client read "active, first visit tomorrow" all day
+      // with their money back (audit F-04). Nothing is left to serve, so the
+      // subscription ends now. A refund that leaves any day keeps it as is.
+      if (sub.startsOn && paidUntil <= tbilisiMidnightISO(sub.startsOn)) {
+        ended = true;
+        paidUntil = nowISO;
+        tx.update(subRef, {
+          paidUntil,
+          status: "canceled",
+          cancelAtPeriodEnd: FieldValue.delete(),
+        });
+      } else {
+        tx.update(subRef, { paidUntil });
+      }
     }
     return {
       recorded: true,
@@ -228,6 +247,7 @@ export async function recordRefund(
       refundedAmount,
       full,
       paidUntil,
+      ended,
       refundId: refundRef.id,
     };
   });
@@ -239,6 +259,7 @@ export async function recordRefund(
         uid: outcome.uid,
         amountTetri: r.amount,
         paidUntil: outcome.paidUntil,
+        ended: outcome.ended,
         refundId: outcome.refundId,
       });
       await notifyUser(db, outcome.uid, event, now);

@@ -7,9 +7,9 @@ import { AuthGate } from "@/components/AuthGate";
 import { useAuth } from "@/context/AuthContext";
 import {
   subscribeMyPickups,
-  FAIL_REASON_LABEL,
   type PickupWithId,
 } from "@/lib/pickups";
+import { clientFailLabel, clientNote } from "@/lib/pickupReasons";
 import {
   formatGeorgianDate,
   formatGeorgianDayWeekday,
@@ -18,7 +18,10 @@ import {
   tbilisiDayKey,
 } from "@/lib/date";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ReportProblem } from "@/components/portal/ReportProblem";
+import {
+  canReportVisit,
+  ReportProblem,
+} from "@/components/portal/ReportProblem";
 import { cn } from "@/lib/utils";
 
 type Filter = "all" | "done" | "failed";
@@ -97,7 +100,9 @@ function FullHistory() {
   const groups = useMemo(() => {
     const map = new Map<string, PickupWithId[]>();
     for (const p of filtered) {
-      const key = p.date.slice(0, 7);
+      // The Tbilisi month: a visit dated between midnight and 04:00 on the
+      // 1st is still the previous month in UTC (audit C-08).
+      const key = tbilisiDayKey(p.date).slice(0, 7);
       const bucket = map.get(key);
       if (bucket) bucket.push(p);
       else map.set(key, [p]);
@@ -239,17 +244,15 @@ function FullHistory() {
                                   : ""
                               }`
                             : p.status === "failed"
-                              ? p.failReason
-                                ? FAIL_REASON_LABEL[p.failReason]
-                                : "ვერ შესრულდა"
+                              ? clientFailLabel(p)
                               : "დაგეგმილი"}
                         </p>
-                        {p.status === "failed" && p.note && (
+                        {p.status === "failed" && clientNote(p) && (
                           <p className="mt-0.5 text-xs text-muted-foreground">
-                            ასისტენტის შენიშვნა: „{p.note}“
+                            ასისტენტის შენიშვნა: „{clientNote(p)}“
                           </p>
                         )}
-                        {(p.status === "failed" || p.status === "done") && (
+                        {canReportVisit(p) && (
                           <ReportProblem pickupId={p.id} className="mt-2 h-8" />
                         )}
                       </div>

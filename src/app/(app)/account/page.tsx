@@ -18,10 +18,18 @@ import { AccessEditor } from "@/components/AccessEditor";
 import { ACCESS_COPY } from "@/lib/access";
 import { PageHeading } from "@/components/app-shell/PageHeading";
 import { useAuth } from "@/context/AuthContext";
-import { getBuilding, type BuildingWithId } from "@/lib/buildings";
+import {
+  getBuilding,
+  isBuildingLive,
+  type BuildingWithId,
+} from "@/lib/buildings";
 import { ROLE_LABEL, updateMyProfile } from "@/lib/users";
 import { subscribeSubscription } from "@/lib/subscriptions";
-import { effectiveStatus, formatPaidUntil } from "@/lib/billing";
+import {
+  effectiveStatus,
+  formatPaidUntil,
+  resumedPaidUntil,
+} from "@/lib/billing";
 import { formatGeorgianMonthYear } from "@/lib/date";
 import { phoneErrorMessage, toNationalDigits } from "@/lib/phone";
 import type { Subscription, SubscriptionStatus } from "@/types";
@@ -270,18 +278,21 @@ function Account() {
                 label="ელფოსტა"
                 value={profile.email ?? firebaseUser?.email ?? "-"}
               />
-              {profile.buildingId && (
-                <Row
-                  icon={Building2}
-                  label="კორპუსი"
-                  value={
-                    loadingBuilding
+              {/* A client whose building is not on the list yet used to lose
+                  the row altogether, as if no building had been asked for.
+                  Same words as the portal (audit C-05). */}
+              <Row
+                icon={Building2}
+                label="კორპუსი"
+                value={
+                  !profile.buildingId
+                    ? "მისამართი მოწმდება"
+                    : loadingBuilding
                       ? "…"
                       : (building?.name ?? "კორპუსი მიუწვდომელია")
-                  }
-                  hint={building?.address}
-                />
-              )}
+                }
+                hint={profile.buildingId ? building?.address : undefined}
+              />
               <Row
                 icon={MapPin}
                 label="მისამართი"
@@ -327,7 +338,13 @@ function Account() {
                     <span className="text-sm text-muted-foreground">
                       ვადა:{" "}
                       <span className="font-medium text-foreground">
-                        {formatPaidUntil(sub.paidUntil)}
+                        {/* Paused: the date they will get on resuming, as
+                            the portal shows it (audit F-02). */}
+                        {formatPaidUntil(
+                          effectiveStatus(sub) === "paused"
+                            ? (resumedPaidUntil(sub) ?? sub.paidUntil)
+                            : sub.paidUntil,
+                        )}
                       </span>
                     </span>
                   )}
@@ -350,7 +367,11 @@ function Account() {
                   href="/portal"
                   className="flex items-center justify-between rounded-lg border px-3 py-2.5 text-sm font-medium transition-colors hover:bg-muted/50"
                 >
-                  გამოწერის დაწყება
+                  {/* Only an open building can start a subscription; the
+                      waitlist and the unlisted address cannot (audit C-05). */}
+                  {building && isBuildingLive(building)
+                    ? "გამოწერის დაწყება"
+                    : "სტატუსის ნახვა"}
                   <ArrowRight className="size-4 text-muted-foreground" />
                 </Link>
               </div>

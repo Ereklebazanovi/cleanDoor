@@ -191,6 +191,14 @@ describe("the events that must never cost money", () => {
     assert.equal(buildEvent({ ...WORST.refunded, amountTetri: 7000 }).sms.includes("70 ₾"), true);
   });
 
+  test("💸 a refund that ends an unstarted month says it ended, not a date", () => {
+    const built = buildEvent({ ...WORST.refunded, amountTetri: 6000, ended: true });
+    const text = "თქვენს ბარათზე დაბრუნდა 60 ₾. გამოწერა შეწყდა.";
+    assert.equal(built.inApp, text);
+    assert.equal(built.sms, text);
+    assert.ok(built.sms.length <= 70);
+  });
+
   test("days given back are told in the app, not by text", () => {
     const built = buildEvent(WORST.credited);
     assert.equal(built.sms, null);

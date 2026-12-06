@@ -29,7 +29,7 @@ import {
   subscribeAllSubscriptions,
   type SubscriptionWithId,
 } from "@/lib/subscriptions";
-import { daysLeft, formatPaidUntil } from "@/lib/billing";
+import { daysLeft, formatPaidUntil, resumedPaidUntil } from "@/lib/billing";
 import {
   BILLING_ORDER as ORDER,
   BILLING_STATE as STATE,
@@ -200,7 +200,13 @@ export function UsersManager() {
                         <>
                           {state === "past_due" && left !== null
                             ? `${-left} დღე`
-                            : formatPaidUntil(sub.paidUntil)}
+                            : formatPaidUntil(
+                                // Paused: the date they get on resuming, as
+                                // their portal shows it (audit F-02).
+                                sub.status === "paused"
+                                  ? (resumedPaidUntil(sub) ?? sub.paidUntil)
+                                  : sub.paidUntil,
+                              )}
                           {" · "}
                         </>
                       )}

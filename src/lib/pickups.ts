@@ -11,6 +11,7 @@ import {
   deleteField,
 } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
+import { tbilisiDayKey } from "@/lib/date";
 import { FAIL_REASON_LABEL } from "@/lib/pickupReasons";
 import type { CourierAccess } from "@/lib/access";
 import type { DayOutlook, Pickup, PickupFailReason } from "@/types";
@@ -36,9 +37,22 @@ export function dayBoundsUTC(day: Date) {
   return { startISO: start.toISOString(), endISO: end.toISOString() };
 }
 
-/** UTC bounds of "today". */
+/**
+ * 📅 The instant that stands for a Tbilisi calendar day: its noon (08:00 UTC).
+ *
+ * Visits are keyed on UTC dates, which name the same day as Tbilisi from
+ * 04:00 to midnight. Between midnight and 04:00 Tbilisi, UTC is still on
+ * yesterday, and "today" read off a bare `new Date()` showed the courier
+ * yesterday's route under today's date (Gemini audit F-01). At noon both
+ * clocks agree, so every UTC-keyed helper here reads the right day.
+ */
+export function tbilisiDayAnchor(now = new Date(), addDays = 0): Date {
+  return new Date(`${tbilisiDayKey(now, addDays)}T08:00:00.000Z`);
+}
+
+/** UTC bounds of "today", where today is the Tbilisi calendar day. */
 export function todayBoundsUTC(now = new Date()) {
-  return dayBoundsUTC(now);
+  return dayBoundsUTC(tbilisiDayAnchor(now));
 }
 
 /**
@@ -83,7 +97,7 @@ export function subscribeTodayPickups(
   onChange: (pickups: PickupWithId[], fromCache: boolean) => void,
   onError?: (error: Error) => void,
 ): () => void {
-  return subscribeDayPickups(new Date(), onChange, onError);
+  return subscribeDayPickups(tbilisiDayAnchor(), onChange, onError);
 }
 
 /**

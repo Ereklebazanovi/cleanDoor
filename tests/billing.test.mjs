@@ -39,10 +39,12 @@ import {
   nextPaidUntil,
   paidUntilFromStart,
   PAYMENT_CLEARS,
+  pausedAfterRouteBuild,
   PLAN_ID,
   planLabel,
   resumedPaidUntil,
   RENEWAL_NOTICE_DAYS,
+  routeBuildAt,
   serviceStartsOn,
 } from "@/lib/billing.ts";
 import {
@@ -136,6 +138,26 @@ describe("nextPaidUntil", () => {
 
   test("a first payment buys one cycle from now", () => {
     assert.equal(nextPaidUntil(null, NOW), addDays(NOW.toISOString(), CYCLE_DAYS));
+  });
+});
+
+describe("routeBuildAt / pausedAfterRouteBuild (the 08:00 boundary)", () => {
+  // 08:00 Tbilisi on 2026-12-07 is 04:00 UTC.
+  const BUILD = Date.parse("2026-12-07T04:00:00.000Z");
+
+  test("is 08:00 Tbilisi of the Tbilisi day, at every hour of that day", () => {
+    assert.equal(routeBuildAt(new Date("2026-12-07T04:00:00.000Z")), BUILD);
+    assert.equal(routeBuildAt(new Date("2026-12-07T19:59:59.000Z")), BUILD);
+    // 00:30 Tbilisi on the 7th: UTC still says the 6th, the route is the 7th's.
+    assert.equal(routeBuildAt(new Date("2026-12-06T20:30:00.000Z")), BUILD);
+  });
+
+  test("a pause at 07:59 is before the build, at 08:01 after it", () => {
+    const at = (iso) => pausedAfterRouteBuild({ status: "paused", pausedAt: iso });
+    assert.equal(at("2026-12-07T03:59:00.000Z"), false);
+    assert.equal(at("2026-12-07T04:00:00.000Z"), false);
+    assert.equal(at("2026-12-07T04:01:00.000Z"), true);
+    assert.equal(pausedAfterRouteBuild({ status: "paused" }), false);
   });
 });
 

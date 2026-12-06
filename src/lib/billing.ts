@@ -101,6 +101,35 @@ export function planLabel(planId: string): string {
 const DAY_MS = 86_400_000;
 const ROUTE_BUILD_HOUR_MS = 8 * 3600_000;
 
+/**
+ * 🚚 The moment the route of `now`'s Tbilisi day is built: 08:00 Tbilisi, in
+ * milliseconds.
+ *
+ * One boundary, three readers that must agree on it: the pause credit below
+ * (a pause from this moment on does not credit the day), the daily run (a
+ * visit for a client who paused after this moment stays on the route, because
+ * the day was not credited), and the run itself (nobody but the schedule may
+ * build a day before this moment, see `/api/pickups/generate`).
+ */
+export function routeBuildAt(now: Date | string = new Date()): number {
+  return (
+    new Date(tbilisiMidnightISO(tbilisiDayKey(now))).getTime() +
+    ROUTE_BUILD_HOUR_MS
+  );
+}
+
+/**
+ * Did this pause start after its day's route was built?
+ *
+ * Such a pause does not credit that day (see `resumedPaidUntil`), so the
+ * visit already on the route for that day stays there: withdrawing it would
+ * take away a day the client was charged for.
+ */
+export function pausedAfterRouteBuild(sub: Subscription): boolean {
+  if (!sub.pausedAt) return false;
+  return new Date(sub.pausedAt).getTime() > routeBuildAt(sub.pausedAt);
+}
+
 /** Shift an ISO instant by whole days (UTC-safe: pure millisecond math). */
 export function addDays(iso: string, days: number): string {
   return new Date(new Date(iso).getTime() + days * DAY_MS).toISOString();
@@ -237,12 +266,10 @@ export function resumedPaidUntil(
 ): string | undefined {
   if (!sub.paidUntil) return undefined;
   if (!sub.pausedAt) return sub.paidUntil;
-  const pausedMs = new Date(sub.pausedAt).getTime();
   const pauseDay = tbilisiDayKey(sub.pausedAt);
-  const pauseDayRouteMs =
-    new Date(tbilisiMidnightISO(pauseDay)).getTime() + ROUTE_BUILD_HOUR_MS;
-  const firstAfterPause =
-    pausedMs <= pauseDayRouteMs ? pauseDay : tbilisiDayKey(sub.pausedAt, 1);
+  const firstAfterPause = pausedAfterRouteBuild(sub)
+    ? tbilisiDayKey(sub.pausedAt, 1)
+    : pauseDay;
   const firstSkipped =
     sub.startsOn && sub.startsOn > firstAfterPause ? sub.startsOn : firstAfterPause;
   const resumeTomorrowMidnightMs = new Date(
