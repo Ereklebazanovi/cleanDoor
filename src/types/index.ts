@@ -473,6 +473,12 @@ export interface Pickup {
   failReason?: PickupFailReason;
   /** Courier's free-text note (visible to the user for transparency). */
   note?: string;
+  /**
+   * 🆕 The first visit of a client's first paid month, stamped by the 08:00
+   * run. The founders give every new client 10 bags, and the courier is the
+   * one who brings them; nothing told the courier which door was new.
+   */
+  firstVisit?: boolean;
 }
 
 /** One building on tomorrow's route. */

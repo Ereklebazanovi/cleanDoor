@@ -317,6 +317,15 @@ export function BuildingsList() {
                       მოლოდინში მყოფი {waiting} მეზობელი მიიღებს SMS-ს და შეძლებს
                       გამოწერის გააქტიურებას. კურიერი ამ მისამართზე მხოლოდ მაშინ
                       წავა, როცა ვინმე გადაიხდის.
+                      {/* 🚨 Opened with nobody assigned, the visits land in
+                          "გაუნაწილებელი" and can be missed. Said here, at the
+                          one moment it is cheapest to fix. */}
+                      {!building.courierId && (
+                        <strong className="mt-2 block font-medium text-red-600 dark:text-red-400">
+                          ამ კორპუსს კურიერი ჯერ არ ჰყავს. გახსნამდე ზემოთ
+                          აირჩიეთ კურიერი, თორემ ვიზიტები შეიძლება გამორჩეს.
+                        </strong>
+                      )}
                     </AlertDialogDescription>
                   </AlertDialogHeader>
                   <AlertDialogFooter>

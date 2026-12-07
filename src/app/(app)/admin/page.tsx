@@ -33,7 +33,11 @@ import {
   subscribeOpenProblemReports,
   type ProblemReportWithId,
 } from "@/lib/problemReports";
+import { auth } from "@/lib/firebase";
+import { UNCLOSED_NOTE } from "@/lib/pickupReasons";
 import {
+  subscribeDayPickups,
+  tbilisiDayAnchor,
   subscribeTodayPickups,
   FAIL_REASON_LABEL,
   type PickupWithId,
@@ -94,6 +98,9 @@ function waitingLabel(createdAt: string): string {
   return days < 1 ? "დღეს მოვიდა" : `${days} დღეა ელოდება`;
 }
 
+/** Below this many SMS left, the dashboard asks for a top-up. */
+const SMS_LOW = 100;
+
 /** How far back "გაცემული პაკეტები" looks. */
 const HANDED_OUT_DAYS = 30;
 
@@ -101,7 +108,7 @@ function Dashboard() {
   const { profile } = useAuth();
   const { renewalNoticeDays } = useSettings();
   const [buildingList, setBuildingList] = useState<
-    { id: string; name: string; live: boolean }[]
+    { id: string; name: string; live: boolean; courierId?: string }[]
   >([]);
   const [clients, setClients] = useState<UserWithId[]>([]);
   const [subs, setSubs] = useState<SubscriptionWithId[]>([]);
@@ -113,7 +120,12 @@ function Dashboard() {
     () =>
       subscribeBuildings((l) =>
         setBuildingList(
-          l.map((b) => ({ id: b.id, name: b.name, live: isBuildingLive(b) })),
+          l.map((b) => ({
+            id: b.id,
+            name: b.name,
+            live: isBuildingLive(b),
+            courierId: b.courierId,
+          })),
         ),
       ),
     [],
@@ -146,6 +158,49 @@ function Dashboard() {
     [],
   );
   useEffect(() => subscribeTodayPickups(setTodayPickups), []);
+
+  /**
+   * ⏱ The clock, ticking once a minute: "the visit window is over" is a
+   * fact about now, and a dashboard left open from 09:00 must notice 12:30.
+   */
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(t);
+  }, []);
+
+  /** Yesterday's visits, for the ones the courier never closed. */
+  const [yesterday, setYesterday] = useState<PickupWithId[]>([]);
+  useEffect(
+    () => subscribeDayPickups(tbilisiDayAnchor(new Date(), -1), setYesterday),
+    [],
+  );
+
+  /**
+   * 💬 SMS left on the SMSOffice balance; null when unknown (SMS not live,
+   * or SMSOffice did not answer). Asked once, when the dashboard opens.
+   */
+  const [smsLeft, setSmsLeft] = useState<number | null>(null);
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      try {
+        const user = auth.currentUser;
+        if (!user) return;
+        const res = await fetch("/api/sms/balance", {
+          headers: { Authorization: `Bearer ${await user.getIdToken()}` },
+        });
+        if (!res.ok) return;
+        const body = (await res.json()) as { balance: number | null };
+        if (active && typeof body.balance === "number") setSmsLeft(body.balance);
+      } catch {
+        // Unknown is not an alarm: the row simply does not appear.
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
   useEffect(() => subscribeLeads(setLeads), []);
 
   const [bagRequests, setBagRequests] = useState<BagRequestWithId[]>([]);
@@ -268,6 +323,65 @@ function Dashboard() {
   const done = todayPickups.filter((p) => p.status === "done").length;
   const failedToday = todayPickups.filter((p) => p.status === "failed");
 
+  /**
+   * 🚨 The things that go wrong because somebody forgot, not because the code
+   * did. Each was a line in the founders' report; a line in a PDF is read
+   * once, a row on the screen they open every morning is read every day.
+   */
+  const guard = useMemo(() => {
+    const tbilisiMinutes = Math.floor(((now + 4 * 3600_000) % 86_400_000) / 60_000);
+    const windowOver = tbilisiMinutes >= 12 * 60 + 30;
+
+    // Open buildings with somebody paying in them and no courier: their
+    // visits sit in "გაუნაწილებელი", where a courier with a route of their
+    // own does not look.
+    const paying = new Set(
+      subs
+        .filter((s) => s.status === "active" || s.status === "paused")
+        .map((s) => s.uid),
+    );
+    const withClients = new Set(
+      clients.filter((c) => paying.has(c.uid)).map((c) => c.buildingId),
+    );
+    const noCourier = buildingList.filter(
+      (b) => b.live && !b.courierId && withClients.has(b.id),
+    );
+
+    // New clients whose first visit is tomorrow: 10 starter bags, and a chip
+    // to collect where the entrance needs one.
+    const tomorrow = tbilisiDayKey(new Date(now), 1);
+    const startingIds = new Set(
+      subs
+        .filter(
+          (s) =>
+            s.status === "active" &&
+            s.startsOn === tomorrow &&
+            (s.paidMonths ?? 1) <= 1,
+        )
+        .map((s) => s.uid),
+    );
+    const starting = clients.filter((c) => startingIds.has(c.uid));
+
+    return {
+      openAfterWindow: windowOver
+        ? todayPickups.filter((p) => p.status === "pending").length
+        : 0,
+      unclosedYesterday: yesterday.filter(
+        (p) => p.status === "failed" && p.note === UNCLOSED_NOTE,
+      ).length,
+      noCourier,
+      startingTomorrow: starting.length,
+      startingWithChip: starting.filter((c) => c.access?.method === "chip").length,
+      smsLow: smsLeft !== null && smsLeft < SMS_LOW,
+    };
+  }, [now, subs, clients, buildingList, todayPickups, yesterday, smsLeft]);
+  const guardCount =
+    guard.openAfterWindow +
+    guard.unclosedYesterday +
+    guard.noCourier.length +
+    guard.startingTomorrow +
+    (guard.smsLow ? 1 : 0);
+
 
   return (
     <div className="p-4 md:p-8">
@@ -291,7 +405,8 @@ function Dashboard() {
         {todo.toCollect === 0 &&
         todo.requests.length === 0 &&
         !todo.building &&
-        failedToday.length === 0 ? (
+        failedToday.length === 0 &&
+        guardCount === 0 ? (
           <p className="rounded-lg border bg-card px-4 py-4 text-sm text-muted-foreground">
             დღეს გასაკეთებელი არაფერია.
           </p>
@@ -361,6 +476,84 @@ function Dashboard() {
                   კორპუსები
                 </span>
               </Link>
+            )}
+            {/* 🚨 Forgotten things first: each costs a client a visit today
+                or tomorrow if nobody acts. */}
+            {guard.openAfterWindow > 0 && (
+              <Link
+                href="/staff"
+                className="flex items-center justify-between gap-3 rounded-lg border border-red-500/40 bg-red-500/5 px-4 py-3.5 text-sm transition-colors hover:bg-red-500/10"
+              >
+                <span className="min-w-0">
+                  12:00 გავიდა, მაგრამ{" "}
+                  <span className="font-num font-semibold tabular-nums">
+                    {guard.openAfterWindow}
+                  </span>{" "}
+                  ვიზიტი ჯერ არ დახურულა. დაუკავშირდით კურიერს.
+                </span>
+                <span className="shrink-0 text-muted-foreground">მარშრუტი</span>
+              </Link>
+            )}
+            {guard.noCourier.length > 0 && (
+              <Link
+                href="/admin/buildings"
+                className="flex items-center justify-between gap-3 rounded-lg border border-red-500/40 bg-red-500/5 px-4 py-3.5 text-sm transition-colors hover:bg-red-500/10"
+              >
+                <span className="min-w-0">
+                  „{guard.noCourier[0].name}“ ღიაა, მაგრამ კურიერი არ ჰყავს
+                  {guard.noCourier.length > 1 && (
+                    <>
+                      {" "}
+                      (და კიდევ{" "}
+                      <span className="font-num font-semibold tabular-nums">
+                        {guard.noCourier.length - 1}
+                      </span>
+                      )
+                    </>
+                  )}
+                  . მიაბით კურიერი.
+                </span>
+                <span className="shrink-0 text-muted-foreground">კორპუსები</span>
+              </Link>
+            )}
+            {guard.startingTomorrow > 0 && (
+              <p className="rounded-lg border border-amber-300 bg-amber-500/5 px-4 py-3.5 text-sm">
+                ხვალ{" "}
+                <span className="font-num font-semibold tabular-nums">
+                  {guard.startingTomorrow}
+                </span>{" "}
+                ახალი აბონენტი იწყებს: კურიერს 10-10 სასტარტო პაკეტი სჭირდება
+                {guard.startingWithChip > 0 && (
+                  <>
+                    , ხოლო{" "}
+                    <span className="font-num font-semibold tabular-nums">
+                      {guard.startingWithChip}
+                    </span>{" "}
+                    მათგანთან ჩიპი
+                  </>
+                )}
+                .
+              </p>
+            )}
+            {guard.unclosedYesterday > 0 && (
+              <p className="rounded-lg border border-amber-300 bg-amber-500/5 px-4 py-3.5 text-sm">
+                გუშინ კურიერმა{" "}
+                <span className="font-num font-semibold tabular-nums">
+                  {guard.unclosedYesterday}
+                </span>{" "}
+                ვიზიტი არ მონიშნა. სისტემამ ისინი „ვერ შესრულდა“-დ დახურა:
+                გადაამოწმეთ კურიერთან.
+              </p>
+            )}
+            {guard.smsLow && (
+              <p className="rounded-lg border border-amber-300 bg-amber-500/5 px-4 py-3.5 text-sm">
+                SMS ბალანსი იწურება: დარჩა{" "}
+                <span className="font-num font-semibold tabular-nums">
+                  {smsLeft}
+                </span>{" "}
+                SMS. შეავსეთ SMSOffice-ზე, თორემ კლიენტებს შეტყობინებები აღარ
+                მიუვათ.
+              </p>
             )}
             {failedToday.length > 0 && (
               <p className="rounded-lg border border-red-500/30 bg-red-500/5 px-4 py-3.5 text-sm">

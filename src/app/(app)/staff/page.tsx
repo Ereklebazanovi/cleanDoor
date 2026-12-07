@@ -447,6 +447,10 @@ function Staff() {
         .map((r) => [r.userId, r.id] as [string, string]),
     );
   }, [bagRequests, visible]);
+  /** 🆕 New clients on today's route still owed their 10 starter bags. */
+  const starterCount = visible.filter(
+    (p) => p.firstVisit && p.status === "pending",
+  ).length;
 
   // Counted over what is ON SCREEN, not over the city. A courier reading
   // "დარჩენილი: 30" above a list of twelve flats would be reading somebody
@@ -658,6 +662,25 @@ function Staff() {
         ))}
       </div>
 
+      {/* 🚨 Doors nobody is assigned to, said on the courier's OWN route.
+          A building opened without a courier lands in "გაუნაწილებელი", and a
+          courier who has buildings of their own never looks there: the amber
+          count on the tab was the only sign, and it is small. */}
+      {isToday && scope === "mine" && scopeCounts.unassigned > 0 && (
+        <button
+          type="button"
+          onClick={() => setChosenScope("unassigned")}
+          className="mb-4 flex w-full items-center gap-3 rounded-xl border border-amber-400 bg-amber-500/10 px-3 py-2.5 text-left text-sm text-amber-900 dark:text-amber-200"
+        >
+          <span className="min-w-0 flex-1">
+            <span className="font-num font-semibold tabular-nums">
+              {scopeCounts.unassigned}
+            </span>{" "}
+            კორპუსი არცერთ კურიერზე არ არის მიბმული. ნახეთ „გაუნაწილებელი“.
+          </span>
+        </button>
+      )}
+
       {/* 📦 What to carry, said before the walk rather than at the first door.
 
           A courier who learns about the packages when they are already in the
@@ -704,7 +727,7 @@ function Staff() {
           A courier who learns about the packages when they are already in the
           stairwell has left them at home. The count is the whole message, so
           it sits above the day and disappears entirely on days with none. */}
-      {isToday && bagByUser.size > 0 && (
+      {isToday && bagByUser.size + starterCount > 0 && (
         <div className="mb-4 flex items-center gap-3 rounded-xl border bg-card px-3 py-2.5">
           <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-amber-500/15 text-amber-700">
             <Package className="size-4" />
@@ -713,10 +736,13 @@ function Staff() {
             <span className="block font-medium">დღეს დასარიგებელი პაკეტები</span>
             <span className="text-xs text-muted-foreground">
               წაიღეთ გასვლამდე
+              {starterCount > 0 && (
+                <> · ახალი აბონენტი: {starterCount} (10-10 პაკეტი)</>
+              )}
             </span>
           </p>
           <span className="font-num text-xl font-semibold tabular-nums">
-            {bagByUser.size}
+            {bagByUser.size + starterCount}
           </span>
         </div>
       )}
@@ -786,6 +812,8 @@ function Staff() {
             // courier is standing at that door right now.
             const owesBags =
               isToday && items.some((p) => bagByUser.has(p.userId));
+            const owesStarter =
+              isToday && items.some((p) => p.firstVisit && p.status === "pending");
             /**
              * 🪗 One stop open at a time. `focusedId` is the one the courier
              * is meant to be looking at right now (see the memo above); every
@@ -867,7 +895,7 @@ function Staff() {
                         )}
                         {/* Which stop the packages belong to, so the count at
                             the top of the screen has an address. */}
-                        {owesBags && (
+                        {(owesBags || owesStarter) && (
                           <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 px-1.5 py-0.5 text-amber-700">
                             <Package className="size-3" />
                             პაკეტები
@@ -1018,6 +1046,18 @@ function Staff() {
                               />
                             )}
                           </div>
+
+                          {/* 🆕 A new client's first morning: the 10 bags the
+                              founders give every new client come with this
+                              visit, and so may the chip. Said on the row,
+                              because a briefing the evening before is exactly
+                              what gets forgotten. */}
+                          {p.firstVisit && p.status === "pending" && (
+                            <p className="mt-1.5 inline-flex items-center gap-1.5 rounded-md bg-amber-500/15 px-2 py-1 text-sm font-medium text-amber-800 dark:text-amber-300">
+                              <Package className="size-4" />
+                              ახალი აბონენტი: მიუტანეთ 10 სასტარტო პაკეტი
+                            </p>
+                          )}
 
                           <AccessLine access={accessFor(p.id)} />
 

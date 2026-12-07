@@ -370,6 +370,12 @@ async function runDaily(
       addressSnapshot: u.address ?? "",
       date: dateISO,
       status: "pending",
+      // 🆕 Day one of a client's first month: the courier brings the 10 bags
+      // the founders give every new client. A client coming back after a
+      // lapse also starts on `startsOn`, but has paid before and has bags.
+      ...(subscription.startsOn === dayKey && (subscription.paidMonths ?? 1) <= 1
+        ? { firstVisit: true }
+        : {}),
     };
     await queue.set(pickupRef, pickup);
     created++;
