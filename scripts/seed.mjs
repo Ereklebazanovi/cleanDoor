@@ -105,8 +105,8 @@ function ymd(daysAgo) {
 }
 
 const FIRST = [
-  "გიორგი", "ნინო", "დავითი", "მარიამი", "ლუკა", "ანა", "სანდრო", "თამარი",
-  "ნიკა", "ელენე", "ლევანი", "სოფო", "ბექა", "ქეთი", "ირაკლი", "მაია",
+  "გიორგი", "ნინო", "დავითი", "მარიამი", "გიგა", "ანა", "სანდრო", "თამარი",
+  "ნიკა", "ელენე", "ლევანი", "სოფო", "ბექა", "ქეთი", "ოთარი", "მაია",
   "ზურაბი", "თეა", "გელა", "ეკატერინე", "დათო", "სალომე", "ვახტანგი", "ლია",
 ];
 const LAST = [
@@ -254,7 +254,7 @@ function visitTimeISO(dayYmd) {
 /**
  * One historical/today pickup. `today=true` biases toward pending.
  *
- * ⚠️ No `photoUrl`. The founders killed photo proof on 2026-07-30 and nothing
+ * ⚠️ No `photoUrl`. Photo proof was dropped on 2026-07-30 and nothing
  * reads the field any more; seeding it put a picsum URL on every visit and made
  * the demo database look like the feature still existed.
  */
@@ -459,7 +459,7 @@ async function main() {
       note: "ვადა 2 დღეში იწურება → შეხსენების UI",
     },
     {
-      email: "user3@test.com", name: "ირაკლი ვადაგასული", phone: "322000006",
+      email: "user3@test.com", name: "ოთარი ვადაგასული", phone: "322000006",
       buildingId: secondBuildingId, address: `${secondBuilding.address}, სად. 3, ბ. 7`,
       today: "none", stopDaysAgo: 4,
       // Stored as `active` with a date in the past, ON PURPOSE. That is exactly

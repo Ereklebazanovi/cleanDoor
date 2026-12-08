@@ -233,8 +233,8 @@
  *
  * THE SYSTEM, as of 2026-08-01. ⚠️ INVERTED: this is now a DARK product.
  *
- * Why it flipped. Three people said the near-white page read as pale and
- * ineffective, independently: the developer twice and then the founders. But
+ * Why it flipped. Reviewers said the near-white page read as pale and
+ * ineffective, more than once and independently. But
  * the stronger reason is the one nobody asked for. The service is sold as
  * "საღამოს სიმშვიდე" and the site was broad daylight from top to bottom, so
  * the brand's central idea appeared nowhere in its own design.
@@ -374,7 +374,7 @@
  * and green/red status chips tuned for paper turn muddy on black.
  *
  * So the app gets its own surface. These are not new values: they are the light
- * palette the product already shipped and the founders already approved, kept
+ * palette the product already shipped and the business already approved, kept
  * here rather than deleted.
  *
  * Scoped by class rather than by route, and applied on `(app)/layout.tsx`, so

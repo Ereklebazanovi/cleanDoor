@@ -1,7 +1,7 @@
 /**
  * Remove development data from the project, leaving a clean base to test on.
  *
- * Everything in this database was generated for development (founder, 2026-08-19).
+ * Everything in this database was generated for development (confirmed 2026-08-19).
  * The purge still runs in PREVIEW mode by default and prints exactly what it
  * would touch, because a delete that turns out to be wrong has no undo and the
  * cost of looking first is five seconds.
@@ -18,7 +18,7 @@
  * The marker only lands on documents this repo's seed wrote; the accounts that
  * actually made the database messy were registered BY HAND through the real
  * signup form while testing, so they carry no marker and the purge kept them
- * every time. Founders' instruction, 2026-09-07: clear the clients out and walk
+ * every time. Decided 2026-09-07: clear the clients out and walk
  * a clean test from zero.
  *
  * It dooms every `role: "user"`, marked or not. STAFF ARE NEVER TOUCHED - an

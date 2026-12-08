@@ -65,7 +65,7 @@ export async function createLead(
  * never reach the density threshold that opens it. So what the client types
  * lands here, as a lead, and an ADMIN creates the one clean building record and
  * links the account to it. Duplicates are cheap in `leads` and expensive in
- * `buildings`; the admin is the gate between them. (Founders' decision #3.)
+ * `buildings`; the admin is the gate between them. (A business decision.)
  */
 export async function createBuildingRequestLead(input: {
   userId: string;

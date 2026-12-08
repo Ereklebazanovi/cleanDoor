@@ -423,7 +423,7 @@ async function main() {
   eq("history accumulates per user", history.size, 2);
 
   // ── Scene 8: the money ────────────────────────────────────────────────────
-  // Plan B, confirmed by the founders: one prepaid month at a time, renewed by
+  // Plan B, the confirmed billing model: one prepaid month at a time, renewed by
   // hand, no refunds, and a pause that gives back days instead of money. Every
   // one of those rules is a claim about `paidUntil`, so this is where they get
   // tested. Nothing is charged yet (no TBC), but the arithmetic around the

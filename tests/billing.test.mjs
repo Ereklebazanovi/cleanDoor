@@ -280,7 +280,7 @@ describe("billingStateOf", () => {
     assert.equal(billingStateOf(paidFor(-1), { now: NOW }), "past_due");
   });
 
-  // 🚪 Reversed on 2026-10-22 (Codex review, F-03). This used to assert the
+  // 🚪 Reversed on 2026-10-22 (review, F-03). This used to assert the
   // opposite - "chased like past_due, since the money did stop" - which
   // contradicted the cancellation design itself: the daily run closes a leaver
   // as `canceled` precisely so they do NOT land in the chase-for-money list,
@@ -307,7 +307,7 @@ describe("billingStateOf", () => {
   });
 
   test("the configured notice window wins over the compiled-in one", () => {
-    // The founders widen the warning from /admin/settings. A client with 8
+    // An admin widens the warning from /admin/settings. A client with 8
     // days left is comfortable under the shipped 5 and needs chasing under 10.
     const sub = paidFor(8);
     assert.equal(billingStateOf(sub, { now: NOW }), "active");
@@ -374,7 +374,7 @@ describe("planLabel", () => {
 });
 
 describe("serviceStartsOn", () => {
-  // 🗓 The founders' rule of 2026-09-06: activate today, the client is told the
+  // 🗓 The business rule of 2026-09-06: activate today, the client is told the
   // service begins tomorrow. Every case below is a clock that used to be able
   // to make that sentence false.
 
@@ -526,7 +526,7 @@ describe("applyPayment", () => {
 
   test("⏸ paying while paused credits the pause FIRST, then adds the month", () => {
     // Five days left when they paused three days ago: eight are owed, and
-    // the new month goes on the end of those eight. Codex review F-02: this
+    // the new month goes on the end of those eight. Review F-02: this
     // used to drop the three paused days on the floor.
     const current = paidFor(5, { status: "paused", pausedAt: daysAgo(3) });
     const { next, startedOn } = applyPayment(current, NOW, CLIENT);

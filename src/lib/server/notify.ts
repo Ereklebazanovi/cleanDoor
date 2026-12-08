@@ -4,7 +4,7 @@
  * 📣 The point of this file is that callers stop knowing about SMS. A route
  * says what happened; this decides whether that fact is worth a text message,
  * whether it has already been sent, and whether we can still afford it. When
- * the founders decide an event should stop costing money, the change is one
+ * the business decides an event should stop costing money, the change is one
  * field in the event catalogue, not an audit of five API routes.
  *
  * Everything below exists because SMS is the first thing in this product that
@@ -44,7 +44,7 @@ export const SMS_DAILY_COLLECTION = "smsDaily";
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * The day the cap counts in, in Tbilisi terms (founders' decision, 2026-08-18).
+ * The day the cap counts in, in Tbilisi terms (business decision, 2026-08-18).
  *
  * ⚠️ Deliberately NOT the same day key the daily generator uses. That one is
  * UTC because a pickup id must be stable and timezone-free forever; this one is
@@ -226,7 +226,7 @@ export async function notifyUser(
 
   // ⏰ A delivery time was computed here until 2026-09-07: quiet hours held
   // everything between 21:00 and 09:00, and the daily run's messages waited
-  // for noon. Both are gone on the founders' instruction — see the note on
+  // for noon. Both are gone by business decision — see the note on
   // `BuiltEvent` in `@/lib/sms/events` for why the rule protected nobody. A
   // message now leaves the moment the thing it describes has happened.
 

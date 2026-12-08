@@ -208,7 +208,7 @@ function Portal() {
   // 🏢 This was a one-shot `getBuilding` on mount. The admin opened the
   // building, the neighbours got the "your building is open" text, and a client
   // who already had the portal open kept reading "კორპუსი ჯერ არ გახსნილა",
-  // with no payment option, until they happened to reload. Found by the Codex
+  // with no payment option, until they happened to reload. Found in the
   // review of 2026-10-22 (F-01).
   useEffect(() => {
     const id = profile?.buildingId;
@@ -380,7 +380,7 @@ function Portal() {
    * to fall into the same "assume live" branch as loading, so a client whose
    * building had been deleted was offered a payment the server then refused
    * (`building_forming`). Their address needs an admin, which is exactly what
-   * the pending state says. (Codex review, F-01.)
+   * the pending state says. (Review of 2026-10-22, F-01.)
    */
   const pendingBuilding =
     !!profile && (!profile.buildingId || building === null);

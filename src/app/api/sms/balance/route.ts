@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
  * admin's ID token.
  *
  * The balance ran out silently before: messages simply stopped, the app went
- * on working, and the only trace was an error in Sentry, which the founders
+ * on working, and the only trace was an error in Sentry, which the admins
  * do not read. The dashboard asks this once when it opens and warns when the
  * number is low.
  *

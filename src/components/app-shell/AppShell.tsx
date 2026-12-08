@@ -139,7 +139,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
    * other. Since 2026-10-26 the admin's phone bar is five cells (see
    * `ADMIN_PHONE_BAR`) and keeps the compact type.
    *
-   * The labels themselves are not negotiable (the founders write the product
+   * The labels themselves are not negotiable (they are fixed product
    * copy), and a horizontally scrolling tab bar was rejected: it hides
    * destinations behind a gesture with no affordance, which is the one thing a
    * bottom bar exists to prevent. So the bar adapts instead: smaller type, a

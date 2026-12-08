@@ -1,5 +1,5 @@
 /**
- * Clean Door — the handful of numbers the founders may change themselves.
+ * Clean Door — the handful of numbers an admin may change.
  *
  * Everything here was a constant compiled into the bundle, which meant a
  * business decision ("open a building at 12 neighbours, not 10") required a
@@ -41,7 +41,7 @@ export interface AppSettings {
    */
   renewalNoticeDays: number;
   /**
-   * How many branded packages a new subscriber is given free. Founders'
+   * How many branded packages a new subscriber is given free. Business
    * decision; re-orders are paid.
    */
   starterBags: number;
@@ -64,7 +64,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
  * Bounds rather than free numbers because the panel is aimed at people who do
  * ⚠️ `viable` is no longer shown at /admin/settings. The density map it drove
  * was deleted on 2026-09-05, so the number decided nothing while still
- * inviting a founder to tune it. The field stays in the model rather than
+ * inviting an admin to tune it. The field stays in the model rather than
  * being ripped out a fortnight before launch, and `coerceSettings` keeps
  * clamping it, so a stored value can neither break a screen nor surprise
  * anyone who opens the document.

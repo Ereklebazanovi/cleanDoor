@@ -93,7 +93,7 @@ type Row = {
 /**
  * The five chips, in the order a subscriber passes through them.
  *
- * 🧭 Set by the founders on 2026-09-06, and the shape is the point. What was
+ * 🧭 Set on 2026-09-06, and the shape is the point. What was
  * here before was "გადასახდელი", a UNION of everyone who owed anything, sitting
  * next to "ვადა ამოიწურა", which was one third of it. Two chips read alike,
  * one contained the other, and their counts disagreed for a reason nobody
@@ -297,7 +297,7 @@ function Money() {
   return (
     <div className="p-4 md:p-8">
       <PageHeading
-        /* "ფული" was the founders' word for this screen and it was replaced on
+        /* "ფული" was the earlier word for this screen and it was replaced on
            2026-09-06: it names the substance rather than the act, and this
            panel is where payments are recorded, not where money is kept. */
         title="გადახდები"
@@ -522,7 +522,7 @@ function MoneyRow({
    * state, and on 2026-09-06 the badge was deleted. Three things were naming
    * the same person at once: the chip above said "პირველი გადახდა", the badge
    * said "გამოწერის გარეშე" and this text said "გადახდა არ დაფიქსირებულა".
-   * All true, all different words, and a founder reading them assumed they
+   * All true, all different words, and an admin reading them assumed they
    * meant three different things.
    *
    * So the badge went and this line absorbed what it was for: every state now

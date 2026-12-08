@@ -22,7 +22,7 @@ export const runtime = "nodejs";
  * never drift the way a denormalised counter on the building would.
  *
  * The count is EVERYONE registered to the building, waiting and paying alike
- * (founders' decision, 2026-08-02): a resident deciding whether to sign up is
+ * (business decision, 2026-08-02): a resident deciding whether to sign up is
  * asking how many neighbours want this, not how many have paid this month.
  */
 export async function GET() {

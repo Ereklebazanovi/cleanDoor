@@ -190,7 +190,7 @@ async function runDaily(
   const dayKey = now.toISOString().slice(0, 10); // YYYY-MM-DD (UTC)
   const dateISO = now.toISOString();
 
-  // ⚙️ The renewal notice window is set by the founders at /admin/settings, so
+  // ⚙️ The renewal notice window is set by an admin at /admin/settings, so
   // the reminder this run sends has to ask the document rather than a constant
   // compiled in weeks ago. One read a day, and `coerceSettings` guarantees a
   // usable number whatever is stored - a missing document simply yields the
@@ -371,7 +371,7 @@ async function runDaily(
       date: dateISO,
       status: "pending",
       // 🆕 Day one of a client's first month: the courier brings the 10 bags
-      // the founders give every new client. A client coming back after a
+      // the business gives every new client. A client coming back after a
       // lapse also starts on `startsOn`, but has paid before and has bags.
       ...(subscription.startsOn === dayKey && (subscription.paidMonths ?? 1) <= 1
         ? { firstVisit: true }
@@ -461,7 +461,7 @@ async function runDaily(
   // 🔇 SILENT by construction, not by a flag. The client notice for a failed
   // visit is sent by `/api/pickups/notify`, which the COURIER's screen calls;
   // nothing here talks to `notifyUser`, so this cannot text anybody. That
-  // matters: the founders' rule is that we never tell a client something they
+  // matters: the business rule is that we never tell a client something they
   // cannot act on, and "yesterday went unrecorded" is our bookkeeping, not
   // their problem.
   const yesterday = new Date(now);

@@ -118,7 +118,7 @@ describe("normalisePhone: the SMS layer's only question", () => {
 });
 
 describe("toNationalDigits: what the register field is allowed to hold", () => {
-  // 📞 The guard the founders asked for on 2026-09-07. The eight-digit and the
+  // 📞 The guard requested on 2026-09-07. The eight-digit and the
   // ten-digit number were the two ways a paying subscriber ended up
   // unreachable, and the field now makes both impossible to type rather than
   // merely unlikely. Every case below is a keystroke or a paste somebody

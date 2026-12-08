@@ -276,7 +276,7 @@ export async function sendSms(req: SendRequest): Promise<SendResult> {
 /**
  * Messages left on the balance.
  *
- * Not decoration: the founders are running on 100 free messages, and error 20
+ * Not decoration: the account started on 100 free messages, and error 20
  * ("insufficient balance") arrives only once every message has already started
  * failing. This is how the admin screen warns before that happens.
  */

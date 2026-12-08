@@ -118,7 +118,7 @@ function Staff() {
   const { profile } = useAuth();
   /**
    * 👁️ An admin opening this screen is visiting, not working it. The visits
-   * are still someone's route to walk in person; a founder closing them from
+   * are still someone's route to walk in person; an admin closing them from
    * a desk would be exactly the fiction №1 already fixed for package delivery,
    * reintroduced for every other action on the page. Couriers keep full
    * control; admins see precisely what a courier sees, with every button that
@@ -1048,7 +1048,7 @@ function Staff() {
                           </div>
 
                           {/* 🆕 A new client's first morning: the 10 bags the
-                              founders give every new client come with this
+                              business gives every new client come with this
                               visit, and so may the chip. Said on the row,
                               because a briefing the evening before is exactly
                               what gets forgotten. */}

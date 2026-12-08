@@ -48,7 +48,7 @@ const ACTIONS: Action[] = [
  * `subscriptions/{uid}` via the Admin SDK. This is the same seam the TBC
  * webhook will use.
  *
- * 💳 Billing model (Plan B, founders 2026-07-19): one prepaid month at a time,
+ * 💳 Billing model (Plan B, decided 2026-07-19): one prepaid month at a time,
  * renewed by hand. `subscribe` and `renew` are the payment seam and currently
  * record a payment WITHOUT charging anything, because there is no TBC
  * integration yet. The moment there is, only this handler changes: the client
@@ -325,7 +325,7 @@ export async function POST(request: Request) {
         //
         // Two admins with the panel open, one bank transfer: both see the
         // client as unpaid, both confirm, and the client got SIXTY days for
-        // thirty. Reproduced in the Codex review (paidMonths 4 → 6). The same
+        // thirty. Reproduced in the 2026-10-22 review (paidMonths 4 → 6). The same
         // shape covers a retry after a timeout whose first attempt had in fact
         // gone through. The server cannot know whether two payments are the
         // same money; it CAN know the screen was out of date, and then the

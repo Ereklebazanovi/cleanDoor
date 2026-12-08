@@ -38,7 +38,7 @@ const MONTHS = [
  *
  * 🗣 A list and not a rule. Georgian declension is not something this project
  * is going to compute - `formatPaidUntil` prints "ვადა: 28 სექტემბერი" with a
- * colon precisely to dodge it - but the founders' own sentence for the
+ * colon precisely to dodge it - but the agreed sentence for the
  * activation message is "7 სექტემბრიდან ჩაირთვება მომსახურება", and twelve
  * literal strings are not a grammar engine. They are twelve words that will
  * never change.
@@ -63,7 +63,7 @@ const MONTHS_FROM = [
  *
  * 🗣 The code used to glue a suffix onto the nominative instead -
  * `${formatPaidUntil(…)}-ს` - which printed "24 ოქტომბერი-ს" to clients. Found
- * by the Codex review of 2026-10-22 (F-07). Same principle as `MONTHS_FROM`:
+ * by the review of 2026-10-22 (F-07). Same principle as `MONTHS_FROM`:
  * twelve literal words, not a declension rule.
  */
 const MONTHS_ON = [

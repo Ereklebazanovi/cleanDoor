@@ -61,7 +61,7 @@ export default function ForgotPasswordPage() {
         // a blocked network, the service down. This used to show the same
         // "check your inbox" as a real send, so somebody in a lift with no
         // signal was told a link was on its way and waited for an email that
-        // nobody had asked to send. Found by the Codex review of 2026-10-22
+        // nobody had asked to send. Found in the review of 2026-10-22
         // (F-06). Saying so costs the enumeration guard nothing: it reveals a
         // failed request, not whether an account exists.
         setError("მოთხოვნა ვერ გაიგზავნა. შეამოწმეთ ინტერნეტი და სცადეთ თავიდან.");

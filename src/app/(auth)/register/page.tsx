@@ -37,7 +37,7 @@ const OTHER = "__other__";
  * What a building says about itself in the dropdown.
  *
  * 🗺️ There used to be a map here as well, opened from a button beside this
- * select. The founders removed it on 2026-08-10: registration is a step people
+ * select. It was removed on 2026-08-10: registration is a step people
  * want to finish, not a place to browse, and hunting a pin on a phone is work
  * the resident does not need to do to name their own address. The map itself
  * stays in the admin panel, where it prevents a coordinate being typed wrong.
@@ -46,7 +46,7 @@ const OTHER = "__other__";
  * the neighbour count, which is the strongest argument the page can make: a
  * building already gathering people is a building about to open.
  *
- * ⚠️ Two is the floor, and that is a founders' decision (2026-08-02) about
+ * ⚠️ Two is the floor, and that is a business decision (2026-08-02) about
  * what NOT to say. "0 neighbours here" is a reason to close the tab, and "1"
  * is barely better, so below two the building simply says it is still forming.
  */

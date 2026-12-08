@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
  * the Georgian layout is a tap away from the Latin one, and the only feedback
  * is a refusal after the fact. The eye turns that into something a person can
  * check before pressing the button, which is why every bank and every store
- * has one. The founders asked for it on 2026-09-07 for exactly that reason.
+ * has one. It was requested on 2026-09-07 for exactly that reason.
  *
  * 🔒 The value is never revealed by default, and revealing it is a deliberate
  * act by the person holding the phone. Nothing about the toggle is remembered

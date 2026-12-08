@@ -8,7 +8,7 @@ import { useEffect } from "react";
  * The layouts wrap their pages in a `surface-app` div, but dialogs, the phone
  * "მეტი" sheet and toasts are portalled straight into `document.body`, outside
  * that div, so they took the marketing site's night palette from `:root`: a
- * black, square-cornered box in another typeface over a light screen (Gemini
+ * black, square-cornered box in another typeface over a light screen (December
  * audit A-01). Custom properties follow the DOM, not the React tree, so the
  * class has to be where the portals land.
  *

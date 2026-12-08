@@ -2,10 +2,10 @@
  * Whether the app will pretend a card payment succeeded.
  *
  * 🧪 Added 2026-09-07, for one reason: until TBC's keys arrive, the only way to
- * exercise the client's half of the money flow was for a founder to register as
+ * exercise the client's half of the money flow was for an admin to register as
  * a client, sign out, sign in as an admin, record the payment by hand, sign
  * back in and look. That is not a test of the thing being shipped, it is a test
- * of the admin panel, and it made the founder's own testing so tedious that the
+ * of the admin panel, and it made manual testing so tedious that the
  * flow was going unexercised.
  *
  * ── Why this is safe ───────────────────────────────────────────────────────

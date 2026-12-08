@@ -37,7 +37,7 @@ export const BILLING_STATE: Record<
 > = {
   // Lapsed first: an unpaid month is money already lost, every day it sits.
   past_due: {
-    // 🗣 The founders' words, chosen 2026-09-06 for the filters on
+    // 🗣 The agreed words, chosen 2026-09-06 for the filters on
     // `/admin/money` and applied here so a chip and the badge on the row it
     // returns cannot say the same thing twice in different words. That is the
     // whole reason these labels live in one file.
@@ -98,7 +98,7 @@ export const BILLING_ORDER: BillingState[] = [
  * between "fine" and "chase them", and both things that decide where the line
  * falls come from outside. `now`, because a rule about money that can only be
  * checked against the wall clock cannot be checked at all. `noticeDays`,
- * because the founders set it at `/admin/settings` and it must not be read from
+ * because an admin sets it at `/admin/settings` and it must not be read from
  * a constant compiled in weeks ago.
  *
  * Both default to what the app shipped with, so a caller that has neither still
@@ -118,7 +118,7 @@ export function billingStateOf(
   // here as `past_due`, so a client who cancelled sat in the red overdue
   // count at /admin/money with "N დღეა ვადაგასული" against their name, inviting
   // an admin to chase money from a person who had said goodbye - while the
-  // database said `canceled` all along. Found by the Codex review of
+  // database said `canceled` all along. Found by the review of
   // 2026-10-22 (F-03).
   //
   // `cancelAtPeriodEnd` covers the hours between the month running out and the

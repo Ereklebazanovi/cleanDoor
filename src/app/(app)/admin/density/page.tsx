@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
  * merged into `/admin/buildings` on 2026-09-05.
  *
  * Kept as a redirect rather than deleted so that a bookmark, a link in an old
- * message, or a founder's muscle memory lands somewhere useful instead of on a
+ * message, or an admin's muscle memory lands somewhere useful instead of on a
  * 404 during the week they are learning the panel.
  */
 export default function DensityRedirect() {

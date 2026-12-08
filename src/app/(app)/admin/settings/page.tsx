@@ -64,7 +64,7 @@ type SettingKey = keyof AppSettings;
 /** Rendered in this order. Driven by the bounds table so a setting added there
  *  appears here without a second list to keep in step. */
 /**
- * The settings a founder is actually shown.
+ * The settings an admin is actually shown.
  *
  * ⚠️ Not every key in `SETTINGS_BOUNDS`. Two of the three decide nothing any
  * more and were taken off the screen on 2026-09-05:
@@ -78,7 +78,7 @@ type SettingKey = keyof AppSettings;
  *
  * Both stay in the data model, where `coerceSettings` keeps clamping whatever
  * is stored, and off the screen, where they would be controls that lie. A
- * number a founder can tune and that changes nothing is worse than no number.
+ * number an admin can tune and that changes nothing is worse than no number.
  */
 const HIDDEN: SettingKey[] = ["viable", "starterBags"];
 const SETTING_KEYS = (Object.keys(SETTINGS_BOUNDS) as SettingKey[]).filter(
@@ -448,7 +448,7 @@ function SettingsForm({ initial }: { initial: AppSettings }) {
    * Firestore refuses an explicit `undefined` outright, and EVERY save failed
    * with "ვერ შეინახა" - the page could not change the one setting it shows.
    * The same gap made `settingsEqual` see a difference that was never there.
-   * Found by the Codex review of 2026-10-22 (F-05).
+   * Found in the review of 2026-10-22 (F-05).
    *
    * Merging over `initial` keeps hidden fields exactly as stored, which is the
    * promise `HIDDEN` makes: off the screen, not reset.
@@ -573,7 +573,7 @@ function NewStaffForm() {
   const [role, setRole] = useState<UserRole>("courier");
   const [saving, setSaving] = useState(false);
   /**
-   * ✅ Added 2026-09-07, after the founder submitted this form and could not
+   * ✅ Added 2026-09-07, after an admin submitted this form and could not
    * tell whether anything had happened. A toast alone was the whole answer:
    * it sits at the top of the screen for a few seconds and is gone, while the
    * one piece of proof that it worked - the new row - appeared in a DIFFERENT

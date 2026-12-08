@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
  * 📞 Every SMS we ever send lands on whatever this field produced, so a digit
  * lost here is not a typo: it is a person who paid and then hears nothing on
  * collection day, and a delivery-rate figure that blames the operator for it.
- * The founders asked (2026-09-07) for the eight-digit and ten-digit number to
+ * It was decided (2026-09-07) for the eight-digit and ten-digit number to
  * become impossible rather than unlikely, and this is where that happens.
  *
  * Three guards, each closing a different way of getting it wrong:

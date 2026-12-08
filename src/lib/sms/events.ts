@@ -6,7 +6,7 @@
  *
  * 📣 This file is the answer to "which events cost money". A route says what
  * happened; this decides whether that fact is worth a text message. When the
- * founders change their mind about an event, the change is one field here, not
+ * business changes its mind about an event, the change is one field here, not
  * an audit of five API routes.
  *
  * ✍️ It is also where the texts live, deliberately close together. They are
@@ -14,7 +14,7 @@
  * every one of them at its longest possible substitution. 70 UTF-16 units is
  * one SMS; 71 is two, and two is double the money for the same sentence.
  *
- * Rule the catalogue was built on (founders, 2026-08-18):
+ * Rule the catalogue was built on (decided 2026-08-18):
  *
  *   SMS is for facts that live OUTSIDE the app. If the client pressed the
  *   button themselves a second ago, they know. If it is written in the app and
@@ -44,7 +44,7 @@ export interface BuiltEvent {
      `@/lib/sms/schedule` behind it: nothing was delivered between 21:00 and
      09:00, and anything the daily run produced was held until noon.
 
-     Deleted on the founders' instruction, and the reason is stronger than the
+     Deleted by business decision, and the reason is stronger than the
      rule was. In production the hold protected nobody. Visit and package
      messages fire between 10:00 and 12:00; the renewal reminder comes off an
      08:00 cron. The ONLY message that can land at night is a payment receipt,
@@ -242,7 +242,7 @@ export function buildEvent(e: EventInput): BuiltEvent {
         code: "act",
         type: "subscription",
         inApp: `გამოწერა გააქტიურდა ✅ მომსახურება ${formatGeorgianDayKeyFrom(e.startsOn)} ჩაირთვება, ყოველდღე 10:00-12:00. ვადა: ${formatPaidUntil(e.paidUntil)}.`,
-        // 🗓 A date and not "tomorrow", by the founders' instruction of
+        // 🗓 A date and not "tomorrow", by the business decision of
         // 2026-09-06. The word was a guess dressed as a fact: nothing in the
         // system knew when the first visit would be, and at half past midnight
         // "tomorrow" is not even a guess. The date now comes from `startsOn`,
@@ -399,7 +399,7 @@ export function buildEvent(e: EventInput): BuiltEvent {
         inApp: `ვიზიტი შესრულებულია ${e.time}-ზე`,
         // 🚨 NEVER. At a hundred subscribers this is roughly 3000 messages a
         // month, about 90 GEL, to tell people something they already know: the
-        // space outside their door is tidy and they can see it. The founders
+        // space outside their door is tidy and they can see it. The business
         // killed it on 2026-08-18 and it is `null` here so that no future
         // wiring can switch it back on by accident.
         sms: null,

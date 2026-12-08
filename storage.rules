@@ -4,7 +4,7 @@ rules_version = '2';
 // Deploy with: firebase deploy --only storage
 //
 // DENY EVERYTHING. Nothing in the application reads or writes Storage. Photo
-// proof was killed by the founders on 2026-07-30, the upload flow is gone from
+// proof was dropped on 2026-07-30, the upload flow is gone from
 // the courier screen, and the bucket was verified empty on 2026-08-02. The only
 // remaining trace is `getStorage(app)` in src/lib/firebase.ts, which initialises
 // the SDK and never calls it.

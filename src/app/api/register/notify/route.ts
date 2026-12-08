@@ -11,12 +11,12 @@ export const runtime = "nodejs";
 /**
  * Tell the admins that somebody just registered.
  *
- * 🧑‍💼 Added 2026-09-07, on the founders' instruction, and it closes a real
+ * 🧑‍💼 Added 2026-09-07, by business decision, and it closes a real
  * hole rather than adding a nicety. Under Plan B a registration does NOTHING
  * on its own: the client has an account, no subscription, and no visits until
  * an admin records their payment by hand. Until now the only way to discover
  * one was to open the panel and look, so somebody who signed up on a Friday
- * evening sat unserved until a founder happened to check. An admin does not
+ * evening sat unserved until an admin happened to check. An admin does not
  * sit at a desk all day, so the panel had to learn to reach out.
  *
  * ── Why the client's browser calls this ────────────────────────────────────

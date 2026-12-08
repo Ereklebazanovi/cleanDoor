@@ -4,7 +4,7 @@ import { landing } from "@/app/landing-content";
  * The Proof — the single clearest statement of what this service is.
  *
  * Why it exists: an earlier draft leaned the whole visual language on doors,
- * and the founders rightly pushed back - a door says *where*, never *what*
+ * and the business rightly pushed back - a door says *where*, never *what*
  * ("is this a door shop? a locksmith?"). What identifies the service is the
  * evening visit and the evidence it leaves: a fixed time, a status, a rhythm.
  *
@@ -19,8 +19,8 @@ import { landing } from "@/app/landing-content";
  * numerals were brass, a second accent, on a page whose accent is oxblood.
  * Light ground now, one hairline, ink numerals.
  *
- * ⚠️ The camera line and `m.note` still sell photo proof, which the founders
- * killed on 2026-07-30. The copy is the user's to rewrite; this component
+ * ⚠️ The camera line and `m.note` still sell photo proof, which was
+ * dropped on 2026-07-30. The copy is the user's to rewrite; this component
  * will need the icon and that row removed at the same time.
  */
 export function ProofCard() {

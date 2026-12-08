@@ -1,8 +1,8 @@
 /**
  * Flitt: the card processor that takes Clean Door's monthly payment.
  *
- * 💳 One prepaid month per payment, nothing stored, nothing recurring (that is
- * Phase 2). This file is the whole conversation with Flitt: who we are
+ * 💳 One prepaid month per payment, nothing stored, nothing recurring (that would
+ * be a separate integration). This file is the whole conversation with Flitt: who we are
  * (`flittConfig`), how a message is signed and checked (`flittSignature`,
  * `verifyFlittSignature`), and the three calls we make (`createFlittCheckout`,
  * `fetchFlittOrderStatus`, `reverseFlittOrder`). Nothing here touches Firestore; deciding what a

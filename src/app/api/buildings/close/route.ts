@@ -14,7 +14,7 @@ export const runtime = "nodejs";
  * could be told.
  *
  * 🚫 Refused while anyone in the building has an `active` or `paused`
- * subscription (the rule proposed in FOUNDER_DECISIONS #6). Their month is
+ * subscription (the agreed rule for closing a building). Their month is
  * paid and money is never
  * returned, so closing the address under them would keep the money and stop
  * the visits. The stored status is what counts, not the date: an `active`

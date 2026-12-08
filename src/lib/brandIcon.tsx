@@ -3,8 +3,8 @@
  *
  * 🚧 PLACEHOLDER, and deliberately an obvious one.
  *
- * The founders have a logo designer, and the door metaphor was already
- * rejected once by them (see the note in `components/landing/Plate.tsx`: "a
+ * The business has a logo designer, and the door metaphor was already
+ * rejected once (see the note in `components/landing/Plate.tsx`: "a
  * door says WHERE, never WHAT"). So this does not invent a mark. It sets the
  * initials in the brand's own grotesque on the brand's own ground, in the
  * plate grammar the landing already uses: a hairline rule, then the figure.

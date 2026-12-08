@@ -462,7 +462,7 @@ export interface Pickup {
   date: string;
   status: PickupStatus;
   /* ⚠️ `photoUrl` was removed on 2026-08-02. Photo proof was killed by the
-     founders on 2026-07-30; nothing has written it since, the seed stopped
+     business on 2026-07-30; nothing has written it since, the seed stopped
      emitting it, and no screen ever read it. Documents saved before that date
      may still carry the field, which is harmless: Firestore does not validate
      against this interface, and an extra key nobody reads costs nothing.
@@ -475,7 +475,7 @@ export interface Pickup {
   note?: string;
   /**
    * 🆕 The first visit of a client's first paid month, stamped by the 08:00
-   * run. The founders give every new client 10 bags, and the courier is the
+   * run. The business gives every new client 10 bags, and the courier is the
    * one who brings them; nothing told the courier which door was new.
    */
   firstVisit?: boolean;

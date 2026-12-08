@@ -43,7 +43,7 @@ export function dayBoundsUTC(day: Date) {
  * Visits are keyed on UTC dates, which name the same day as Tbilisi from
  * 04:00 to midnight. Between midnight and 04:00 Tbilisi, UTC is still on
  * yesterday, and "today" read off a bare `new Date()` showed the courier
- * yesterday's route under today's date (Gemini audit F-01). At noon both
+ * yesterday's route under today's date (December audit F-01). At noon both
  * clocks agree, so every UTC-keyed helper here reads the right day.
  */
 export function tbilisiDayAnchor(now = new Date(), addDays = 0): Date {
@@ -142,7 +142,7 @@ export function subscribeMyPickups(
  * Complete a visit: flip the pickup to `done` with its `completedAt`, and
  * notify the user.
  *
- * ⚠️ This used to require a photo. The founders killed photo proof on
+ * ⚠️ This used to require a photo. Photo proof was dropped on
  * 2026-07-30 - photographing every door was friction the courier did not need
  * and the customer had not asked for - so a visit is now closed by its status
  * and its time alone, which is what the brand sells anyway.

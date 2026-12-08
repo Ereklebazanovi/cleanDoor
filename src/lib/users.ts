@@ -19,11 +19,11 @@ export type UserWithId = User & { uid: string };
  * `/admin/settings`, `/account`, `/admin/users/[uid]`), and the copies had
  * already drifted once: a local edit meant to test something left the
  * settings page reading "კურიერ-" — a fragment of the word, on a screen a
- * founder opens to manage staff. Centralised so a wording change (or another
+ * manager opens to manage staff. Centralised so a wording change (or another
  * stray edit) can only happen once, in one place, and every screen agrees by
  * construction.
  *
- * 🚚 `courier: "კურიერი"` since 2026-09-07, on the founders' own instruction:
+ * 🚚 `courier: "კურიერი"` since 2026-09-07, by business decision:
  * the admin-facing "ასისტენტი" (the soft, client-facing word for the same
  * role) read as unclear on the screen where an admin is HIRING one -
  * "ასისტენტი" names a courtesy, not a job, and an admin choosing a role for
@@ -33,7 +33,7 @@ export type UserWithId = User & { uid: string };
  * someone, and what a courier reads about their own role on `/account`. The
  * separate, deliberately different CLIENT-facing vocabulary - "ასისტენტი"
  * in SMS text, the portal, and `/terms` - is untouched. That split is the
- * point: a founder managing staff needs "courier"; a client waiting for a
+ * point: an admin managing staff needs "courier"; a client waiting for a
  * knock at the door needs the gentler word. Search `ასისტენტ` across `src/`
  * before changing either half, so the other one is never touched by mistake.
  */

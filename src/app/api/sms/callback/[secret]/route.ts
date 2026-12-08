@@ -24,7 +24,7 @@ export const dynamic = "force-dynamic";
  *
  * Without it, the endpoint is world-writable: anyone who guessed the address
  * could post "Delivered" for references they invented and quietly corrupt the
- * only number we report to the founders.
+ * only delivery figure the admins see.
  *
  * ⚠️ Answers with the literal body `OK`, which their documentation requires.
  * Anything else is read as a failed report and retried, so an unknown reference

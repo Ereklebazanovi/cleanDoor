@@ -47,7 +47,7 @@ import {
  * heat map, five colour-coded "health" verdicts and a configurable threshold
  * that decided which of them a building got. All of it computed one thing an
  * admin already knows how to judge: whether enough neighbours have gathered to
- * be worth walking to. The founders live in Tbilisi; they do not need a map to
+ * be worth walking to. The admins know Tbilisi; they do not need a map to
  * tell them where Chavchavadze is, and "წაგებიანი / იკრიბება / მომგებიანი" is
  * a vocabulary nobody outside this codebase ever used.
  *

@@ -1,7 +1,7 @@
 /**
  * Clean Door — billing arithmetic.
  *
- * Plan B, confirmed by the founders on 2026-07-19: the client prepays ONE month
+ * Plan B, confirmed on 2026-07-19: the client prepays ONE month
  * at a time and renews by hand. There is no recurring mandate yet, so every
  * money question reduces to a single field on `subscriptions/{uid}`:
  *
@@ -61,10 +61,10 @@ export const RENEWAL_NOTICE_DAYS = DEFAULT_SETTINGS.renewalNoticeDays;
  * them in the same breath, or the bank takes one amount while the page
  * promised another.
  *
- * 💰 60, decided by the founders on 2026-10-26: the amount they gave Flitt
+ * 💰 60, decided on 2026-10-26: the amount given to Flitt
  * when applying, where the code had carried a provisional 70. The landing
  * still promises the first 100 subscribers a discount, and its size is the
- * founders' call. One launch price for everyone is a change of this number;
+ * business's call. One launch price for everyone is a change of this number;
  * a different price per client is not in scope.
  *
  * ⚠️ Totals on the admin screens are amounts AT THIS RATE, not what landed in
@@ -207,7 +207,7 @@ export function nextPaidUntil(
  * The day the service starts for a subscription activated now: TOMORROW, in
  * Tbilisi.
  *
- * 🗓 The founders' rule, 2026-09-06: "activate today and the client is told the
+ * 🗓 The business rule, 2026-09-06: "activate today and the client is told the
  * service starts on the 7th". Not a softening of the promise but the earliest
  * one that can be kept. The courier's day is built at 08:00 and walked between
  * 10:00 and 12:00, so a payment recorded at two in the afternoon cannot
@@ -393,7 +393,7 @@ export function applyPayment(
   //
   // A renewal made while the month is still running restarts nothing, so it
   // keeps whatever start date it already had and says nothing about one. See
-  // the founders' instruction of 2026-09-06.
+  // the business decision of 2026-09-06.
   //
   // ⏸ A PAUSED client is a restart too: nobody has been walking to their door
   // either. And their payment is a resume and a payment in one act, in that
@@ -404,8 +404,8 @@ export function applyPayment(
   // happened, add thirty days to it, and then delete `pausedAt` - the one
   // field the credit could have been computed from. A client six days into a
   // holiday paid for a month and silently lost six days they had already paid
-  // for, against the founders' rule that a pause costs nothing. Found by the
-  // Codex review of 2026-10-22 (F-02).
+  // for, against the business rule that a pause costs nothing. Found by the
+  // review of 2026-10-22 (F-02).
   const paused = current?.status === "paused";
   const balance: Subscription | null =
     current && paused

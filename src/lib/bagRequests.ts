@@ -1,7 +1,7 @@
 /**
  * Bag requests — "პაკეტების მოთხოვნა".
  *
- * Replaces exact bag counting, which the founders cancelled on 2026-07-19: the
+ * Replaces exact bag counting, which was cancelled on 2026-07-19: the
  * balance drifted from reality the moment a bag tore or two got used at once,
  * and a number that is wrong is worse than no number. A client now gets 10
  * bags at registration and presses a button when they are running out.
@@ -10,7 +10,7 @@
  * pins `source == 'early-access'` and an exact six-key shape, so anything else
  * written there is rejected outright.
  *
- * ⚠️ Re-ordering is PAID (founders' decision). This records the intent only;
+ * ⚠️ Re-ordering is PAID (business decision). This records the intent only;
  * charging for it belongs with the billing work, not here.
  */
 import {

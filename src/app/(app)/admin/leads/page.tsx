@@ -51,7 +51,7 @@ const EARLY_BIRD_LIMIT = 100;
  * was not on the list and who is now sitting in the app unable to be served
  * until an admin acts. The second is a job with somebody waiting at the end of
  * it, and it was filed under a heading that reads like a marketing mailing
- * list, so nobody opened it. A founder testing the flow typed "აბაშიძის 5",
+ * list, so nobody opened it. An admin testing the flow typed "აბაშიძის 5",
  * saw it nowhere, and concluded the address had been thrown away. It had not;
  * it was here, under a name that promised something else.
  *

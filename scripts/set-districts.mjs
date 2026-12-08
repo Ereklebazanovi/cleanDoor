@@ -4,7 +4,7 @@
  * 🏙️ Coordinates were replaced by "Vake or Saburtalo" on 2026-09-05, and the
  * buildings created before that carry neither a district nor any way for the
  * admin panel to add one: the form creates and deletes, it does not edit
- * (deliberately, that is Phase 2). A record with no district sorts to the END
+ * (deliberately, editing was left out). A record with no district sorts to the END
  * of the courier's day, which is correct behaviour and a bad state to leave
  * five buildings in.
  *

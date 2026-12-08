@@ -1,5 +1,5 @@
 /**
- * Clean Door — the runtime settings the founders may change themselves.
+ * Clean Door — the runtime settings an admin may change.
  *
  * ⚙️ These three numbers moved out of the bundle and into a Firestore document
  * so a business decision stops needing a deploy. That trade buys speed and
@@ -101,7 +101,7 @@ describe("coerceSettings: rubbish in the document", () => {
 
   test("🚨 one bad field never takes the good ones down with it", () => {
     // The whole reason each key is coerced independently: a typo in one input
-    // must not silently revert the other two to defaults the founders did not
+    // must not silently revert the other two to defaults the admins did not
     // choose and would have no way to notice.
     const mixed = coerceSettings({
       viable: 14,

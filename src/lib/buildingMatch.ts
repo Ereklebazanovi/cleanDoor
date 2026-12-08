@@ -15,7 +15,7 @@
  *
  * The residents' side of this was solved long ago: a client cannot create a
  * building at all, their free text becomes a lead and an admin turns it into
- * one clean record (founders' decision #3, enforced in firestore.rules). What
+ * one clean record (a business decision, enforced in firestore.rules). What
  * was never guarded is the admin's own hand, typing the same street two ways.
  *
  * Everything here only ever produces a WARNING. Two entrances of one building

@@ -14,7 +14,7 @@
  *
  * ⚠️ The figure should carry SERVICE meaning - a visit time, a step index -
  * not door numbering. An earlier draft pushed the door metaphor so far that
- * the founders (and their logo designer) rightly asked what we actually sell:
+ * the business (and its logo designer) rightly asked what we actually sell:
  * a door says *where*, never *what*. Keep the precision, drop the doors.
  *
  * ⚠️ The `tone="dark"` variant is gone. It existed to fill one plate in a row

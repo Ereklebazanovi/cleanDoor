@@ -26,7 +26,7 @@ const NEW = "__new__";
  * Turn one "my building is not on the list" request into a real building and a
  * linked account, without leaving the row it is written on.
  *
- * 🏢 Replaces a three-screen errand that a founder correctly called absurd:
+ * 🏢 Replaces a three-screen errand that an admin correctly called absurd:
  * read the address here, remember it, walk to /admin/buildings, retype it from
  * memory, walk to /admin/users, find the person, pick the building. Four
  * chances to mistype an address and one to link the wrong person.
@@ -37,7 +37,7 @@ const NEW = "__new__";
  * ── Why it still asks two questions ────────────────────────────────────────
  *
  * It is not a single blind button, and deliberately. Two things genuinely need
- * a human, and both were raised by the founders before a line of this was
+ * a human, and both were raised by the business before a line of this was
  * written:
  *
  *   · WHICH BUILDING. Ten neighbours will type one address ten ways. The
@@ -54,7 +54,7 @@ const NEW = "__new__";
  *
  * What it does NOT do is open the building. That sends an SMS to every waiting
  * neighbour, it costs money, and it has its own confirmation on
- * /admin/buildings. Creating and opening are different decisions and a founder
+ * /admin/buildings. Creating and opening are different decisions and an admin
  * must not make the second one by accident while making the first.
  */
 export function RequestResolver({

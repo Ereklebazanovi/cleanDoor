@@ -3,7 +3,7 @@
 /**
  * Runtime settings context.
  *
- * Publishes the three numbers the founders may change from `/admin/settings`
+ * Publishes the three numbers an admin may change from `/admin/settings`
  * (see `@/lib/settings` for what is in scope and what deliberately is not).
  *
  * ⚠️ `useSettings()` ALWAYS returns a usable object. Before the document

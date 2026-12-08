@@ -270,7 +270,7 @@ function Dashboard() {
    * The whole of an admin's daily work, as three numbers.
    *
    * 🧭 The dashboard showed state: five buildings, three clients, 0/0 visits.
-   * All true, none of it an instruction, and a founder who opened it had to
+   * All true, none of it an instruction, and an admin who opened it had to
    * work out what any of it asked of them. These are the only three things
    * anybody does in this panel, so they are what it opens with.
    */
@@ -325,7 +325,7 @@ function Dashboard() {
 
   /**
    * 🚨 The things that go wrong because somebody forgot, not because the code
-   * did. Each was a line in the founders' report; a line in a PDF is read
+   * did. Each was a line in the launch report; a line in a PDF is read
    * once, a row on the screen they open every morning is read every day.
    */
   const guard = useMemo(() => {
@@ -397,7 +397,7 @@ function Dashboard() {
           leaving three zeroes to be interpreted.
 
           🏷 The heading was added on 2026-09-06. Two bordered rows appeared
-          under the greeting with nothing naming them, so a founder read a
+          under the greeting with nothing naming them, so an admin read a
           sentence about unpaid clients as an alert rather than as their list
           of work. It is shown only when there IS work: over the one line that
           says there is none, a title repeating the same words is noise. */}
@@ -586,7 +586,7 @@ function Dashboard() {
           Every tile above reads "0" until somebody is actually paying, and a
           screen of zeroes looks broken rather than empty. The developer who
           built this could not tell the difference on his own product; a
-          founder has no chance. One sentence removes the whole question. */}
+          new admin has no chance. One sentence removes the whole question. */}
       {/* ⏰ An empty day is not always "nobody paid": before 08:00 the route
           simply is not built yet, and after it an empty day with visits owed
           means the morning run did not happen (audit A-04). The old sentence
@@ -731,7 +731,7 @@ function Dashboard() {
 
       {/* 🛍 Bag requests: clients who pressed the button and are waiting.
           This is the queue that replaced the automatic low-stock alert below,
-          which was driven by a per-pickup countdown the founders cancelled.
+          which was driven by a per-pickup countdown that was cancelled.
           A request is an explicit ask, so it is the reliable signal.
 
           ⚠️ VISIBILITY, not an action, since 2026-09-06. The button here used
@@ -848,7 +848,7 @@ function Dashboard() {
 
       {/* ⚠️ A "low bag stock" list used to sit here and it has been deleted.
           It ranked clients by a balance that stopped being maintained when the
-          founders cancelled exact bag counting on 2026-07-19: nothing
+          exact bag counting was cancelled on 2026-07-19: nothing
           decrements it, so it only ever showed the number an admin last typed,
           and for everyone else it read "დარჩა 0 პაკეტი" forever. An alert that
           is wrong every morning trains the admin to ignore alerts.
@@ -863,7 +863,7 @@ function Dashboard() {
           somebody has to press it every morning.
 
           It was also unexplainable. The developer who built it could not make
-          a founder understand it in three attempts, and its own success
+          an admin understand it in three attempts, and its own success
           message read "დღე უკვე აწყობილია: 1 ვიზიტი ადგილზეა", which is a
           sentence about the internals of a queue. When three explanations fail
           it is the button that is wrong, not the reader.

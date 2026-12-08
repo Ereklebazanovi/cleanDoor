@@ -405,7 +405,7 @@ describe("roles: a client cannot promote itself", () => {
     );
   });
 
-  // 🚨 F-04 (Codex review, 2026-10-22). The building decides whether a client
+  // 🚨 F-04 (review, 2026-10-22). The building decides whether a client
   // may pay at all; a client choosing their own would walk past the waitlist.
   // ALICE lives in `b_live` (see `userDoc`), so the target must be a DIFFERENT
   // building: writing the value she already has changes nothing and is allowed.
@@ -1067,7 +1067,7 @@ describe("bagRequests: ask, do not fulfil", () => {
 //    the density count that gates the whole business model would never add up.
 // ─────────────────────────────────────────────────────────────────────────────
 
-describe("config: the founders' numbers, admin-writable only", () => {
+describe("config: the business numbers, admin-writable only", () => {
   // ⚙️ `config/app` holds the density threshold, the renewal notice window and
   // the starter package count. It is world-readable on purpose (every screen
   // needs it, including the portal, and it holds no secrets), but a client who
