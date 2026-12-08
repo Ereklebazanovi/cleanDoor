@@ -53,6 +53,8 @@ const NAV: Record<UserRole, NavItem[]> = {
     // type the address, and the menu then rearranged itself around them. Both
     // problems came from the same missing row.
     { href: "/staff", label: "დღის განრიგი", icon: ListChecks },
+    // 📜 Who did what, and when. See `@/lib/audit`.
+    { href: "/admin/history", label: "ისტორია", icon: History },
     { href: "/admin/settings", label: "პარამეტრები", icon: Settings },
   ],
   user: [

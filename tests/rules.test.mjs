@@ -31,9 +31,11 @@ import {
   getDocs,
   orderBy,
   query,
+  serverTimestamp,
   setDoc,
   updateDoc,
   where,
+  writeBatch,
 } from "firebase/firestore";
 
 // Must match `npm run emulators` (firebase.json → emulators.firestore.port) and
@@ -1318,6 +1320,103 @@ describe("the password-reset rate limit is closed to everyone", () => {
         setDoc(doc(who, "passwordResets", KEY), { lastAt: TODAY, day: "2026-08-02", count: 0 }),
       );
     }
+  });
+});
+
+describe("auditLogs: the admin history is append-only", () => {
+  /** A line as `addAuditLine` writes it. */
+  const line = (uid, extra = {}) => ({
+    createdAt: serverTimestamp(),
+    actorUid: uid,
+    action: "building_courier",
+    text: "კორპუსს „ჭავჭავაძის 37“ მიება კურიერი ლევანი.",
+    ...extra,
+  });
+
+  test("an admin writes a line together with the change it describes", async () => {
+    const db = as(ADMIN);
+    const batch = writeBatch(db);
+    batch.update(doc(db, "buildings", "b_live"), { courierId: COURIER });
+    batch.set(doc(collection(db, "auditLogs")), line(ADMIN));
+    await assertSucceeds(batch.commit());
+  });
+
+  test("an admin's line may name whose account it is about", async () => {
+    await assertSucceeds(
+      addDoc(collection(as(ADMIN), "auditLogs"), line(ADMIN, { action: "client_building", targetUid: ALICE })),
+    );
+  });
+
+  test("a refused line takes the change down with it", async () => {
+    const db = as(ADMIN);
+    const batch = writeBatch(db);
+    batch.update(doc(db, "buildings", "b_live"), { courierId: COURIER });
+    batch.set(doc(collection(db, "auditLogs")), line(BOB)); // not who is signed in
+    await assertFails(batch.commit());
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const b = await getDoc(doc(ctx.firestore(), "buildings", "b_live"));
+      if (b.data().courierId === COURIER) throw new Error("the change landed without its line");
+    });
+  });
+
+  test("nobody writes in somebody else's name", async () => {
+    await assertFails(addDoc(collection(as(ADMIN), "auditLogs"), line(COURIER)));
+  });
+
+  test("nobody chooses the time", async () => {
+    await assertFails(
+      addDoc(collection(as(ADMIN), "auditLogs"), line(ADMIN, { createdAt: new Date("2026-01-01") })),
+    );
+  });
+
+  test("only the actions the browser performs, and no extra fields", async () => {
+    await assertFails(
+      addDoc(collection(as(ADMIN), "auditLogs"), line(ADMIN, { action: "card_refunded" })),
+    );
+    await assertFails(
+      addDoc(collection(as(ADMIN), "auditLogs"), line(ADMIN, { note: "x" })),
+    );
+    await assertFails(
+      addDoc(collection(as(ADMIN), "auditLogs"), line(ADMIN, { text: "" })),
+    );
+    await assertFails(
+      addDoc(collection(as(ADMIN), "auditLogs"), line(ADMIN, { text: "ა".repeat(301) })),
+    );
+  });
+
+  test("clients and couriers neither write nor read it", async () => {
+    for (const uid of [ALICE, COURIER]) {
+      await assertFails(addDoc(collection(as(uid), "auditLogs"), line(uid)));
+      await assertFails(getDocs(collection(as(uid), "auditLogs")));
+    }
+    await assertFails(getDocs(collection(anon(), "auditLogs")));
+  });
+
+  test("an admin reads it, newest first", async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), "auditLogs", "l1"), {
+        createdAt: NOW,
+        actorUid: ADMIN,
+        action: "building_opened",
+        text: "გაიხსნა კორპუსი.",
+      });
+    });
+    await assertSucceeds(
+      getDocs(query(collection(as(ADMIN), "auditLogs"), orderBy("createdAt", "desc"))),
+    );
+  });
+
+  test("no line is ever changed or deleted, an admin's included", async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), "auditLogs", "l1"), {
+        createdAt: NOW,
+        actorUid: ADMIN,
+        action: "building_opened",
+        text: "გაიხსნა კორპუსი.",
+      });
+    });
+    await assertFails(updateDoc(doc(as(ADMIN), "auditLogs", "l1"), { text: "სხვა" }));
+    await assertFails(deleteDoc(doc(as(ADMIN), "auditLogs", "l1")));
   });
 });
 

@@ -6,8 +6,11 @@ import {
   orderBy,
   doc,
   updateDoc,
+  writeBatch,
 } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
+import { AUDIT_TEXT } from "@/lib/audit";
+import { addAuditLine } from "@/lib/auditLog";
 import type { EntryAccess, User, UserRole } from "@/types";
 
 export type UserWithId = User & { uid: string };
@@ -71,8 +74,20 @@ export function subscribeUser(
 }
 
 /** Change a user's role (admin only, per Security Rules). */
-export function updateUserRole(uid: string, role: UserRole): Promise<void> {
-  return updateDoc(doc(db, "users", uid), { role });
+export function updateUserRole(
+  uid: string,
+  role: UserRole,
+  /** The role being replaced, for the history line. */
+  from: UserRole,
+): Promise<void> {
+  const batch = writeBatch(db);
+  batch.update(doc(db, "users", uid), { role });
+  addAuditLine(batch, {
+    action: "role_changed",
+    text: AUDIT_TEXT.roleChanged(ROLE_LABEL[from], ROLE_LABEL[role]),
+    targetUid: uid,
+  });
+  return batch.commit();
 }
 
 /**
@@ -94,8 +109,17 @@ export function updateUserRole(uid: string, role: UserRole): Promise<void> {
 export function updateUserBuilding(
   uid: string,
   buildingId: string | null,
+  /** The building's name for the history line; `null` when unlinking. */
+  buildingName: string | null,
 ): Promise<void> {
-  return updateDoc(doc(db, "users", uid), { buildingId: buildingId ?? "" });
+  const batch = writeBatch(db);
+  batch.update(doc(db, "users", uid), { buildingId: buildingId ?? "" });
+  addAuditLine(batch, {
+    action: "client_building",
+    text: AUDIT_TEXT.clientBuilding(buildingId ? buildingName ?? "" : null),
+    targetUid: uid,
+  });
+  return batch.commit();
 }
 
 /**
@@ -116,7 +140,20 @@ export function updateMyProfile(
  * in `@/lib/access`; build the value with `accessFromDraft`.
  */
 export function updateUserAccess(uid: string, access: EntryAccess): Promise<void> {
-  return updateDoc(doc(db, "users", uid), { access });
+  // 📜 A client editing their own entrance is the client's business and stays
+  // out of the admin history; an admin changing somebody else's is recorded,
+  // without the code itself.
+  if (auth.currentUser?.uid === uid) {
+    return updateDoc(doc(db, "users", uid), { access });
+  }
+  const batch = writeBatch(db);
+  batch.update(doc(db, "users", uid), { access });
+  addAuditLine(batch, {
+    action: "client_access",
+    text: AUDIT_TEXT.clientAccess(),
+    targetUid: uid,
+  });
+  return batch.commit();
 }
 
 /**

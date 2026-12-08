@@ -15,6 +15,8 @@ import {
 } from "@/lib/server/refunds";
 import { reportError, reportMessage } from "@/lib/server/report";
 import { kept } from "@/lib/server/settlePayment";
+import { AUDIT_TEXT } from "@/lib/audit";
+import { recordAudit } from "@/lib/server/audit";
 import type { Payment, User } from "@/types";
 
 // firebase-admin and node:crypto need the Node.js runtime (not Edge).
@@ -118,10 +120,13 @@ export async function POST(request: Request) {
 
   // ── 1. Reserve ────────────────────────────────────────────────────────────
   let reserved: ReturnType<typeof decideRefund>;
+  // Whose payment it is, for the history line.
+  let payerUid: string | undefined;
   try {
     reserved = await db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
       const record = snap.exists ? (snap.data() as Payment) : null;
+      payerUid = record?.uid;
       const decision = decideRefund(record, {
         days,
         merchantId: cfg.config.merchantId,
@@ -228,6 +233,11 @@ export async function POST(request: Request) {
     // refund is already written down, once.
     return NextResponse.json({ refunded: true, alreadyRecorded: true, amount });
   }
+  await recordAudit(db, callerUid, {
+    action: "card_refunded",
+    text: AUDIT_TEXT.cardRefunded(amount, days, reason),
+    ...(payerUid ? { targetUid: payerUid } : {}),
+  });
   return NextResponse.json({
     refunded: true,
     amount,

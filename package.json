@@ -37,6 +37,7 @@
     "test:accounts": "node --import ./tests/register-alias.mjs --test tests/accounts.test.mjs",
     "test:ops": "node --import ./tests/register-alias.mjs --test tests/ops.test.mjs",
     "test:access": "node --import ./tests/register-alias.mjs --test tests/access.test.mjs",
+    "test:audit": "node --import ./tests/register-alias.mjs --test tests/audit.test.mjs",
     "sms:log": "node scripts/sms-log.mjs"
   },
   "dependencies": {

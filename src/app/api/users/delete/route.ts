@@ -6,6 +6,8 @@ import {
   executeAccountDeletion,
 } from "@/lib/server/accountDeletion";
 import { reportError } from "@/lib/server/report";
+import { AUDIT_TEXT } from "@/lib/audit";
+import { recordAudit } from "@/lib/server/audit";
 import type { User } from "@/types";
 
 export const runtime = "nodejs";
@@ -80,6 +82,12 @@ export async function POST(request: Request) {
       accountDeletionPlan(uid, user!.email ?? ""),
     );
     console.warn(`[users] client ${uid} deleted by ${callerUid}: ${JSON.stringify(counts)}`);
+    // By id only: the account is gone, and its name goes with it, here too.
+    await recordAudit(admin.db, callerUid, {
+      action: "client_deleted",
+      text: AUDIT_TEXT.clientDeleted(),
+      targetUid: uid,
+    });
     return NextResponse.json({ deleted: true, counts });
   } catch (e) {
     reportError(e, "users", { what: "account_deletion_failed", uid });

@@ -14,6 +14,8 @@ import {
 import { buildingGate } from "@/lib/server/buildingGate";
 import { buildEvent, type EventInput } from "@/lib/sms/events";
 import { notifyUser } from "@/lib/server/notify";
+import { AUDIT_TEXT, type AuditInput } from "@/lib/audit";
+import { recordAudit } from "@/lib/server/audit";
 import type { Subscription, SubscriptionCredit, User } from "@/types";
 
 // firebase-admin needs the Node.js runtime (not Edge).
@@ -211,6 +213,12 @@ export async function POST(request: Request) {
         // The reversal itself already succeeded.
       }
 
+      await recordAudit(admin.db, callerUid, {
+        action: "payment_reversed",
+        text: AUDIT_TEXT.paymentReversed(),
+        targetUid: uid,
+      });
+
       return NextResponse.json({ reversed: true, subscription: restored });
     }
 
@@ -281,6 +289,12 @@ export async function POST(request: Request) {
       } catch {
         // swallow, as for every notice in this route
       }
+
+      await recordAudit(admin.db, callerUid, {
+        action: "days_credited",
+        text: AUDIT_TEXT.daysCredited(body.days, body.reason),
+        targetUid: uid,
+      });
 
       return NextResponse.json({ subscription: credited.next, credit: entry });
     }
@@ -534,6 +548,20 @@ export async function POST(request: Request) {
     // swallow — the subscription itself already succeeded, and a receipt that
     // could not be delivered is not a reason to tell the client their payment
     // failed.
+  }
+
+  // 📜 Only what an admin did to somebody else's subscription. A client
+  // pausing or cancelling their own is the client's business, not the panel's.
+  if (byAdmin) {
+    const ADMIN_LINE: Record<Exclude<Action, "reverse" | "credit">, AuditInput> = {
+      subscribe: { action: "payment_recorded", text: AUDIT_TEXT.paymentRecorded(), targetUid: uid },
+      renew: { action: "payment_recorded", text: AUDIT_TEXT.paymentRecorded(), targetUid: uid },
+      cancel: { action: "subscription_canceled", text: AUDIT_TEXT.subscriptionCanceled(), targetUid: uid },
+      uncancel: { action: "subscription_uncanceled", text: AUDIT_TEXT.subscriptionUncanceled(), targetUid: uid },
+      pause: { action: "subscription_paused", text: AUDIT_TEXT.subscriptionPaused(), targetUid: uid },
+      resume: { action: "subscription_resumed", text: AUDIT_TEXT.subscriptionResumed(), targetUid: uid },
+    };
+    await recordAudit(admin.db, callerUid, ADMIN_LINE[action]);
   }
 
   return NextResponse.json({ subscription: next });

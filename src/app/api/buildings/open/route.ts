@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { getAdmin } from "@/lib/firebaseAdmin";
 import { buildEvent } from "@/lib/sms/events";
 import { notifyUser } from "@/lib/server/notify";
+import { AUDIT_TEXT } from "@/lib/audit";
+import { recordAudit } from "@/lib/server/audit";
 import type { Subscription, User } from "@/types";
 
 export const runtime = "nodejs";
@@ -120,6 +122,15 @@ export async function POST(request: Request) {
       if (r.status === "fulfilled" && r.value.sms === "sent") notified++;
     }
   }
+
+  await recordAudit(db, callerUid, {
+    action: "building_opened",
+    text: AUDIT_TEXT.buildingOpened(
+      String(buildingSnap.data()?.name ?? buildingId),
+      waiting.length,
+      notified,
+    ),
+  });
 
   return NextResponse.json({
     opened: true,

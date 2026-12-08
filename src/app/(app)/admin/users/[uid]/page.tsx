@@ -212,8 +212,8 @@ function UserDetail() {
     }
     setLinking(true);
     try {
-      await updateUserBuilding(uid, buildingId || null);
       const name = buildings.find((b) => b.id === buildingId)?.name;
+      await updateUserBuilding(uid, buildingId || null, name ?? null);
       toast.success(
         name ? `მიება: ${name}` : "კორპუსი მოიხსნა.",
       );

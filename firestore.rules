@@ -301,6 +301,35 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // auditLogs/{autoId} — the admin history ("ისტორია"), see src/lib/audit.ts.
+    //
+    // 📜 Permanent: nobody updates or deletes a line, an admin included. The
+    // API routes write theirs through the Admin SDK; from the browser an admin
+    // writes a line only in the same batch as the change it describes, only as
+    // themselves (`actorUid`), only with the server's clock (`createdAt`), and
+    // only for the actions the browser actually performs.
+    match /auditLogs/{logId} {
+      allow read: if isAdmin();
+      allow create: if isAdmin()
+                    && request.resource.data.keys().hasOnly(['createdAt', 'actorUid', 'action', 'text', 'targetUid'])
+                    && request.resource.data.keys().hasAll(['createdAt', 'actorUid', 'action', 'text'])
+                    && request.resource.data.createdAt == request.time
+                    && request.resource.data.actorUid == request.auth.uid
+                    && request.resource.data.action in [
+                         'building_created', 'building_deleted', 'building_courier',
+                         'client_building', 'client_access', 'role_changed',
+                         'settings_changed'
+                       ]
+                    && request.resource.data.text is string
+                    && request.resource.data.text.size() > 0
+                    && request.resource.data.text.size() <= 300
+                    && (!('targetUid' in request.resource.data)
+                        || (request.resource.data.targetUid is string
+                            && request.resource.data.targetUid.size() > 0
+                            && request.resource.data.targetUid.size() <= 128));
+      allow update, delete: if false;
+    }
+
     // pickups/{autoId}
     match /pickups/{pickupId} {
       allow read: if isSignedIn()

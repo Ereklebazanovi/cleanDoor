@@ -131,7 +131,7 @@ function RoleChangeButton({
   async function run() {
     setBusy(true);
     try {
-      await updateUserRole(user.uid, to);
+      await updateUserRole(user.uid, to, user.role);
       toast.success(`${user.name}: ახალი როლი „${ROLE_LABEL[to]}“.`);
       onDone?.();
     } catch {
@@ -471,7 +471,7 @@ function SettingsForm({ initial }: { initial: AppSettings }) {
   async function save() {
     setSaving(true);
     try {
-      await saveSettings(parsed);
+      await saveSettings(parsed, initial);
       toast.success("წესები შენახულია. ცვლილება უკვე ძალაშია.");
     } catch {
       toast.error("ვერ შეინახა. სცადეთ თავიდან.");

@@ -93,8 +93,11 @@ export function BuildingsList() {
   async function onAssign(b: BuildingWithId, courierId: string) {
     setBusy(b.id);
     try {
-      await setBuildingCourier(b.id, courierId || null);
       const name = couriers.find((c) => c.uid === courierId)?.name;
+      await setBuildingCourier(b.id, courierId || null, {
+        building: b.name,
+        courier: name ?? null,
+      });
       toast.success(
         name ? `„${b.name}“ გადაეცა: ${name}` : `„${b.name}“ გაუნაწილებელია`,
       );
@@ -170,7 +173,7 @@ export function BuildingsList() {
   async function onDelete(b: BuildingWithId) {
     setBusy(b.id);
     try {
-      await deleteBuilding(b.id);
+      await deleteBuilding(b.id, b.name);
       toast.success(`„${b.name}“ წაიშალა.`);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "ვერ წაიშალა.");

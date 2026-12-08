@@ -8,8 +8,10 @@
  * takes the server half of the app down, and this project has already lost nine
  * days to one version of that mistake.
  */
-import { doc, onSnapshot, setDoc } from "firebase/firestore";
+import { doc, onSnapshot, writeBatch } from "firebase/firestore";
 import { db } from "@/lib/firebase";
+import { AUDIT_TEXT } from "@/lib/audit";
+import { addAuditLine } from "@/lib/auditLog";
 import {
   coerceSettings,
   SETTINGS_DOC,
@@ -46,8 +48,13 @@ export function subscribeSettings(
  * to this document later by something else is not wiped by an admin saving the
  * panel.
  */
-export function saveSettings(settings: AppSettings): Promise<void> {
-  return setDoc(
+export function saveSettings(
+  settings: AppSettings,
+  /** What the screen showed before the edit, for the history line. */
+  previous: AppSettings,
+): Promise<void> {
+  const batch = writeBatch(db);
+  batch.set(
     settingsRef,
     {
       viable: settings.viable,
@@ -57,4 +64,7 @@ export function saveSettings(settings: AppSettings): Promise<void> {
     },
     { merge: true },
   );
+  const text = AUDIT_TEXT.settingsChanged(previous, settings);
+  if (text) addAuditLine(batch, { action: "settings_changed", text });
+  return batch.commit();
 }

@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { getAdmin } from "@/lib/firebaseAdmin";
 import { PAYMENTS_COLLECTION } from "@/lib/server/paymentLedger";
+import { AUDIT_TEXT } from "@/lib/audit";
+import { recordAudit } from "@/lib/server/audit";
 import type { Payment, Subscription, User } from "@/types";
 
 export const runtime = "nodejs";
@@ -82,10 +84,13 @@ export async function POST(request: Request) {
     | "has_subscribers"
     | "open_checkout";
   let outcome: Outcome;
+  // For the history line; read inside the transaction with everything else.
+  let buildingName = buildingId;
   try {
     outcome = await db.runTransaction(async (tx): Promise<Outcome> => {
       const building = await tx.get(buildingRef);
       if (!building.exists) return "no_such_building";
+      buildingName = String(building.data()?.name ?? buildingId);
       // Legacy documents without a status predate the field and are live.
       if ((building.data()?.status ?? "live") !== "live") return "already_closed";
 
@@ -146,6 +151,10 @@ export async function POST(request: Request) {
       // Nothing to do, and saying so keeps the admin's screen honest.
       return NextResponse.json({ closed: false, alreadyClosed: true });
     case "closed":
+      await recordAudit(db, callerUid, {
+        action: "building_closed",
+        text: AUDIT_TEXT.buildingClosed(buildingName),
+      });
       return NextResponse.json({ closed: true });
   }
 }

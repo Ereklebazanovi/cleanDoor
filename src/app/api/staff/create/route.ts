@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAdmin } from "@/lib/firebaseAdmin";
+import { AUDIT_TEXT } from "@/lib/audit";
+import { recordAudit } from "@/lib/server/audit";
 import type { User, UserRole } from "@/types";
 
 // firebase-admin needs the Node.js runtime (not Edge).
@@ -126,6 +128,12 @@ export async function POST(request: Request) {
       { status: 500 },
     );
   }
+
+  await recordAudit(admin.db, callerUid, {
+    action: "staff_created",
+    text: AUDIT_TEXT.staffCreated(role),
+    targetUid: uid,
+  });
 
   return NextResponse.json({ uid });
 }

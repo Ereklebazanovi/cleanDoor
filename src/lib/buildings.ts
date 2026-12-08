@@ -1,8 +1,6 @@
 /** Buildings data access. */
 import {
-  addDoc,
   collection,
-  deleteDoc,
   deleteField,
   doc,
   getDoc,
@@ -10,9 +8,11 @@ import {
   onSnapshot,
   query,
   orderBy,
-  updateDoc,
+  writeBatch,
 } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
+import { AUDIT_TEXT } from "@/lib/audit";
+import { addAuditLine } from "@/lib/auditLog";
 import type { Building, BuildingStatus } from "@/types";
 
 export type BuildingWithId = Building & { id: string };
@@ -85,7 +85,11 @@ export function subscribeBuildings(
  * `forming` (waitlist) unless the caller overrides. Returns the new id.
  */
 export async function createBuilding(data: Building): Promise<string> {
-  const ref = await addDoc(buildingsCol, { status: "forming", ...data });
+  const ref = doc(buildingsCol);
+  const batch = writeBatch(db);
+  batch.set(ref, { status: "forming", ...data });
+  addAuditLine(batch, { action: "building_created", text: AUDIT_TEXT.buildingCreated(data.name) });
+  await batch.commit();
   return ref.id;
 }
 
@@ -155,10 +159,21 @@ export async function closeBuilding(id: string): Promise<void> {
 export function setBuildingCourier(
   id: string,
   courierId: string | null,
+  /** For the history line: the names as the admin saw them. */
+  names: { building: string; courier: string | null },
 ): Promise<void> {
-  return updateDoc(doc(db, "buildings", id), {
+  const batch = writeBatch(db);
+  batch.update(doc(db, "buildings", id), {
     courierId: courierId ?? deleteField(),
   });
+  addAuditLine(batch, {
+    action: "building_courier",
+    text:
+      courierId && names.courier
+        ? AUDIT_TEXT.courierAssigned(names.building, names.courier)
+        : AUDIT_TEXT.courierRemoved(names.building),
+  });
+  return batch.commit();
 }
 
 /** What opening a building did: who was waiting, and who was actually reached. */
@@ -201,6 +216,9 @@ export async function openBuilding(id: string): Promise<OpenBuildingResult> {
 }
 
 /** Delete a building (admin only). */
-export function deleteBuilding(id: string): Promise<void> {
-  return deleteDoc(doc(db, "buildings", id));
+export function deleteBuilding(id: string, name: string): Promise<void> {
+  const batch = writeBatch(db);
+  batch.delete(doc(db, "buildings", id));
+  addAuditLine(batch, { action: "building_deleted", text: AUDIT_TEXT.buildingDeleted(name) });
+  return batch.commit();
 }

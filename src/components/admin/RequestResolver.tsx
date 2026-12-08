@@ -101,7 +101,11 @@ export function RequestResolver({
         ? await createBuilding({ name: value, address: value, district })
         : choice;
 
-      await updateUserBuilding(userId, buildingId);
+      await updateUserBuilding(
+        userId,
+        buildingId,
+        creating ? value : (buildings.find((b) => b.id === choice)?.name ?? null),
+      );
 
       // 🚪 The next step is named, because there IS one and it is not obvious.
       // A new building starts closed by the waitlist model, so the client is
