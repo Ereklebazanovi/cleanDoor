@@ -536,7 +536,12 @@ export async function POST(request: Request) {
     // ...and present on `renew` only when the visits had actually stopped.
     renew: { name: "payment", uid, paidUntil, startsOn: startedOn },
     pause: { name: "paused", uid, at: nowISO },
-    resume: { name: "resumed", uid, paidUntil },
+    resume: {
+      name: "resumed",
+      uid,
+      paidUntil,
+      ...(next.status === "active" && next.startsOn ? { startsOn: next.startsOn } : {}),
+    },
     cancel: { name: "canceling", uid, paidUntil },
     uncancel: { name: "uncanceling", uid, paidUntil },
   };

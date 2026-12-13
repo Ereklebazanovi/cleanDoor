@@ -130,6 +130,77 @@ export function pausedAfterRouteBuild(sub: Subscription): boolean {
   return new Date(sub.pausedAt).getTime() > routeBuildAt(sub.pausedAt);
 }
 
+/**
+ * 🗓 Sunday is the rest day: no visits. The service runs Monday to Saturday
+ * (business decision, 2026-12-13).
+ *
+ * A month is still thirty CALENDAR days (`CYCLE_DAYS`), Sundays inside it;
+ * what changes is which of those days carry a visit. Everything that hands
+ * days BACK (a pause, an admin's credit) hands back visits, so it counts
+ * service days and skips Sundays: a day of credit that landed on a Sunday
+ * would repay nothing.
+ */
+export const REST_WEEKDAY = 0;
+
+/** Is `dayKey` (`YYYY-MM-DD`) a day with visits? */
+export function isServiceDay(dayKey: string): boolean {
+  const [y, m, d] = dayKey.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).getUTCDay() !== REST_WEEKDAY;
+}
+
+/** `dayKey` shifted by whole calendar days. */
+function shiftDayKey(dayKey: string, days: number): string {
+  return tbilisiDayKey(tbilisiMidnightISO(dayKey, days));
+}
+
+/** `dayKey` itself when it is a service day, else the next one. */
+export function serviceDayOnOrAfter(dayKey: string): string {
+  let key = dayKey;
+  while (!isServiceDay(key)) key = shiftDayKey(key, 1);
+  return key;
+}
+
+/** The last service day before `dayKey`: Saturday, seen from a Monday. */
+export function previousServiceDay(dayKey: string): string {
+  let key = shiftDayKey(dayKey, -1);
+  while (!isServiceDay(key)) key = shiftDayKey(key, -1);
+  return key;
+}
+
+/** Service days from `fromKey` up to, not including, `toKey`. 0 if none. */
+export function countServiceDays(fromKey: string, toKey: string): number {
+  let n = 0;
+  for (let key = fromKey; key < toKey; key = shiftDayKey(key, 1)) {
+    if (isServiceDay(key)) n++;
+  }
+  return n;
+}
+
+/**
+ * An end date (`paidUntil`, exclusive) moved on by `n` SERVICE days: the
+ * calendar runs on until `n` more days with visits fit inside, Sundays passed
+ * over. Keeps the time of day, so a midnight stays a midnight.
+ *
+ * Counted from the first day whose 08:00 route `iso` does NOT already pay for
+ * (a day is paid when `paidUntil` is later than its route build, see
+ * `isVisitDue`). Midnight: that day itself. Sunday 16:00: Monday, since
+ * Sunday is already behind it.
+ */
+export function addServiceDays(iso: string, n: number): string {
+  if (n <= 0) return iso;
+  const day = tbilisiDayKey(iso);
+  const routeOfDay = new Date(tbilisiMidnightISO(day)).getTime() + ROUTE_BUILD_HOUR_MS;
+  let key = new Date(iso).getTime() > routeOfDay ? shiftDayKey(day, 1) : day;
+  let steps = 0;
+  let added = 0;
+  while (added < n) {
+    if (isServiceDay(key)) added++;
+    key = shiftDayKey(key, 1);
+    steps++;
+  }
+  return addDays(iso, steps);
+}
+
 /** Shift an ISO instant by whole days (UTC-safe: pure millisecond math). */
 export function addDays(iso: string, days: number): string {
   return new Date(new Date(iso).getTime() + days * DAY_MS).toISOString();
@@ -204,8 +275,8 @@ export function nextPaidUntil(
 }
 
 /**
- * The day the service starts for a subscription activated now: TOMORROW, in
- * Tbilisi.
+ * The day the service starts for a subscription activated now: the next
+ * SERVICE day in Tbilisi. Tomorrow, unless tomorrow is a Sunday.
  *
  * 🗓 The business rule, 2026-09-06: "activate today and the client is told the
  * service starts on the 7th". Not a softening of the promise but the earliest
@@ -219,7 +290,8 @@ export function nextPaidUntil(
  * coming day rather than "tomorrow", which at 00:30 means almost nothing.
  */
 export function serviceStartsOn(now: Date = new Date()): string {
-  return tbilisiDayKey(now, 1);
+  // The first SERVICE day after today: paid on a Saturday, it is Monday.
+  return serviceDayOnOrAfter(tbilisiDayKey(now, 1));
 }
 
 /**
@@ -241,8 +313,9 @@ export function paidUntilFromStart(startsOn: string): string {
 }
 
 /**
- * The `paidUntil` a resumed subscription deserves: one day (24 hours) added
- * back for every service day skipped while paused, preserving Tbilisi midnight.
+ * The `paidUntil` a resumed subscription deserves: one service day added back
+ * for every service day skipped while paused (Sundays neither count as
+ * skipped nor are handed back), preserving Tbilisi midnight.
  *
  * A service day D is skipped when its 08:00 Tbilisi route was built at or after
  * `pausedAt`, and service restarts on `serviceStartsOn(now)` (tomorrow), so the
@@ -272,17 +345,11 @@ export function resumedPaidUntil(
     : pauseDay;
   const firstSkipped =
     sub.startsOn && sub.startsOn > firstAfterPause ? sub.startsOn : firstAfterPause;
-  const resumeTomorrowMidnightMs = new Date(
-    tbilisiMidnightISO(tbilisiDayKey(now), 1),
-  ).getTime();
-  const firstSkippedMidnightMs = new Date(
-    tbilisiMidnightISO(firstSkipped),
-  ).getTime();
-  const skippedDays = Math.max(
-    0,
-    Math.round((resumeTomorrowMidnightMs - firstSkippedMidnightMs) / DAY_MS),
-  );
-  return skippedDays > 0 ? addDays(sub.paidUntil, skippedDays) : sub.paidUntil;
+  // 🗓 Visits missed, not calendar days: from the first skipped day through
+  // today. A Sunday inside the pause had no visit to miss, and the days are
+  // given back as service days for the same reason.
+  const skippedDays = countServiceDays(firstSkipped, tbilisiDayKey(now, 1));
+  return skippedDays > 0 ? addServiceDays(sub.paidUntil, skippedDays) : sub.paidUntil;
 }
 
 /**
@@ -302,6 +369,7 @@ export function isVisitDue(
   at: Date,
 ): boolean {
   return (
+    isServiceDay(dayKey) &&
     sub.status === "active" &&
     isPaidUp(sub, at) &&
     !(sub.startsOn && sub.startsOn > dayKey)
@@ -521,7 +589,7 @@ export type CreditResult =
  *
  * Three cases, by what the days are added TO:
  *
- *   · Paid up: onto `paidUntil`, exactly `days` × 24 hours.
+ *   · Paid up: onto `paidUntil`, as `days` service days (Sundays skipped).
  *   · Paused: onto the balance as it stood when the pause began. A paused
  *     client's clock is stopped at `pausedAt`, so a stored `paidUntil` in the
  *     past does not mean they are owed nothing: resume adds the paused span
@@ -553,16 +621,18 @@ export function applyCredit(
       new Date(current.paidUntil).getTime() > new Date(stoppedAt).getTime()
         ? current.paidUntil
         : stoppedAt;
-    return { ok: true, next: { ...current, paidUntil: addDays(base, days) } };
+    return { ok: true, next: { ...current, paidUntil: addServiceDays(base, days) } };
   }
 
+  // 🗓 Service days in every branch: a credited day repays a visit, and one
+  // that landed on a Sunday would repay nothing.
   if (isPaidUp(current, now)) {
     return {
       ok: true,
       next: {
         ...current,
         status: "active",
-        paidUntil: addDays(current.paidUntil!, days),
+        paidUntil: addServiceDays(current.paidUntil!, days),
       },
     };
   }
@@ -573,7 +643,7 @@ export function applyCredit(
     next: {
       ...current,
       status: "active",
-      paidUntil: tbilisiMidnightISO(startsOn, days),
+      paidUntil: addServiceDays(tbilisiMidnightISO(startsOn), days),
       startsOn,
     },
     startedOn: startsOn,

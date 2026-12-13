@@ -23,7 +23,12 @@ import {
   type SubscriptionWithId,
 } from "@/lib/subscriptions";
 import { billingStateOf, isCollectable } from "@/lib/billingState";
-import { isVisitDue, routeBuildAt } from "@/lib/billing";
+import {
+  isServiceDay,
+  isVisitDue,
+  routeBuildAt,
+  serviceStartsOn,
+} from "@/lib/billing";
 import { useSettings } from "@/context/SettingsContext";
 import { subscribeUsers, type UserWithId } from "@/lib/users";
 import { subscribeLeads, type LeadWithId } from "@/lib/leads";
@@ -133,7 +138,7 @@ function Dashboard() {
   useEffect(() => subscribeAllSubscriptions((l) => setSubs(l)), []);
 
   /** Visits owed today by the same rule the 08:00 run builds the day with. */
-  const { dueToday, beforeRouteBuild } = useMemo(() => {
+  const { dueToday, beforeRouteBuild, restDay } = useMemo(() => {
     const now = new Date();
     const dayKey = tbilisiDayKey(now);
     const buildAt = routeBuildAt(now);
@@ -146,6 +151,7 @@ function Dashboard() {
           isVisitDue(s, dayKey, at) && live.has(buildingOf.get(s.uid) ?? ""),
       ).length,
       beforeRouteBuild: now.getTime() < buildAt,
+      restDay: !isServiceDay(dayKey),
     };
   }, [subs, clients, buildingList]);
   useEffect(
@@ -169,11 +175,22 @@ function Dashboard() {
     return () => clearInterval(t);
   }, []);
 
-  /** Yesterday's visits, for the ones the courier never closed. */
+  /**
+   * The last service day's visits, for the ones the courier never closed.
+   * Yesterday, or Saturday when today is Monday: Sunday has no visits.
+   */
   const [yesterday, setYesterday] = useState<PickupWithId[]>([]);
+  const lastDayWasYesterday = useMemo(
+    () => isServiceDay(tbilisiDayKey(new Date(now), -1)),
+    [now],
+  );
   useEffect(
-    () => subscribeDayPickups(tbilisiDayAnchor(new Date(), -1), setYesterday),
-    [],
+    () =>
+      subscribeDayPickups(
+        tbilisiDayAnchor(new Date(), lastDayWasYesterday ? -1 : -2),
+        setYesterday,
+      ),
+    [lastDayWasYesterday],
   );
 
   /**
@@ -347,15 +364,16 @@ function Dashboard() {
       (b) => b.live && !b.courierId && withClients.has(b.id),
     );
 
-    // New clients whose first visit is tomorrow: 10 starter bags, and a chip
-    // to collect where the entrance needs one.
-    const tomorrow = tbilisiDayKey(new Date(now), 1);
+    // New clients whose first visit is the next service day (tomorrow, or
+    // Monday from a Saturday): 10 starter bags, and a chip to collect where
+    // the entrance needs one.
+    const nextDay = serviceStartsOn(new Date(now));
     const startingIds = new Set(
       subs
         .filter(
           (s) =>
             s.status === "active" &&
-            s.startsOn === tomorrow &&
+            s.startsOn === nextDay &&
             (s.paidMonths ?? 1) <= 1,
         )
         .map((s) => s.uid),
@@ -371,6 +389,7 @@ function Dashboard() {
       ).length,
       noCourier,
       startingTomorrow: starting.length,
+      startingWhen: nextDay === tbilisiDayKey(new Date(now), 1) ? "ხვალ" : "ორშაბათს",
       startingWithChip: starting.filter((c) => c.access?.method === "chip").length,
       smsLow: smsLeft !== null && smsLeft < SMS_LOW,
     };
@@ -518,7 +537,7 @@ function Dashboard() {
             )}
             {guard.startingTomorrow > 0 && (
               <p className="rounded-lg border border-amber-300 bg-amber-500/5 px-4 py-3.5 text-sm">
-                ხვალ{" "}
+                {guard.startingWhen}{" "}
                 <span className="font-num font-semibold tabular-nums">
                   {guard.startingTomorrow}
                 </span>{" "}
@@ -537,7 +556,7 @@ function Dashboard() {
             )}
             {guard.unclosedYesterday > 0 && (
               <p className="rounded-lg border border-amber-300 bg-amber-500/5 px-4 py-3.5 text-sm">
-                გუშინ კურიერმა{" "}
+                {lastDayWasYesterday ? "გუშინ" : "შაბათს"} კურიერმა{" "}
                 <span className="font-num font-semibold tabular-nums">
                   {guard.unclosedYesterday}
                 </span>{" "}
@@ -595,7 +614,9 @@ function Dashboard() {
         <p className="mt-3 text-sm text-muted-foreground">
           {clients.length === 0
             ? "ჯერ არცერთი კლიენტი არ დარეგისტრირებულა."
-            : dueToday === 0
+            : restDay
+              ? "დღეს კვირაა, დასვენების დღე. ვიზიტები ორშაბათს გაგრძელდება."
+              : dueToday === 0
               ? "დღეს ვიზიტი არ არის დაგეგმილი, რადგან არავის აქვს გადახდილი გამოწერა. გადახდის ჩაწერის შემდეგ ვიზიტები ავტომატურად გაჩნდება."
               : beforeRouteBuild
                 ? `დღის მარშრუტი 08:00-ზე აეწყობა (${dueToday} ვიზიტი).`

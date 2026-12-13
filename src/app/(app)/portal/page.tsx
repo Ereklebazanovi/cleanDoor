@@ -35,6 +35,7 @@ import {
   daysLeft,
   effectiveStatus,
   formatPaidUntil,
+  isServiceDay,
   MONTHLY_PRICE_GEL,
   resumedPaidUntil,
 } from "@/lib/billing";
@@ -252,6 +253,8 @@ function Portal() {
         // UTC, because `key` is a YYYY-MM-DD string parsed at UTC midnight.
         label: formatGeorgianWeekday(key, { short: true, utc: true }),
         status: byDay.get(key) ?? null,
+        // 🗓 Sunday: no visit by design, drawn faded rather than as a gap.
+        rest: !isServiceDay(key),
       };
     });
   }, [pickups]);
@@ -345,7 +348,9 @@ function Portal() {
         action === "pause"
           ? "სერვისი შეჩერდა. კარგი დასვენება!"
           : action === "resume"
-            ? "სერვისი გაგრძელდა. ხვალ ისევ მოვალთ."
+            ? updated.status === "active" && updated.startsOn
+              ? `სერვისი გაგრძელდა. ${formatGeorgianDayKeyFrom(updated.startsOn)} ისევ მოვალთ.`
+              : "სერვისი გაგრძელდა."
             : action === "renew"
               ? `თვე განახლდა. ვადა: ${updated.paidUntil ? formatPaidUntil(updated.paidUntil) : "-"}.`
               : action === "cancel"
@@ -418,6 +423,11 @@ function Portal() {
     sub?.startsOn && sub.startsOn > tbilisiDayKey(new Date())
       ? formatGeorgianDayKeyFrom(sub.startsOn)
       : null;
+
+  // 🗓 Sunday is the rest day: no visit today is the plan, not a fault. And
+  // the next visit is "tomorrow" only when tomorrow is not a Sunday.
+  const restDay = !isServiceDay(tbilisiDayKey(new Date()));
+  const nextVisitWord = isServiceDay(tbilisiDayKey(new Date(), 1)) ? "ხვალ" : "ორშაბათს";
 
   const waitlisted = !buildingLive && !(subStatus === "active");
 
@@ -634,6 +644,20 @@ function Portal() {
               </div>
             )}
           </div>
+        ) : sub && subStatus === "active" && restDay && !startsOnLabel ? (
+          /* კვირა: დასვენების დღე, ვიზიტი არ არის და არც უნდა იყოს */
+          <div className="bg-card p-7">
+            <p className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
+              <Moon className="size-4" />
+              დასვენების დღე
+            </p>
+            <p className="mt-3 font-heading text-2xl tracking-tight">
+              დღეს კვირაა
+            </p>
+            <p className="mt-2 text-sm text-muted-foreground">
+              კვირა დასვენების დღეა. შემდეგი ვიზიტი ორშაბათს, 10:00-12:00.
+            </p>
+          </div>
         ) : (
           <div className="bg-card p-7">
             <p className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
@@ -681,7 +705,7 @@ function Portal() {
       {todayPickup?.status === "done" && subStatus === "active" && (
         <p className="mt-3 flex items-center gap-2 px-1 text-sm text-muted-foreground">
           <CalendarClock className="size-4 shrink-0" />
-          შემდეგი ვიზიტი: <span className="font-medium text-foreground">ხვალ, დილით</span>
+          შემდეგი ვიზიტი: <span className="font-medium text-foreground">{nextVisitWord}, დილით</span>
         </p>
       )}
 
@@ -1018,13 +1042,17 @@ function Portal() {
                         ? "grid size-7 place-items-center rounded-full border-2 border-red-400 text-red-500"
                         : d.status === "pending"
                           ? "grid size-7 place-items-center rounded-full border-2 border-primary"
-                          : "grid size-7 place-items-center rounded-full border border-dashed border-border"
+                          : d.rest
+                            ? "grid size-7 place-items-center rounded-full bg-muted"
+                            : "grid size-7 place-items-center rounded-full border border-dashed border-border"
                   }
                 >
                   {d.status === "done" && <CheckCircle2 className="size-3.5" />}
                   {d.status === "failed" && <XCircle className="size-3.5" />}
                 </span>
-                <span className="text-[10px] text-muted-foreground">
+                <span
+                  className={`text-[10px] ${d.rest ? "text-muted-foreground/50" : "text-muted-foreground"}`}
+                >
                   {d.label}
                 </span>
               </div>

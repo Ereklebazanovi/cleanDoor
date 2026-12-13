@@ -9,6 +9,7 @@ import {
   isPaidUp,
   isVisitDue,
   routeBuildAt,
+  serviceDayOnOrAfter,
 } from "@/lib/billing";
 import { coerceSettings, SETTINGS_DOC } from "@/lib/settings";
 import { getAdmin } from "@/lib/firebaseAdmin";
@@ -373,7 +374,11 @@ async function runDaily(
       // 🆕 Day one of a client's first month: the courier brings the 10 bags
       // the business gives every new client. A client coming back after a
       // lapse also starts on `startsOn`, but has paid before and has bags.
-      ...(subscription.startsOn === dayKey && (subscription.paidMonths ?? 1) <= 1
+      // `serviceDayOnOrAfter`: a start date written as a Sunday (before the
+      // rest day existed) still has its first visit on the Monday.
+      ...(subscription.startsOn &&
+      serviceDayOnOrAfter(subscription.startsOn) === dayKey &&
+      (subscription.paidMonths ?? 1) <= 1
         ? { firstVisit: true }
         : {}),
     };

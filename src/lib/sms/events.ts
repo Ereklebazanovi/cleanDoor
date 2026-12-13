@@ -129,7 +129,13 @@ export type EventInput =
       creditId: string;
     }
   | { name: "paused"; uid: string; at: string }
-  | { name: "resumed"; uid: string; paidUntil: string }
+  | {
+      name: "resumed";
+      uid: string;
+      paidUntil: string;
+      /** The day the visits restart (the next service day), when they do. */
+      startsOn?: string;
+    }
   | { name: "canceling"; uid: string; paidUntil: string }
   | { name: "uncanceling"; uid: string; paidUntil: string }
   // ── Operations ────────────────────────────────────────────────────────────
@@ -350,7 +356,10 @@ export function buildEvent(e: EventInput): BuiltEvent {
       return {
         code: "res",
         type: "subscription",
-        inApp: `სერვისი გაგრძელდა ✅ ხვალიდან ისევ მოვალთ, ორშაბათიდან შაბათის ჩათვლით. ვადა: ${formatPaidUntil(e.paidUntil)}.`,
+        // 🗓 A date, not "tomorrow": resumed on a Saturday, we are back on Monday.
+        inApp: e.startsOn
+          ? `სერვისი გაგრძელდა ✅ ${formatGeorgianDayKeyFrom(e.startsOn)} ისევ მოვალთ, ორშაბათიდან შაბათის ჩათვლით. ვადა: ${formatPaidUntil(e.paidUntil)}.`
+          : `სერვისი გაგრძელდა ✅ ვადა: ${formatPaidUntil(e.paidUntil)}.`,
         sms: null,
         key: `res_${e.uid}_${e.paidUntil}`,
       };

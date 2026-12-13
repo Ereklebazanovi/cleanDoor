@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAdmin } from "@/lib/firebaseAdmin";
-import { isVisitDue } from "@/lib/billing";
-import { tbilisiDayKey } from "@/lib/date";
+import { isVisitDue, serviceStartsOn } from "@/lib/billing";
 import type { DayOutlook, OutlookBuilding, Subscription, User } from "@/types";
 
 export const runtime = "nodejs";
@@ -55,7 +54,8 @@ export async function GET(request: Request) {
   }
 
   const now = new Date();
-  const date = tbilisiDayKey(now, 1);
+  // 🗓 The next day WITH visits: on a Saturday that is Monday, not Sunday.
+  const date = serviceStartsOn(now);
   // 08:00 in Tbilisi, when the daily run builds that day.
   const builtAt = new Date(`${date}T04:00:00.000Z`);
 

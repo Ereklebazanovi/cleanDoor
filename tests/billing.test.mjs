@@ -46,6 +46,11 @@ import {
   RENEWAL_NOTICE_DAYS,
   routeBuildAt,
   serviceStartsOn,
+  addServiceDays,
+  countServiceDays,
+  isServiceDay,
+  previousServiceDay,
+  serviceDayOnOrAfter,
 } from "@/lib/billing.ts";
 import {
   formatGeorgianDayKey,
@@ -161,12 +166,88 @@ describe("routeBuildAt / pausedAfterRouteBuild (the 08:00 boundary)", () => {
   });
 });
 
+describe("🗓 the rest day: Monday to Saturday, Sunday off", () => {
+  // 2026-08-15 is a Saturday, the 16th a Sunday, the 17th a Monday.
+  const run = (day) => new Date(`${day}T04:00:00.000Z`); // 08:00 in Tbilisi
+
+  test("Sunday is the only day without visits", () => {
+    assert.equal(isServiceDay("2026-08-16"), false);
+    for (const d of ["2026-08-10", "2026-08-11", "2026-08-12", "2026-08-13", "2026-08-14", "2026-08-15"]) {
+      assert.equal(isServiceDay(d), true, d);
+    }
+  });
+
+  test("no visit is due on a Sunday, even to a client paid far ahead", () => {
+    const sub = { status: "active", paidUntil: "2026-12-31T20:00:00.000Z", startsOn: "2026-08-01" };
+    assert.equal(isVisitDue(sub, "2026-08-15", run("2026-08-15")), true, "Saturday");
+    assert.equal(isVisitDue(sub, "2026-08-16", run("2026-08-16")), false, "Sunday");
+    assert.equal(isVisitDue(sub, "2026-08-17", run("2026-08-17")), true, "Monday");
+  });
+
+  test("paid on a Saturday, the service starts on Monday, not Sunday", () => {
+    assert.equal(serviceStartsOn(new Date("2026-08-15T10:00:00.000Z")), "2026-08-17");
+    // Late on a Saturday in Tbilisi (Sunday has begun at 00:30): still Monday.
+    assert.equal(serviceStartsOn(new Date("2026-08-15T20:30:00.000Z")), "2026-08-17");
+    // Paid on a Sunday: Monday, the very next day.
+    assert.equal(serviceStartsOn(new Date("2026-08-16T10:00:00.000Z")), "2026-08-17");
+    // Any other day: tomorrow, as before.
+    assert.equal(serviceStartsOn(new Date("2026-08-12T10:00:00.000Z")), "2026-08-13");
+  });
+
+  test("the helpers: next and previous service day, counting", () => {
+    assert.equal(serviceDayOnOrAfter("2026-08-16"), "2026-08-17");
+    assert.equal(serviceDayOnOrAfter("2026-08-15"), "2026-08-15");
+    assert.equal(previousServiceDay("2026-08-17"), "2026-08-15", "Monday looks back to Saturday");
+    assert.equal(previousServiceDay("2026-08-13"), "2026-08-12");
+    assert.equal(countServiceDays("2026-08-10", "2026-08-17"), 6, "a whole week holds six");
+    assert.equal(countServiceDays("2026-08-16", "2026-08-17"), 0, "Sunday alone holds none");
+    assert.equal(countServiceDays("2026-08-17", "2026-08-17"), 0);
+  });
+
+  test("addServiceDays: from midnight, from mid-afternoon, and across a Sunday", () => {
+    const satMidnight = "2026-08-14T20:00:00.000Z"; // Saturday 00:00 Tbilisi
+    assert.equal(addServiceDays(satMidnight, 1), "2026-08-15T20:00:00.000Z", "Saturday");
+    assert.equal(addServiceDays(satMidnight, 2), "2026-08-17T20:00:00.000Z", "Saturday + Monday");
+    // Sunday 16:00: Sunday is behind it already, so one day means Monday.
+    assert.equal(addServiceDays("2026-08-16T12:00:00.000Z", 1), "2026-08-17T12:00:00.000Z");
+    // Saturday 16:00 pays Saturday; one more day skips Sunday to Monday.
+    assert.equal(addServiceDays("2026-08-15T12:00:00.000Z", 1), "2026-08-17T12:00:00.000Z");
+    assert.equal(addServiceDays(satMidnight, 0), satMidnight);
+  });
+
+  test("a credited day always buys a visit: one day after a Saturday is Monday's", () => {
+    // Month ends after Saturday (paidUntil Sunday 00:00), one missed visit.
+    const sub = { status: "active", paidUntil: "2026-08-15T20:00:00.000Z", startsOn: "2026-07-17" };
+    const now = new Date("2026-08-14T10:00:00.000Z");
+    const r = applyCredit(sub, 1, now);
+    assert.equal(isVisitDue(r.next, "2026-08-17", run("2026-08-17")), true, "Monday is repaid");
+    assert.equal(isVisitDue(r.next, "2026-08-18", run("2026-08-18")), false, "and only Monday");
+  });
+});
+
 describe("resumedPaidUntil", () => {
   test("credits whole skipped service days instead of raw milliseconds", () => {
     const pausedAt = new Date(NOW.getTime() - 3 * 86_400_000).toISOString();
     const sub = paidFor(5, { status: "paused", pausedAt });
-    // Three 08:00 routes missed while paused, so three days are added back.
-    assert.equal(resumedPaidUntil(sub, NOW), addDays(sub.paidUntil, 3));
+    // Paused Saturday afternoon, back on Tuesday: Monday's and Tuesday's
+    // routes were missed. Sunday had no visit to miss, so two days come back,
+    // and they land on Monday and Tuesday after paidUntil (a Sunday).
+    assert.equal(resumedPaidUntil(sub, NOW), addDays(sub.paidUntil, 2));
+  });
+
+  test("🗓 Sunday is never credited and never handed back", () => {
+    // Paused Saturday 11:00 (after the route), back Sunday 23:00: Sunday is
+    // the rest day, nothing was missed.
+    const sub = paidFor(5, { status: "paused", pausedAt: "2026-08-08T07:00:00.000Z" });
+    assert.equal(resumedPaidUntil(sub, new Date("2026-08-09T19:00:00.000Z")), sub.paidUntil);
+    // A month ending at Saturday midnight-to-be (paidUntil Sunday 00:00), one
+    // day missed: the day given back is Monday, not the Sunday in between.
+    const sat = {
+      status: "paused",
+      paidUntil: "2026-08-15T20:00:00.000Z", // Sunday the 16th, 00:00 Tbilisi
+      pausedAt: "2026-08-11T03:00:00.000Z", // Tuesday 07:00, before the route
+    };
+    assert.equal(resumedPaidUntil(sat, new Date("2026-08-11T19:00:00.000Z")), "2026-08-17T20:00:00.000Z");
   });
 
   test("pause 11:00 and resume 23:00 the same day → +0 days (no 08:00 route missed)", () => {
@@ -204,7 +285,10 @@ describe("resumedPaidUntil", () => {
     };
     const resumed = resumedPaidUntil(sub, new Date("2026-08-14T06:19:02.987Z"));
     assert.ok(resumed.endsWith("T20:00:00.000Z"), resumed);
-    assert.equal(resumed, addDays(midnightPaidUntil, 3));
+    // Three visits missed (12th to 14th) come back as Friday the 11th,
+    // Saturday the 12th and Monday the 14th of September: Sunday the 13th is
+    // passed over, so the date moves four calendar days.
+    assert.equal(resumed, addDays(midnightPaidUntil, 4));
   });
 
   test("pausing again before 08:00 does not credit the same day twice", () => {
@@ -246,7 +330,8 @@ describe("resumedPaidUntil", () => {
     // days are added to paidUntil, leaving it in the past rather than rebasing.
     const pausedAt = new Date(NOW.getTime() - 3 * 86_400_000).toISOString();
     const sub = paidFor(-20, { status: "paused", pausedAt });
-    assert.equal(resumedPaidUntil(sub, NOW), addDays(sub.paidUntil, 3));
+    // Monday and Tuesday missed (Sunday is the rest day): two days.
+    assert.equal(resumedPaidUntil(sub, NOW), addDays(sub.paidUntil, 2));
     assert.equal(isPaidUp({ ...sub, paidUntil: resumedPaidUntil(sub, NOW) }, NOW), false);
   });
 
@@ -525,12 +610,13 @@ describe("applyPayment", () => {
   });
 
   test("⏸ paying while paused credits the pause FIRST, then adds the month", () => {
-    // Five days left when they paused three days ago: eight are owed, and
-    // the new month goes on the end of those eight. Review F-02: this
-    // used to drop the three paused days on the floor.
+    // Paused three days ago (Saturday afternoon): Monday's and Tuesday's
+    // visits were missed, Sunday had none. Those two are credited first, and
+    // the new month goes on the end of them. Review F-02: this used to drop
+    // the paused days on the floor.
     const current = paidFor(5, { status: "paused", pausedAt: daysAgo(3) });
     const { next, startedOn } = applyPayment(current, NOW, CLIENT);
-    assert.equal(next.paidUntil, addDays(addDays(current.paidUntil, 3), CYCLE_DAYS));
+    assert.equal(next.paidUntil, addDays(addDays(current.paidUntil, 2), CYCLE_DAYS));
     assert.equal(next.status, "active");
     // Nobody has been visiting a paused door, so the visits restart tomorrow.
     assert.equal(startedOn, TOMORROW);
@@ -671,11 +757,13 @@ describe("applyCredit", () => {
   const DAY = 86_400_000;
   const ms = (iso) => new Date(iso).getTime();
 
-  test("paid up: the days go on the end, exactly days × 24 hours", () => {
+  test("paid up: the days go on the end as service days, Sunday passed over", () => {
+    // paidUntil is Friday 16:00, so Friday is paid. Three visits more:
+    // Saturday, Monday, Tuesday. Sunday the 23rd is skipped: four days.
     const sub = paidFor(10);
     const r = applyCredit(sub, 3, NOW);
     assert.equal(r.ok, true);
-    assert.equal(ms(r.next.paidUntil) - ms(sub.paidUntil), 3 * DAY);
+    assert.equal(ms(r.next.paidUntil) - ms(sub.paidUntil), 4 * DAY);
     assert.equal(r.next.status, "active");
     assert.equal(r.startedOn, undefined, "nothing restarts");
   });
@@ -704,8 +792,9 @@ describe("applyCredit", () => {
     assert.equal(r.next.status, "active");
     assert.equal(r.next.startsOn, "2026-08-12");
     assert.equal(r.startedOn, "2026-08-12");
-    // Tbilisi midnight of the 17th: the 12th to the 16th, five days.
-    assert.equal(r.next.paidUntil, "2026-08-16T20:00:00.000Z");
+    // Five visits: Wednesday the 12th to Saturday the 15th, then Monday the
+    // 17th (Sunday the 16th is skipped). Ends Tbilisi midnight of the 18th.
+    assert.equal(r.next.paidUntil, "2026-08-17T20:00:00.000Z");
   });
 
   test("lapsed and credited at 07:00: still exactly N visits, not one fewer", () => {
@@ -792,7 +881,8 @@ describe("restoreWithCredits", () => {
   test("⏪ a day credited after the payment survives its reversal", () => {
     const before = paidFor(10);
     const r = restoreWithCredits(before, [credit(3, "2026-08-11T09:00:00.000Z")], PAID_AT, NOW);
-    assert.equal(ms(r.paidUntil) - ms(before.paidUntil), 3 * DAY);
+    // Three visits after a Friday: Saturday, Monday, Tuesday (four days).
+    assert.equal(ms(r.paidUntil) - ms(before.paidUntil), 4 * DAY);
     assert.equal(r.status, "active");
   });
 
@@ -806,7 +896,8 @@ describe("restoreWithCredits", () => {
     const before = paidFor(10);
     const credits = [credit(2, "2026-08-11T09:00:00.000Z"), credit(1, "2026-08-10T15:00:00.000Z")];
     const r = restoreWithCredits(before, credits, PAID_AT, NOW);
-    assert.equal(ms(r.paidUntil) - ms(before.paidUntil), 3 * DAY);
+    // 1 + 2 visits after a Friday: Saturday, then Monday and Tuesday.
+    assert.equal(ms(r.paidUntil) - ms(before.paidUntil), 4 * DAY);
   });
 
   test("no credits: the snapshot exactly as it was", () => {

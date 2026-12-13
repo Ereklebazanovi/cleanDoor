@@ -48,7 +48,10 @@ import {
   formatGeorgianDayKey,
   formatGeorgianWeekday,
   formatTbilisiTime,
+  tbilisiDayKey,
+  tbilisiMidnightISO,
 } from "@/lib/date";
+import { isServiceDay } from "@/lib/billing";
 import type { DayOutlook, PickupFailReason } from "@/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -771,6 +774,7 @@ function Staff() {
         </div>
       ) : visible.length === 0 && pickups.length === 0 && isToday ? (
         <EmptyDay
+          dayKey={dayKey}
           outlook={outlook}
           bagCount={bagRequests.length}
           me={profile?.uid}
@@ -1355,21 +1359,29 @@ function ReopenVisit({
  * waiting for packages.
  */
 function EmptyDay({
+  dayKey,
   outlook,
   bagCount,
   me,
 }: {
+  /** The day on screen, `YYYY-MM-DD`. */
+  dayKey: string;
   outlook: DayOutlook | null;
   bagCount: number;
   me?: string;
 }) {
+  // 🗓 Sunday is the rest day: an empty screen then is the plan, not a gap.
+  const restDay = !isServiceDay(dayKey);
+  const tomorrowKey = tbilisiDayKey(tbilisiMidnightISO(dayKey, 1));
   return (
     <Card>
       <CardContent className="grid gap-4 py-6 text-sm">
         <div className="text-center">
-          <p className="font-medium">დღეს ვიზიტები არ არის</p>
+          <p className="font-medium">
+            {restDay ? "დღეს კვირაა, დასვენების დღე" : "დღეს ვიზიტები არ არის"}
+          </p>
           <p className="mt-1 text-muted-foreground">
-            ახალი დღის ვიზიტები ყოველ დილას 08:00-ზე ჩნდება.
+            ვიზიტები ორშაბათიდან შაბათის ჩათვლით, დილის 08:00-ზე ჩნდება.
           </p>
         </div>
 
@@ -1377,7 +1389,12 @@ function EmptyDay({
           <div className="rounded-lg border px-4 py-3">
             <p className="flex items-center gap-2 font-medium">
               <CalendarClock className="size-4 shrink-0 text-muted-foreground" />
-              ხვალ, {formatGeorgianDayKey(outlook.date)}:{" "}
+              {/* The next day WITH visits: "ხვალ", or "ორშაბათი" from a
+                  Saturday or a Sunday. */}
+              {outlook.date === tomorrowKey
+                ? "ხვალ"
+                : formatGeorgianWeekday(`${outlook.date}T12:00:00.000Z`, { utc: true })}
+              , {formatGeorgianDayKey(outlook.date)}:{" "}
               {outlook.visits > 0
                 ? `${outlook.visits} ვიზიტი`
                 : "ვიზიტები ჯერ არ არის"}

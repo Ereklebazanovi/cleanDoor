@@ -41,11 +41,13 @@ import {
   formatPaidUntil,
   isCreditDays,
   planLabel,
+  serviceStartsOn,
   type CreditReason,
 } from "@/lib/billing";
 import {
   formatGeorgianDate,
   formatGeorgianDayKey,
+  formatGeorgianDayKeyFrom,
   formatTbilisiTime,
   tbilisiDayKey,
 } from "@/lib/date";
@@ -640,7 +642,7 @@ function UserDetail() {
                             their month starts tomorrow (audit A-03). */}
                         {sub && (daysLeft(sub) ?? 0) > 0
                           ? " დარჩენილ დღეებზე"
-                          : ", ათვლა ხვალიდან დაიწყება"}
+                          : `, ათვლა ${formatGeorgianDayKeyFrom(serviceStartsOn())} დაიწყება`}
                         . დარწმუნდით,
                         რომ თანხა ნამდვილად შემოვიდა. შეცდომის შემთხვევაში აქვე
                         გამოიყენეთ „ბოლო გადახდის გაუქმება“.
