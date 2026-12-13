@@ -1,36 +1,39 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Clean Door
 
-## Getting Started
+**A subscription concierge service for apartment buildings in Tbilisi.** Every evening a courier comes to the subscriber's door, picks up the household bag and leaves a photo confirmation. One Next.js codebase serves three roles: subscribers, couriers and the admin team.
 
-First, run the development server:
+**Live:** https://clean-door-three.vercel.app
+
+## What it does
+
+- **Waitlist by building.** Signing up costs nothing. A building opens for service only when enough neighbours have joined to make the route profitable, and the admin decides when (`forming` → `live`).
+- **Subscriber portal** (`/portal`, `/account`): today's pickup status, history, pause and resume, card payments.
+- **Courier app** (`/staff`): the day's route grouped by district and street, photo proof, reasons for a missed pickup. Mobile first, installable as a PWA.
+- **Admin** (`/admin`): users, buildings and their opening, route density, leads, money, settings and an audit log of admin actions.
+- **Payments.** Card payments through Flitt with signed callbacks. One function (`applyPayment`) credits a month however the money arrives, so pause credit and start dates stay consistent. Refunds and a payment ledger are included.
+- **Notifications.** SMS reminders through a local SMS provider, with a dry-run mode, a daily cap and an allowlist so tests never text a real person.
+- **Daily job.** A Vercel cron generates each morning's pickups.
+
+## Tech
+
+Next.js 16 (App Router), TypeScript (strict), Tailwind CSS v4, shadcn/ui, Firebase (Auth, Firestore, Storage, Admin SDK), Firestore security rules, Sentry, Vercel.
+
+## Engineering notes
+
+- **Tests** in `tests/` cover billing, payments, Flitt signature checks, Firestore security rules, access control, routing, SMS and the service worker.
+- **Safe local runs.** `npm run dev:emu` runs the app against the Firebase emulators. The launcher forces every emulator and SMS setting together, so a local run can never reach production data or a real phone.
+- **Role-based access** is enforced twice: in the UI by `users.role`, and in the database by Firestore security rules.
+
+## Run locally
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+cp .env.example .env.local   # fill in your own Firebase project
+npm run emulators            # terminal 1
+npm run seed:emu             # terminal 2: demo data in the emulator
+npm run dev:emu              # app on http://localhost:3003
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Author
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Built by Erekle Bazanovi.
