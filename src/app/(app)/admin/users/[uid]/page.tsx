@@ -314,6 +314,7 @@ function UserDetail() {
     setCrediting(true);
     try {
       await creditDays(uid, days, creditReason);
+      toast.success(`დაემატა ${days} დღე.`);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "ვერ შესრულდა.");
     } finally {

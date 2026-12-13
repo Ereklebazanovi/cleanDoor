@@ -132,9 +132,11 @@ export function CardPayments({ uid }: { uid: string }) {
   async function onRefund() {
     if (!target || !fits) return;
     const id = target.id;
+    const sent = amount;
     setRefundingId(id);
     try {
       await refundCardPayment(id, days, reason);
+      toast.success(`თანხა დაბრუნდა: ${formatTetri(sent ?? 0)} ₾.`);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "ვერ შესრულდა.");
     } finally {

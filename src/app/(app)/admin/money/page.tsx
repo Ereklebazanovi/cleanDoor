@@ -473,9 +473,7 @@ function Money() {
           <AlertDialogFooter>
             <AlertDialogCancel>გაუქმება</AlertDialogCancel>
             <AlertDialogAction
-              onClick={() => {
-                if (target) void record(target);
-              }}
+              onClick={() => (target ? record(target) : undefined)}
             >
               დადასტურება
             </AlertDialogAction>

@@ -736,7 +736,7 @@ function Dashboard() {
                         </AlertDialogHeader>
                         <AlertDialogFooter>
                           <AlertDialogCancel>გაუქმება</AlertDialogCancel>
-                          <AlertDialogAction onClick={() => void onCloseReport(r.id)}>
+                          <AlertDialogAction onClick={() => onCloseReport(r.id)}>
                             დახურვა
                           </AlertDialogAction>
                         </AlertDialogFooter>
@@ -916,9 +916,7 @@ function Dashboard() {
           <AlertDialogFooter>
             <AlertDialogCancel>არა</AlertDialogCancel>
             <AlertDialogAction
-              onClick={() => {
-                if (bagTarget) void onCancelBags(bagTarget.id);
-              }}
+              onClick={() => (bagTarget ? onCancelBags(bagTarget.id) : undefined)}
             >
               წაშლა
             </AlertDialogAction>

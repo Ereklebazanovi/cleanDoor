@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { AlertDialog as AlertDialogPrimitive } from "@base-ui/react/alert-dialog"
+import { Loader2 } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -152,23 +153,74 @@ function AlertDialogDescription({
  * "გადახდა დაფიქსირდა" that is a second prepaid month granted by a second
  * click, and money is never returned.
  *
- * The click handler still runs: base UI merges its own `onClick` with the one
- * passed in, so the dialog closes and the action fires.
+ * ⏳ When the handler returns a promise (a refund asked of Flitt, a payment
+ * written on the server), the dialog STAYS OPEN with a spinner on this button
+ * until it settles, and only then closes. Closing on the click, while the
+ * work went on unseen for several seconds, left the admin looking at a page
+ * that had not changed yet and wondering whether anything had happened
+ * (2026-12-13, on a refund). The button is disabled meanwhile, so the double
+ * click the paragraph above guards against stays impossible. A handler that
+ * returns nothing closes the dialog at once, as before.
  */
 function AlertDialogAction({
   className,
   variant,
   size,
+  onClick,
+  disabled,
+  children,
   ...props
-}: AlertDialogPrimitive.Close.Props &
-  Pick<React.ComponentProps<typeof Button>, "variant" | "size">) {
+}: Omit<React.ComponentProps<typeof Button>, "onClick"> & {
+  onClick?: (event: React.MouseEvent<HTMLButtonElement>) => unknown
+}) {
+  const [pending, setPending] = React.useState(false)
+  const closeRef = React.useRef<HTMLButtonElement>(null)
+  const mounted = React.useRef(true)
+  React.useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+
+  async function handleClick(event: React.MouseEvent<HTMLButtonElement>) {
+    if (pending) return
+    const result = onClick?.(event)
+    if (result && typeof (result as PromiseLike<unknown>).then === "function") {
+      setPending(true)
+      try {
+        await result
+      } catch {
+        // The handler reports its own errors; the dialog still closes.
+      } finally {
+        if (mounted.current) {
+          setPending(false)
+          closeRef.current?.click()
+        }
+      }
+    } else {
+      closeRef.current?.click()
+    }
+  }
+
   return (
-    <AlertDialogPrimitive.Close
-      data-slot="alert-dialog-action"
-      className={cn(className)}
-      render={<Button variant={variant} size={size} />}
-      {...props}
-    />
+    <>
+      <Button
+        data-slot="alert-dialog-action"
+        className={cn(className)}
+        variant={variant}
+        size={size}
+        disabled={disabled || pending}
+        aria-busy={pending || undefined}
+        onClick={(e) => void handleClick(e)}
+        {...props}
+      >
+        {pending && <Loader2 className="size-4 animate-spin" aria-hidden />}
+        {children}
+      </Button>
+      {/* The one way base UI closes an alert dialog from inside it. */}
+      <AlertDialogPrimitive.Close ref={closeRef} hidden tabIndex={-1} aria-hidden />
+    </>
   )
 }
 
