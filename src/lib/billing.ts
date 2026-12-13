@@ -94,7 +94,7 @@ export const PLAN_ID = "daily";
 /** Georgian name of a stored `planId`. Unknown ids print as themselves. */
 export function planLabel(planId: string): string {
   return planId === "daily" || planId === "basic"
-    ? "ყოველდღიური სერვისი"
+    ? "სააბონენტო სერვისი"
     : planId;
 }
 

@@ -241,7 +241,7 @@ export function buildEvent(e: EventInput): BuiltEvent {
       return {
         code: "act",
         type: "subscription",
-        inApp: `გამოწერა გააქტიურდა ✅ მომსახურება ${formatGeorgianDayKeyFrom(e.startsOn)} ჩაირთვება, ყოველდღე 10:00-12:00. ვადა: ${formatPaidUntil(e.paidUntil)}.`,
+        inApp: `გამოწერა გააქტიურდა ✅ მომსახურება ${formatGeorgianDayKeyFrom(e.startsOn)} ჩაირთვება, ორშაბათიდან შაბათის ჩათვლით, 10:00-12:00. ვადა: ${formatPaidUntil(e.paidUntil)}.`,
         // 🗓 A date and not "tomorrow", by the business decision of
         // 2026-09-06. The word was a guess dressed as a fact: nothing in the
         // system knew when the first visit would be, and at half past midnight
@@ -251,7 +251,7 @@ export function buildEvent(e: EventInput): BuiltEvent {
         //
         // The visit window is spelled out because this is the first one: it is
         // the only time a subscriber does not yet know when to expect us.
-        sms: `მომსახურება ${formatGeorgianDayKeyFrom(e.startsOn)} ჩაირთვება. ყოველდღე 10:00-12:00.`,
+        sms: `მომსახურება ${formatGeorgianDayKeyFrom(e.startsOn)} ჩაირთვება. ორშ-შაბ, 10:00-12:00.`,
         key: `act_${e.uid}_${e.paidUntil}`,
       };
 
@@ -350,7 +350,7 @@ export function buildEvent(e: EventInput): BuiltEvent {
       return {
         code: "res",
         type: "subscription",
-        inApp: `სერვისი გაგრძელდა ✅ ხვალიდან ისევ ყოველდღე მოვალთ. ვადა: ${formatPaidUntil(e.paidUntil)}.`,
+        inApp: `სერვისი გაგრძელდა ✅ ხვალიდან ისევ მოვალთ, ორშაბათიდან შაბათის ჩათვლით. ვადა: ${formatPaidUntil(e.paidUntil)}.`,
         sms: null,
         key: `res_${e.uid}_${e.paidUntil}`,
       };

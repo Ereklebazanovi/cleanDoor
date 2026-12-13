@@ -22,7 +22,7 @@ export const PAY_COPY = {
   /** Flitt would not open a payment page, or the request did not get through. */
   checkoutFailed: "გადახდის გვერდი ვერ გაიხსნა. სცადეთ ცოტა ხანში.",
   /** Shown on Flitt's payment page, above the amount. */
-  orderDescription: "Clean Door: ყოველდღიური სერვისი, 1 თვე",
+  orderDescription: "Clean Door: სააბონენტო სერვისი, 1 თვე",
 } as const;
 
 /**

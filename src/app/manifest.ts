@@ -22,7 +22,7 @@ export default function manifest(): MetadataRoute.Manifest {
     // Shown under the home-screen icon, where roughly 12 characters survive.
     short_name: "Clean Door",
     description:
-      "ყოველდღიური საკონსიერჟო სერვისი თქვენს კართან. ვიზიტის სტატუსი, ისტორია და გამოწერის მართვა.",
+      "საკონსიერჟო სერვისი თქვენს კართან, ორშაბათიდან შაბათის ჩათვლით, კვირა დასვენებაა. ვიზიტის სტატუსი, ისტორია და გამოწერის მართვა.",
     lang: "ka",
     dir: "ltr",
     start_url: "/dashboard",

@@ -22,7 +22,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "Clean Door",
   description:
-    "დაივიწყეთ საყოფაცხოვრებო რუტინა. ჩვენი ასისტენტი ყოველ დილით უზრუნველყოფს თქვენი კარის სივრცის მოწესრიგებას. ყოველდღიური კომფორტი თქვენს კართან.",
+    "დაივიწყეთ საყოფაცხოვრებო რუტინა. ჩვენი ასისტენტი უზრუნველყოფს თქვენი კარის სივრცის მოწესრიგებას, ორშაბათიდან შაბათის ჩათვლით, კვირა დასვენებაა. კომფორტი თქვენს კართან.",
   applicationName: "Clean Door",
   // 📱 iOS ignores the web manifest's `display` field. Without this block the
   // icon can be added to the home screen but still opens inside Safari, with

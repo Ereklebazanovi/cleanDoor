@@ -65,6 +65,7 @@ export function SiteFooter() {
             >
               {ENTITY.email}
             </a>
+            <span>{ENTITY.address}</span>
           </div>
           <PaymentMarks />
           <span className="font-num text-[0.7rem] tracking-wide text-muted-foreground tabular-nums">

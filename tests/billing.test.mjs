@@ -365,7 +365,7 @@ describe("planLabel", () => {
     // The seed wrote `daily`, the API wrote `basic`, and the panel printed a
     // raw "basic" against everyone who subscribed through the app.
     assert.equal(planLabel("daily"), planLabel("basic"));
-    assert.equal(planLabel("daily"), "ყოველდღიური სერვისი");
+    assert.equal(planLabel("daily"), "სააბონენტო სერვისი");
   });
 
   test("an unknown id prints as itself rather than disappearing", () => {
